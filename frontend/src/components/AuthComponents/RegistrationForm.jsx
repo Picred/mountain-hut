@@ -130,10 +130,11 @@ export default function RegisterForm({ onRegister }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="emergency-contact" className="mb-2 block text-sm font-medium text-slate-200">
               Emergency contact (optional)
             </label>
             <input
+              id="emergency-contact"
               type="tel"
               placeholder="333 1234567"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
@@ -143,10 +144,11 @@ export default function RegisterForm({ onRegister }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="notes" className="mb-2 block text-sm font-medium text-slate-200">
               Notes (optional)
             </label>
             <input
+              id="notes"
               type="text"
               placeholder="Mountain guide"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
