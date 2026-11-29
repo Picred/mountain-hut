@@ -36,7 +36,7 @@ const isDateTime = value =>
     isDate(value.slice(0, 10)) &&
     !Number.isNaN(Date.parse(value));
 
-const parseId = value => (/^\d+$/.test(value) ? Number(value) : NaN);
+const parseId = value => (/^\d+$/.test(value) ? Number(value) : Number.NaN);
 
 
 // GET /api/slots/capacity?from=YYYY-MM-DD&to=YYYY-MM-DD
