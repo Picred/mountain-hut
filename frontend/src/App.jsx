@@ -53,7 +53,7 @@ export const App = () => {
       }
     };
 
-    checkSession();
+    void checkSession();
   }, []);
 
   // 2. Timer per far svanire i messaggi di errore/successo

@@ -261,7 +261,7 @@ export const BookingFlow = ({
       }
     };
 
-    fetchSlots();
+    void fetchSlots();
 
     return () => {
       isCancelled = true;

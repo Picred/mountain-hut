@@ -437,4 +437,7 @@ async function main() {
   if (failed) fs.rmSync(DB_PATH, { force: true });
 }
 
-main();
+main().catch(err => {
+  console.error('Database initialization failed:', err);
+  process.exitCode = 1;
+});
