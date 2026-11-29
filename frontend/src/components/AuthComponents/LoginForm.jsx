@@ -49,10 +49,11 @@ export default function LoginForm({ onLogin }) {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-slate-200">
               Email address
             </label>
             <input
+              id="login-email"
               type="email"
               placeholder="mario@example.com"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
@@ -64,7 +65,7 @@ export default function LoginForm({ onLogin }) {
 
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <label className="block text-sm font-medium text-slate-200">
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-200">
                 Password
               </label>
               <Link
@@ -76,6 +77,7 @@ export default function LoginForm({ onLogin }) {
             </div>
             <div className="relative">
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 className="w-full rounded-xl border border-white/10 bg-[#172333] py-3 pl-4 pr-12 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"

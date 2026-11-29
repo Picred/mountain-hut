@@ -38,7 +38,9 @@ Logs a user into the site (the role depends from the type of account)
    "user_idd": 6,
     "named": "Mario Rossid",
     "emaild": "mario@example.comd",
-    "phoned": "3331234567d"
+    "phoned": "3331234567d",
+    "emergency_contact": "3332221110",
+    "notes": "Mountain guide"
 }
 ```
 
