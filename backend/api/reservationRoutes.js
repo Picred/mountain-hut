@@ -95,7 +95,7 @@ router.post('/', async (req, res) => {
             : await makeReservation(slotId, userId, partySize, requirements);
     }
     // no await!!
-    sendBookingConfirmation(reservation.reservationId);
+    void sendBookingConfirmation(reservation.reservationId);
 
     return res.status(201).json(reservation);
 });
@@ -164,7 +164,7 @@ router.patch('/:reservationId', async (req, res) => {
     );
 
     // Email failures are handled and logged by the confirmation service.
-    sendChangesConfirmation(reservation.reservationId);
+    void sendChangesConfirmation(reservation.reservationId);
 
     return res.status(200).json(reservation);
 });
@@ -189,7 +189,7 @@ router.delete('/:reservationId', async (req, res) => {
     const reservation = await cancelReservation(reservationId, userId);
 
     // Email failures are handled and logged by the confirmation service.
-    sendCancellationConfirmation(reservation.reservationId);
+    void sendCancellationConfirmation(reservation.reservationId);
 
     return res.status(200).json(reservation);
 });

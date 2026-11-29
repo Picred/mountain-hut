@@ -64,10 +64,11 @@ export default function RegisterForm({ onRegister }) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="register-name" className="mb-2 block text-sm font-medium text-slate-200">
               Full name
             </label>
             <input
+              id="register-name"
               type="text"
               placeholder="Mario Rossi"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
@@ -78,10 +79,11 @@ export default function RegisterForm({ onRegister }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="register-email" className="mb-2 block text-sm font-medium text-slate-200">
               Email address
             </label>
             <input
+              id="register-email"
               type="email"
               placeholder="mario@example.com"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
@@ -92,10 +94,11 @@ export default function RegisterForm({ onRegister }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="register-phone" className="mb-2 block text-sm font-medium text-slate-200">
               Phone number
             </label>
             <input
+              id="register-phone"
               type="tel"
               placeholder="333 1234567"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
@@ -106,10 +109,11 @@ export default function RegisterForm({ onRegister }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label htmlFor="register-password" className="mb-2 block text-sm font-medium text-slate-200">
               Password
             </label>
             <input
+              id="register-password"
               type="password"
               placeholder="••••••••"
               className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"

@@ -26,7 +26,7 @@ const employeeOnly = ensureRole('employee');
 const MAX_MENU_LENGTH = 2000;
 
 const isId = value => Number.isInteger(value) && value > 0;
-const parseId = value => (/^\d+$/.test(value) ? Number(value) : NaN);
+const parseId = value => (/^\d+$/.test(value) ? Number(value) : Number.NaN);
 
 /**
  * GET /api/slots?date=YYYY-MM-DD
