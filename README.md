@@ -16,9 +16,20 @@ You can run the entire application using only **Docker** and **Docker Compose** 
    cd mountain-hut
   ```
 
+**Set the session secret** (required: without it the login does not work). Create a `.env` file in the project root containing `SESSION_SECRET=` followed by a long random string. For example:
+
+- macOS / Linux:
+  ```bash
+  echo "SESSION_SECRET=$(openssl rand -hex 32)" > .env
+  ```
+- Windows (PowerShell):
+  ```powershell
+  Set-Content .env -Encoding ascii -Value "SESSION_SECRET=$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))"
+  ```
+
 *(Optional)* **Configure email delivery:** To enable real email sending via SMTP, copy the environment template and fill in your credentials:
 ```bash
-cp backend/.env.template backend/.env
+cp backend/env.example backend/.env
 ```
 
 *(If skipped, the application will still run normally and print outgoing emails to the backend container logs.)*
