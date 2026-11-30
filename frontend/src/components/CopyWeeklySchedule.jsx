@@ -36,11 +36,16 @@ const parseCopyError = (message) => {
     }
 
     const slots = [];
-    const pattern = /slotId:\s*\d+\s*\(([^)]+?)\s+-\s+([^)]+?)\)/g;
+    const pattern = /slotId:\s*\d+\s*\(([^()]*)\)/g;
 
     for (const match of message.matchAll(pattern)) {
-        const start = new Date(match[1]);
-        const end = new Date(match[2]);
+        const separatorIndex = match[1].indexOf(" - ");
+        if (separatorIndex === -1) {
+            continue;
+        }
+
+        const start = new Date(match[1].slice(0, separatorIndex));
+        const end = new Date(match[1].slice(separatorIndex + 3));
 
         if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
             continue;
