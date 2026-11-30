@@ -10,6 +10,7 @@ import { Homepage } from './pages/Homepage';
 import { Layout } from './pages/Layout';
 import { ReservationPage } from './pages/ReservationPage';
 import { EmployeeReservationPage } from './pages/EmployeeReservationPage';
+import { EmployeeFloorPage } from './pages/EmployeeFloorPage';
 import { CapacityPage } from './pages/CapacityPage';
 import { OccupancyPage } from './pages/OccupancyPage';
 import { MyReservationsPage } from './pages/MyReservationsPage';
@@ -315,6 +316,32 @@ export const App = () => {
                 <EmployeeReservationPage />
               )
             }
+          />
+
+          <Route
+            path="/employee/seating-reservations"
+            element={
+              sessionLoading ? (
+                <div className="flex items-center justify-center text-slate-300">
+                  Checking session...
+                </div>
+              ) : !loggedIn ? (
+                <Navigate
+                  to="/login"
+                  replace
+                  state={{ from: location.pathname }}
+                />
+              ) : !isEmployee(user) ? (
+                <Navigate to="/" replace />
+              ) : (
+                <EmployeeFloorPage />
+              )
+            }
+          />
+
+          <Route
+            path="/employee/floor"
+            element={<Navigate to="/employee/seating-reservations" replace />}
           />
 
 
