@@ -19,6 +19,8 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
     useEffect(() => {
         if (isPastSlot) return;
 
+        let ignore = false;
+
         const loadPreviousMenus = async () => {
             try {
                 setLoadingMenus(true);
@@ -35,7 +37,11 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
             }
         };
 
-        loadPreviousMenus();
+        void loadPreviousMenus();
+
+        return () => {
+            ignore = true;
+        };
     }, [isPastSlot]);
 
     const insertFormatting = (before, after = before) => {

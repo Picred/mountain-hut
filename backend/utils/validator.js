@@ -11,7 +11,7 @@ export const isValidDate = date => isString(date) && dayjs(date, 'YYYY-MM-DD', t
 
 export const isId = value => Number.isInteger(value) && value > 0;
 
-export const parseId = value => (/^\d+$/.test(value) ? Number(value) : NaN);
+export const parseId = value => (/^\d+$/.test(value) ? Number(value) : Number.NaN);
 
 export const isPositiveInt = value => Number.isInteger(value) && value > 0;
 

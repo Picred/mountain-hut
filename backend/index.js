@@ -3,6 +3,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import session from 'express-session';
 import passport from 'passport';
+import helmet from 'helmet';
 
 import authenticationRoutes from './api/authenticationRoutes.js'
 import slotRoutes from './api/slotRoutes.js';
@@ -20,6 +21,9 @@ import { startMissingHikeJob } from './services/missingHikeJob.js';
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Content-Security-Policy headers
+app.use(helmet());
+
 // Log incoming HTTP requests.
 app.use(morgan('dev'));
 
@@ -33,10 +37,19 @@ app.use(cors({
 app.use(express.json());
 
 app.use(session({
+    name: 'sid',
     secret: process.env.SESSION_SECRET,
     resave: false,
-    saveUninitialized: false
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+    },
 }));
+
+// 
+app.set('trust proxy', 1)
 
 app.use(passport.initialize());
 app.use(passport.session());
