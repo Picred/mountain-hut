@@ -46,9 +46,12 @@ async function createSlotFromUI(page, start, end) {
 // Card of the slot with the given time range
 const slotCard = (page, range) => page.locator('article').filter({ hasText: range });
 
-// Checkbox of a table in the "Select available tables" list
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Checkbox of a table in the "Select available tables" list.
+// Its accessible name comes from the associated label, e.g. "T6 8 seats".
 const tableCheckbox = (card, code) =>
-  card.locator('label', { has: card.page().getByText(code, { exact: true }) }).getByRole('checkbox');
+  card.getByRole('checkbox', { name: new RegExp(`^${escapeRegExp(code)}\\b`) });
 
 test.describe('Capacity Management (E2E)', () => {
   test('only employees can open the capacity page', async ({ page }) => {
