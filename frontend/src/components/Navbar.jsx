@@ -108,7 +108,6 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                 </div>
 
                 <ul
-                  tabIndex={0}
                   className="dropdown-content menu p-2 mt-3 z-50 w-56 rounded-xl bg-neutral-800 text-neutral-200 border border-neutral-700 shadow-xl space-y-1"
                 >
                   <li className="menu-title text-neutral-400 text-[11px] px-3 py-1 font-semibold uppercase tracking-wider border-b border-neutral-700 mb-1">
