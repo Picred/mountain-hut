@@ -8,7 +8,15 @@ const TABS = [
 ];
 
 const MIN_SEARCH_LENGTH = 2;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const isValidEmail = (email) => {
+  const atIndex = email.indexOf("@");
+  if (atIndex <= 0 || atIndex !== email.lastIndexOf("@") || /\s/.test(email)) {
+    return false;
+  }
+
+  const dotIndex = email.indexOf(".", atIndex + 2);
+  return dotIndex !== -1 && dotIndex < email.length - 1;
+};
 
 const inputClass =
   "w-full rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300";
@@ -83,7 +91,7 @@ export const HikerPicker = ({ onChange }) => {
 
   // Validation of the new hiker form.
   const emailError =
-    newHiker.email.trim() && !EMAIL_PATTERN.test(newHiker.email.trim())
+    newHiker.email.trim() && !isValidEmail(newHiker.email.trim())
       ? "Enter a valid email address."
       : null;
 
@@ -100,7 +108,7 @@ export const HikerPicker = ({ onChange }) => {
       const emergency_contact = newHiker.emergency_contact.trim() || null;
       const notes = newHiker.notes.trim() || null;
 
-      if (name && email && phone && EMAIL_PATTERN.test(email)) {
+      if (name && email && phone && isValidEmail(email)) {
         hiker = { name, email, phone, notes, emergency_contact};
       }
     } else if (quickHiker.name.trim()) {
