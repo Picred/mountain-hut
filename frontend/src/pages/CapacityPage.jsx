@@ -79,7 +79,7 @@ export const CapacityPage = () => {
                 setLoading(false);
             }
         };
-        loadData();
+        void loadData();
     }, []);
 
     // Group slots by local date and order each day chronologically.
@@ -594,7 +594,7 @@ export const CapacityPage = () => {
                                                                             className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5"
                                                                         >
                                                                             <div>
-                                                                                <label className="mb-2 block text-sm text-slate-300">
+                                                                                <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
                                                                                     Table Code
                                                                                 </label>
                                                                                 <input
@@ -609,7 +609,7 @@ export const CapacityPage = () => {
                                                                             </div>
 
                                                                             <div>
-                                                                                <label className="mb-2 block text-sm text-slate-300">
+                                                                                <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
                                                                                     Number of Seats
                                                                                 </label>
                                                                                 <input
@@ -648,15 +648,28 @@ export const CapacityPage = () => {
                                                                 ) : (
 
                                                                     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                                                        {availableTables.map((table) => (
-                                                                            <label key={table.tableId} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3 cursor-pointer hover:bg-white/10">
-                                                                                <span>
-                                                                                    <span className="block text-sm font-medium text-white">{table.code}</span>
-                                                                                    <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
-                                                                                </span>
-                                                                                <input type="checkbox" className="checkbox checkbox-info checkbox-sm" checked={selectedTableIds.includes(table.tableId)} onChange={() => handleTableSelection(table.tableId)} />
-                                                                            </label>
-                                                                        ))}
+                                                                        {availableTables.map((table) => {
+                                                                            const checkboxId = `table-${slot.slotId}-${table.tableId}`;
+
+                                                                            return (
+                                                                                <div
+                                                                                    key={table.tableId}
+                                                                                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
+                                                                                >
+                                                                                    <label htmlFor={checkboxId} className="flex-1 cursor-pointer p-3">
+                                                                                        <span className="block text-sm font-medium text-white">{table.code}</span>
+                                                                                        <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
+                                                                                    </label>
+                                                                                    <input
+                                                                                        id={checkboxId}
+                                                                                        type="checkbox"
+                                                                                        className="checkbox checkbox-info checkbox-sm mr-3"
+                                                                                        checked={selectedTableIds.includes(table.tableId)}
+                                                                                        onChange={() => handleTableSelection(table.tableId)}
+                                                                                    />
+                                                                                </div>
+                                                                            );
+                                                                        })}
                                                                     </div>
                                                                 )}
                                                                 <button type="button" disabled={saving || selectedTableIds.length === 0} onClick={() => handleSaveTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
