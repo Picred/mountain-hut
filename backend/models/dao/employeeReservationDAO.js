@@ -1,20 +1,16 @@
 import sqlite from 'sqlite3';
 
-import db, { DB_PATH } from '../../db/db.js';
+import { DB_PATH } from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { runExclusive } from '../../utils/transactionQueue.js';
-import { validateRequirementOperations } from './reservationDAO.js';
+import { validateRequirementOperations, checkAvailability } from './reservationDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
 
-/**
- * The employee can put more people at a table than it has seats
- * (e.g. "an extra chair"). TO BE CONFIRMED with the product owner:
- * set to false to make the seats of a table a hard limit.
- */
-export const ALLOW_OVERBOOKING = true;
+//The employee cannot put more people at a table than it has seats
+export const ALLOW_OVERBOOKING = false;
 
 const isId = value => Number.isInteger(value) && value > 0;
 
@@ -179,16 +175,17 @@ const extendAllocation = (current, slotTables, extra) => {
 
 /**
  * Loads a reservation the employee can edit: confirmed (waiting ones are not
- * touched for now) and in a slot that is not over yet.
+ * touched for now) and in a slot that has not started yet (no late changes).
  */
 const loadEditableReservation = async (reservationId, connection) => {
     const reservation = await dbGet(`
         SELECT
             r.reservation_id AS reservationId,
             r.slot_id AS slotId,
+            r.user_id AS userId,
             r.party_size AS partySize,
             r.status,
-            strftime('%s', s.end_at) - strftime('%s', 'now') AS secondsUntilEnd
+            strftime('%s', s.start_at) - strftime('%s', 'now') AS secondsUntilStart
         FROM reservations r
         JOIN slots s ON s.slot_id = r.slot_id
         WHERE r.reservation_id = ?
@@ -200,11 +197,40 @@ const loadEditableReservation = async (reservationId, connection) => {
     if (reservation.status !== 'confirmed') {
         throw new ConflictError('RESERVATION_NOT_EDITABLE');
     }
-    // TO BE CONFIRMED with the product owner: for now until the end of the slot.
-    if (reservation.secondsUntilEnd <= 0) {
-        throw new ConflictError('SLOT_ALREADY_ENDED');
+    if (reservation.secondsUntilStart <= 0) {
+        throw new ConflictError('SLOT_ALREADY_STARTED');
     }
     return reservation;
+};
+
+// The slot a reservation is moved to: it must exist, not be started, and the hiker must not already be in it.
+const checkTargetSlot = async (reservation, newSlotId, connection) => {
+    const target = await dbGet(`
+        SELECT strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+        FROM slots
+        WHERE slot_id = ?
+    `, [newSlotId], connection);
+
+    if (!target) {
+        throw new NotFoundError('SLOT_NOT_FOUND');
+    }
+    if (target.secondsUntilStart <= 0) {
+        throw new ConflictError('BOOKING_TOO_LATE');
+    }
+
+    if (reservation.userId !== null) {
+        const duplicate = await dbGet(`
+            SELECT reservation_id
+            FROM reservations
+            WHERE user_id = ? AND slot_id = ? AND reservation_id <> ?
+                AND status IN ('confirmed', 'waiting')
+            LIMIT 1
+        `, [reservation.userId, newSlotId, reservation.reservationId], connection);
+
+        if (duplicate) {
+            throw new ConflictError('ALREADY_BOOKED');
+        }
+    }
 };
 
 // Applies add / update / remove of the requirements; the covered people cannot exceed the party.
@@ -447,20 +473,30 @@ export const getSlotFloor = async slotId => {
 /* ---------- writes ---------- */
 
 /**
- * Employee update of a confirmed reservation: party size, requirements and/or tables.
+ * Employee update of a confirmed reservation: slot, party size, requirements and/or tables.
  *
- * - allocation (optional, [{ tableId, seats }]): final seating, must sum to the new party size
+ * - slotId (optional): moves the reservation to another slot; the people are seated
+ *   again in the new slot (automatically, or as given by allocation)
+ * - allocation (optional, [{ tableId, seats }]): final seating in the (new) slot,
+ *   must sum to the new party size
  * - party size increased without allocation: the new people take the free seats
  *   (NO_AVAILABILITY if there are not enough)
  * - party size decreased without allocation: automatic only if the party is at a single
  *   table, otherwise the employee chooses (ALLOCATION_REQUIRED)
  */
-export const employeeUpdateReservation = async (reservationId, { partySize, requirements, allocation }) => {
+export const employeeUpdateReservation = async (reservationId, { slotId, partySize, requirements, allocation }) => {
     const operations = requirements === undefined ? null : validateRequirementOperations(requirements);
 
     return inTransaction(async connection => {
         const reservation = await loadEditableReservation(reservationId, connection);
-        const slotTables = await loadSlotTables(reservation.slotId, connection);
+        const newSlotId = slotId ?? reservation.slotId;
+        const slotChanged = newSlotId !== reservation.slotId;
+
+        if (slotChanged) {
+            await checkTargetSlot(reservation, newSlotId, connection);
+        }
+
+        const slotTables = await loadSlotTables(newSlotId, connection);
         const newPartySize = partySize ?? reservation.partySize;
 
         await applyRequirements(reservationId, operations, newPartySize, connection);
@@ -473,6 +509,17 @@ export const employeeUpdateReservation = async (reservationId, { partySize, requ
             if (totalSeats(finalAllocation) !== newPartySize) {
                 throw new BadRequestError('ALLOCATION_MISMATCH');
             }
+        } else if (slotChanged) {
+            // new slot: the whole party is seated again with the usual algorithm
+            const automatic = await checkAvailability(newSlotId, newPartySize, connection);
+            if (!automatic.available) {
+                throw new ConflictError('NO_AVAILABILITY');
+            }
+            finalAllocation = automatic.tableAllocation.map(table => ({
+                slotTableId: table.slotTableId,
+                tableId: table.tableId,
+                seats: table.allocatedSeats
+            }));
         } else if (newPartySize > reservation.partySize) {
             finalAllocation = extendAllocation(current, slotTables, newPartySize - reservation.partySize);
         } else if (newPartySize < reservation.partySize) {
@@ -482,15 +529,15 @@ export const employeeUpdateReservation = async (reservationId, { partySize, requ
             finalAllocation = [{ ...current[0], seats: newPartySize }];
         }
 
-        if (newPartySize !== reservation.partySize) {
-            await dbRun('UPDATE reservations SET party_size = ? WHERE reservation_id = ?',
-                [newPartySize, reservationId], connection);
+        if (slotChanged || newPartySize !== reservation.partySize) {
+            await dbRun('UPDATE reservations SET slot_id = ?, party_size = ? WHERE reservation_id = ?',
+                [newSlotId, newPartySize, reservationId], connection);
         }
         if (finalAllocation) {
             await replaceAllocation(reservationId, finalAllocation, connection);
         }
 
-        const overbookedTables = await checkCapacity(reservation.slotId, connection);
+        const overbookedTables = await checkCapacity(newSlotId, connection);
         const detail = await getReservationDetail(reservationId, connection);
 
         return { ...detail, overbookedTables };
@@ -507,8 +554,8 @@ export const employeeUpdateReservation = async (reservationId, { partySize, requ
  * Returns the ids of the reservations whose seating actually changed.
  */
 export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async connection => {
-    const slot = await dbGet(`
-        SELECT slot_id, strftime('%s', end_at) - strftime('%s', 'now') AS secondsUntilEnd
+        const slot = await dbGet(`
+        SELECT slot_id, strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
         FROM slots
         WHERE slot_id = ?
     `, [slotId], connection);
@@ -516,8 +563,8 @@ export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async c
     if (!slot) {
         throw new NotFoundError('SLOT_NOT_FOUND');
     }
-    if (slot.secondsUntilEnd <= 0) {
-        throw new ConflictError('SLOT_ALREADY_ENDED');
+    if (slot.secondsUntilStart <= 0) {
+        throw new ConflictError('SLOT_ALREADY_STARTED');
     }
 
     const reservationIds = moves.map(move => move.reservationId);
