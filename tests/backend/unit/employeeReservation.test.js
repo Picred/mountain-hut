@@ -52,31 +52,32 @@ function fakeRes() {
   return res;
 }
 
-/* ---------- in-memory database of a slot (slot 1) with three tables ---------- */
+/* ---------- in-memory database: slots 1 and 2, each with the same three tables ---------- */
 
 const TABLES = [
   { tableId: 1, code: 'T1', seats: 4 },
   { tableId: 2, code: 'T2', seats: 4 },
   { tableId: 3, code: 'T3', seats: 2 },
 ];
-const slotTableId = (tableId) => tableId + 10;
+const slotTableId = (slotId, tableId) => slotId * 10 + tableId;
 
 let db;
 let snapshot;
 
 function resetDb() {
   db = {
-    slotEnded: false,
+    startedSlots: [],
     reservations: {
-      1: { slotId: 1, partySize: 3, status: 'confirmed' },
-      2: { slotId: 1, partySize: 2, status: 'confirmed' },
-      3: { slotId: 1, partySize: 2, status: 'cancelled' },
-      4: { slotId: 2, partySize: 2, status: 'confirmed' },
-      5: { slotId: 1, partySize: 2, status: 'waiting' },
+      1: { slotId: 1, userId: 3, partySize: 3, status: 'confirmed' },
+      2: { slotId: 1, userId: null, partySize: 2, status: 'confirmed' },
+      3: { slotId: 1, userId: 5, partySize: 2, status: 'cancelled' },
+      4: { slotId: 2, userId: 4, partySize: 2, status: 'confirmed' },
+      5: { slotId: 1, userId: 6, partySize: 2, status: 'waiting' },
     },
     allocations: {
       1: [{ tableId: 1, seats: 3 }],
       2: [{ tableId: 2, seats: 1 }, { tableId: 3, seats: 1 }],
+      4: [{ tableId: 1, seats: 2 }],
     },
     requirements: {
       1: [
@@ -88,8 +89,8 @@ function resetDb() {
   };
 }
 
-const occupied = (tableId) => Object.entries(db.allocations)
-  .filter(([id]) => db.reservations[id]?.status === 'confirmed')
+const occupied = (slotId, tableId) => Object.entries(db.allocations)
+  .filter(([id]) => db.reservations[id]?.status === 'confirmed' && db.reservations[id].slotId === slotId)
   .flatMap(([, allocation]) => allocation)
   .filter((entry) => entry.tableId === tableId)
   .reduce((sum, entry) => sum + entry.seats, 0);
@@ -98,18 +99,27 @@ const sortedAllocation = (id) =>
   [...(db.allocations[id] ?? [])].sort((a, b) => a.tableId - b.tableId);
 
 function mockDb() {
-  dbGet.mockImplementation(async (sql, [id]) => {
+  dbGet.mockImplementation(async (sql, params) => {
+    const [id] = params;
     const reservation = db.reservations[id];
-    const secondsUntilEnd = db.slotEnded ? -60 : 3600;
+    const secondsUntilStart = (slotId) => (db.startedSlots.includes(slotId) ? -60 : 3600);
 
-    if (sql.includes('secondsUntilEnd') && sql.includes('FROM reservations r')) {
+    if (sql.includes('secondsUntilStart') && sql.includes('FROM reservations r')) {
       return reservation && {
-        reservationId: id, slotId: reservation.slotId, partySize: reservation.partySize,
-        status: reservation.status, secondsUntilEnd,
+        reservationId: id, slotId: reservation.slotId, userId: reservation.userId,
+        partySize: reservation.partySize, status: reservation.status,
+        secondsUntilStart: secondsUntilStart(reservation.slotId),
       };
     }
     if (sql.includes('FROM slots')) {
-      return id === 1 ? { slot_id: 1, secondsUntilEnd } : undefined;
+      return [1, 2].includes(id) ? { slot_id: id, secondsUntilStart: secondsUntilStart(id) } : undefined;
+    }
+    if (sql.includes('reservation_id <> ?')) {
+      const [userId, slotId, reservationId] = params;
+      const duplicate = Object.entries(db.reservations).find(([otherId, r]) =>
+        r.userId === userId && r.slotId === slotId && Number(otherId) !== reservationId
+        && ['confirmed', 'waiting'].includes(r.status));
+      return duplicate && { reservation_id: Number(duplicate[0]) };
     }
     if (sql.includes('SELECT reservation_id, slot_id, party_size, status')) {
       return reservation && {
@@ -127,13 +137,21 @@ function mockDb() {
   });
 
   dbAll.mockImplementation(async (sql, [id]) => {
+    if (sql.includes('AS totalSeats')) {
+      return TABLES.map((table) => ({
+        slotTableId: slotTableId(id, table.tableId), tableId: table.tableId, tableCode: table.code,
+        totalSeats: table.seats, occupiedSeats: occupied(id, table.tableId),
+      }));
+    }
     if (sql.includes('AS occupied')) {
       return TABLES.map((table) => ({
-        ...table, slotTableId: slotTableId(table.tableId), occupied: occupied(table.tableId),
+        ...table, slotTableId: slotTableId(id, table.tableId), occupied: occupied(id, table.tableId),
       }));
     }
     if (sql.includes('st.table_id AS tableId')) {
-      return sortedAllocation(id).map((entry) => ({ ...entry, slotTableId: slotTableId(entry.tableId) }));
+      return sortedAllocation(id).map((entry) => ({
+        ...entry, slotTableId: slotTableId(db.reservations[id].slotId, entry.tableId),
+      }));
     }
     if (sql.includes('FROM reservation_requirements')) {
       return db.requirements[id] ?? [];
@@ -156,9 +174,10 @@ function mockDb() {
     } else if (sql.includes('DELETE FROM reservation_table')) {
       db.allocations[params[0]] = [];
     } else if (sql.includes('INSERT INTO reservation_table')) {
-      db.allocations[params[0]].push({ tableId: params[1] - 10, seats: params[2] });
-    } else if (sql.includes('UPDATE reservations SET party_size')) {
-      db.reservations[params[1]].partySize = params[0];
+      db.allocations[params[0]].push({ tableId: params[1] % 10, seats: params[2] });
+    } else if (sql.includes('UPDATE reservations SET slot_id = ?, party_size')) {
+      const [slotId, partySize, id] = params;
+      Object.assign(db.reservations[id], { slotId, partySize });
     } else if (sql.includes('UPDATE reservation_requirements')) {
       const [peopleCount, description, isAllergy, id, reservationId] = params;
       db.requirements[reservationId] = db.requirements[reservationId]
@@ -219,20 +238,9 @@ describe('employeeUpdateReservation', () => {
     expect(db.reservations[2].partySize).toBe(2);
   });
 
-  it('allows an extra chair at a full table and reports the overbooked table', async () => {
-    const result = await employeeUpdateReservation(1, {
-      partySize: 5,
-      allocation: [{ tableId: 1, seats: 2 }, { tableId: 3, seats: 3 }],
-    });
-
-    expect(result.partySize).toBe(5);
-    expect(result.overbookedTables).toEqual([
-      { tableId: 3, code: 'T3', seats: 2, occupiedSeats: 4 },
-    ]);
-  });
-
   it.each([
     ['seats not matching the party size', [{ tableId: 1, seats: 2 }], 'ALLOCATION_MISMATCH'],
+    ['more people at a table than its seats', [{ tableId: 3, seats: 3 }], 'TABLE_OVERBOOKED'],
     ['a table not in the slot', [{ tableId: 9, seats: 3 }], 'TABLE_NOT_IN_SLOT'],
     ['the same table twice', [{ tableId: 1, seats: 1 }, { tableId: 1, seats: 2 }], 'INVALID_INPUT'],
   ])('rejects an allocation with %s and saves nothing', async (_, allocation, error) => {
@@ -243,6 +251,27 @@ describe('employeeUpdateReservation', () => {
 
     expect(db.allocations[1]).toEqual([{ tableId: 1, seats: 3 }]);
     expect(db.requirements[1]).toHaveLength(2);
+  });
+
+  it('moves the reservation to another slot and seats the party there automatically', async () => {
+    const result = await employeeUpdateReservation(1, { slotId: 2 });
+
+    expect(result.slotId).toBe(2);
+    expect(result.tableAllocation).toEqual([{ tableId: 2, tableCode: 'T2', allocatedSeats: 3 }]);
+    expect(db.reservations[1].slotId).toBe(2);
+  });
+
+  it.each([
+    ['the new slot has started', () => db.startedSlots.push(2), {}, 'BOOKING_TOO_LATE'],
+    ['the hiker is already booked in the new slot', () => { db.reservations[4].userId = 3; }, {}, 'ALREADY_BOOKED'],
+    ['the new slot has not enough free seats', () => {}, { partySize: 9 }, 'NO_AVAILABILITY'],
+  ])('refuses to move the reservation if %s', async (_, setup, changes, error) => {
+    setup();
+
+    await expect(employeeUpdateReservation(1, { slotId: 2, ...changes })).rejects.toThrow(error);
+
+    expect(db.reservations[1]).toMatchObject({ slotId: 1, partySize: 3 });
+    expect(db.allocations[1]).toEqual([{ tableId: 1, seats: 3 }]);
   });
 
   it('adds, updates and removes dietary requirements and allergies', async () => {
@@ -277,10 +306,10 @@ describe('employeeUpdateReservation', () => {
     await expect(employeeUpdateReservation(reservationId, { partySize: 1 })).rejects.toThrow(error);
   });
 
-  it('refuses to change a reservation of a slot that has ended', async () => {
-    db.slotEnded = true;
+  it('refuses to change a reservation of a slot that has started', async () => {
+    db.startedSlots.push(1);
 
-    await expect(employeeUpdateReservation(1, { partySize: 4 })).rejects.toThrow('SLOT_ALREADY_ENDED');
+    await expect(employeeUpdateReservation(1, { partySize: 4 })).rejects.toThrow('SLOT_ALREADY_STARTED');
     expect(db.reservations[1].partySize).toBe(3);
   });
 });
@@ -304,6 +333,7 @@ describe('rearrangeSlotAllocations', () => {
     ['a reservation is of another slot', 1, [{ reservationId: 4, tables: [{ tableId: 2, seats: 2 }] }], 'RESERVATION_NOT_IN_SLOT'],
     ['a reservation is not confirmed', 1, [{ reservationId: 5, tables: [{ tableId: 2, seats: 2 }] }], 'RESERVATION_NOT_EDITABLE'],
     ['the seats do not match a party size', 1, [{ reservationId: 1, tables: [{ tableId: 2, seats: 2 }] }], 'ALLOCATION_MISMATCH'],
+    ['a table gets more people than its seats', 1, [{ reservationId: 1, tables: [{ tableId: 3, seats: 3 }] }], 'TABLE_OVERBOOKED'],
   ])('refuses the whole rearrangement if %s', async (_, slotId, moves, error) => {
     const valid = { reservationId: 2, tables: [{ tableId: 1, seats: 2 }] };
 
@@ -312,11 +342,11 @@ describe('rearrangeSlotAllocations', () => {
     expect(db.allocations[2]).toEqual([{ tableId: 2, seats: 1 }, { tableId: 3, seats: 1 }]);
   });
 
-  it('refuses to rearrange a slot that has ended', async () => {
-    db.slotEnded = true;
+  it('refuses to rearrange a slot that has started', async () => {
+    db.startedSlots.push(1);
 
     await expect(rearrangeSlotAllocations(1, [{ reservationId: 1, tables: [{ tableId: 2, seats: 3 }] }]))
-      .rejects.toThrow('SLOT_ALREADY_ENDED');
+      .rejects.toThrow('SLOT_ALREADY_STARTED');
   });
 });
 
@@ -427,9 +457,10 @@ describe('GET /api/reservations/:reservationId', () => {
 describe('PATCH /api/reservations/:reservationId (employee)', () => {
   const patchReservation = handler(reservationRouter, 'patch', '/:reservationId');
 
-  it('lets the employee change party size, requirements and tables and emails the hiker', async () => {
+  it('lets the employee change slot, party size, requirements and tables and emails the hiker', async () => {
     employeeDAOMock.employeeUpdateReservation.mockResolvedValue({ reservationId: 1, partySize: 4 });
     const body = {
+      slotId: 2,
       partySize: 4,
       requirements: { add: [{ peopleCount: 1, description: 'vegan', isAllergy: false }] },
       allocation: [{ tableId: 1, seats: 4 }],
@@ -447,7 +478,6 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
   it.each([
     ['the hiker sends an allocation', hiker, { allocation: [{ tableId: 1, seats: 3 }] }, 'INVALID_INPUT'],
     ['the allocation is not a list', employee, { allocation: { tableId: 1, seats: 3 } }, 'INVALID_INPUT'],
-    ['the employee changes the slot', employee, { slotId: 2 }, 'SLOT_CHANGE_NOT_ALLOWED'],
   ])('rejects the request if %s', async (_, user, body, error) => {
     await expect(patchReservation({ user, params: { reservationId: '1' }, body }, fakeRes()))
       .rejects.toThrow(error);

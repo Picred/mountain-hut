@@ -25,7 +25,8 @@ const employeeReservationAPI = (
   await vi.importActual('../../../frontend/src/api/employee_reservation_api')
 ).default;
 
-const SLOT = { slotId: 1, startTime: '12:00', endTime: '14:00', availableSeats: 3 };
+const SLOT = { slotId: 1, startTime: '12:00', endTime: '14:00', availableSeats: 3, bookingAllowed: true };
+const OTHER_SLOT = { slotId: 2, startTime: '19:00', endTime: '21:00', availableSeats: 8, bookingAllowed: true };
 
 const FLOOR = {
   slot: { slotId: 1, startAt: '2099-06-01T10:00:00.000Z', endAt: '2099-06-01T12:00:00.000Z', menu: null },
@@ -63,7 +64,7 @@ const reservationItem = (name) => within(screen.getByRole('region', { name: 'Res
 
 async function openFloor(floor = FLOOR) {
   const user = userEvent.setup();
-  api.getSlotsForDate.mockResolvedValue([SLOT]);
+  api.getSlotsForDate.mockResolvedValue([SLOT, OTHER_SLOT]);
   api.getSlotFloor.mockResolvedValue(floor);
 
   render(<EmployeeFloorPage />);
@@ -103,10 +104,10 @@ describe('EmployeeFloorPage: floor of a slot', () => {
     expect(within(reservationItem('Luca Verdi')).getByRole('button', { name: 'Edit' })).toBeDisabled();
   });
 
-  it('shows a slot that has ended as read-only', async () => {
-    await openFloor({ ...FLOOR, slot: { ...FLOOR.slot, endAt: '2000-01-01T12:00:00.000Z' } });
+  it('shows a slot that has started as read-only', async () => {
+    await openFloor({ ...FLOOR, slot: { ...FLOOR.slot, startAt: '2000-01-01T10:00:00.000Z' } });
 
-    expect(screen.getByText(/This time slot has ended/)).toBeInTheDocument();
+    expect(screen.getByText(/This time slot has started/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rearrange seating' })).toBeDisabled();
     expect(within(reservationItem('Mario Rossi')).getByRole('button', { name: 'Edit' })).toBeDisabled();
   });
@@ -145,6 +146,18 @@ describe('EmployeeFloorPage: rearrange people across tables', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The table allocations for Mario Rossi must total 3 guests.');
     expect(api.rearrangeAllocations).not.toHaveBeenCalled();
   });
+
+  it('does not save more people at a table than its seats', async () => {
+    const user = await openFloor();
+
+    await user.click(screen.getByRole('button', { name: 'Rearrange seating' }));
+    await setValue(user, screen.getByLabelText('Mario Rossi guests at T1'), '0');
+    await setValue(user, screen.getByLabelText('Mario Rossi guests at T2'), '3');
+    await user.click(screen.getByRole('button', { name: 'Save seating' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('T2 would exceed its capacity of 4. Reassign guests before saving.');
+    expect(api.rearrangeAllocations).not.toHaveBeenCalled();
+  });
 });
 
 describe('EmployeeFloorPage: change a reservation', () => {
@@ -152,6 +165,7 @@ describe('EmployeeFloorPage: change a reservation', () => {
     const user = await openFloor();
     await user.click(within(reservationItem('Mario Rossi')).getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog', { name: "Edit Mario Rossi's reservation" }));
+    await dialog.findByLabelText('Party allocation at T1');
     return { user, dialog };
   }
 
@@ -192,14 +206,33 @@ describe('EmployeeFloorPage: change a reservation', () => {
     });
   });
 
-  it('does not save seats that do not match the new party size', async () => {
+  it('moves the reservation to another slot', async () => {
+    const { user, dialog } = await openEditor();
+    api.updateReservation.mockResolvedValue({});
+
+    await user.selectOptions(dialog.getByLabelText('Available time'), '2');
+    await user.click(dialog.getByRole('button', { name: 'Save reservation' }));
+
+    expect(api.updateReservation).toHaveBeenCalledWith(1, { slotId: 2 });
+    expect(await screen.findByText('Reservation moved to the selected time slot and updated successfully.')).toBeInTheDocument();
+    expect(api.getSlotFloor).toHaveBeenLastCalledWith(2);
+  });
+
+  it('does not save seats that do not match the party size', async () => {
     const { user, dialog } = await openEditor();
 
-    await setValue(user, dialog.getByLabelText('Party size'), '4');
+    await setValue(user, dialog.getByLabelText('Party allocation at T1'), '2');
     await user.click(dialog.getByRole('button', { name: 'Save reservation' }));
 
     expect(dialog.getByRole('alert')).toHaveTextContent('The seating allocation must contain one or more tables and match the party size.');
     expect(api.updateReservation).not.toHaveBeenCalled();
+  });
+
+  it('does not let the party take more seats than a table has free', async () => {
+    const { dialog } = await openEditor();
+
+    expect(dialog.getByLabelText('Party allocation at T1')).toHaveAttribute('max', '4');
+    expect(dialog.getByLabelText('Party allocation at T2')).toHaveAttribute('max', '2');
   });
 
   it('does not add requirements for more people than the party', async () => {
@@ -214,12 +247,12 @@ describe('EmployeeFloorPage: change a reservation', () => {
 
   it('shows the error of the server when the reservation cannot be saved', async () => {
     const { user, dialog } = await openEditor();
-    api.updateReservation.mockRejectedValue(new Error('There are not enough available seats for the additional guests.'));
+    api.updateReservation.mockRejectedValue(new Error('Only confirmed reservations can be changed.'));
 
     await user.click(dialog.getByRole('button', { name: 'Remove' }));
     await user.click(dialog.getByRole('button', { name: 'Save reservation' }));
 
-    expect(await screen.findByText('Changes were not saved: There are not enough available seats for the additional guests.')).toBeInTheDocument();
+    expect(await screen.findByText('Changes were not saved: Only confirmed reservations can be changed.')).toBeInTheDocument();
   });
 });
 
