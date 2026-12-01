@@ -8,7 +8,6 @@ import UnauthorizedError from '../models/errors/UnauthorizedError.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
     employeeUpdateReservation,
-    employeeCancelReservation,
     getReservationDetail
 } from '../models/dao/employeeReservationDAO.js';
 
@@ -205,7 +204,7 @@ router.patch('/:reservationId', async (req, res) => {
 /**
  * DELETE /api/reservations/:reservationId
  *
- * Cancels a reservation: the owner's own one, or any confirmed one for an employee.
+ * Cancels an authenticated hiker's reservation.
  */
 router.delete('/:reservationId', async (req, res) => {
     const userId = req.user?.user_id;
@@ -219,9 +218,7 @@ router.delete('/:reservationId', async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const reservation = hasRole(req.user, 'employee')
-        ? await employeeCancelReservation(reservationId)
-        : await cancelReservation(reservationId, userId);
+    const reservation = await cancelReservation(reservationId, userId);
 
     // Email failures are handled and logged by the confirmation service.
     void sendCancellationConfirmation(reservation.reservationId);
