@@ -75,6 +75,11 @@ export const EmployeeFloorPage = () => {
     const [editingReservationId, setEditingReservationId] = useState(null);
     const [partySize, setPartySize] = useState("");
     const [reservationAllocation, setReservationAllocation] = useState({});
+    const [targetSlotDate, setTargetSlotDate] = useState("");
+    const [targetSlotId, setTargetSlotId] = useState("");
+    const [targetSlots, setTargetSlots] = useState([]);
+    const [loadingTargetSlots, setLoadingTargetSlots] = useState(false);
+    const [targetSlotsError, setTargetSlotsError] = useState("");
     const [requirements, setRequirements] = useState([]);
     const [requirementDraft, setRequirementDraft] = useState({
         peopleCount: "1",
@@ -89,11 +94,43 @@ export const EmployeeFloorPage = () => {
 
     const slotsRequest = useRef(0);
     const floorRequest = useRef(0);
+    const targetSlotsRequest = useRef(0);
 
     const canEditSlot = Boolean(floor?.canEdit);
     const selectedReservation = floor?.reservations.find(
         (reservation) => reservation.reservationId === selectedReservationId
     );
+
+    const loadTargetSlots = useCallback(async (date, preferredSlotId = "") => {
+        const requestId = ++targetSlotsRequest.current;
+        if (!date) {
+            setTargetSlots([]);
+            setTargetSlotsError("");
+            setLoadingTargetSlots(false);
+            return;
+        }
+
+        setLoadingTargetSlots(true);
+        setTargetSlotsError("");
+        try {
+            const data = await employeeReservationAPI.getSlotsForDate(date);
+            if (requestId === targetSlotsRequest.current) {
+                setTargetSlots(data);
+                setTargetSlotId(data.some((slot) =>
+                    String(slot.slotId) === String(preferredSlotId) && slot.bookingAllowed
+                ) ? String(preferredSlotId) : "");
+            }
+        } catch (error) {
+            if (requestId === targetSlotsRequest.current) {
+                setTargetSlots([]);
+                setTargetSlotId("");
+                setTargetSlotsError(error.message);
+            }
+        } finally {
+            if (requestId === targetSlotsRequest.current) setLoadingTargetSlots(false);
+        }
+    }, []);
+
     const loadFloor = useCallback(async (slotId, { preserveSelection = false } = {}) => {
         if (!slotId) return false;
         const requestId = ++floorRequest.current;
@@ -105,7 +142,7 @@ export const EmployeeFloorPage = () => {
             if (requestId === floorRequest.current) {
                 setFloor({
                     ...data,
-                    canEdit: Date.parse(data.slot.endAt) > Date.now(),
+                    canEdit: Date.parse(data.slot.startAt) > Date.now(),
                 });
                 if (!preserveSelection) {
                     setSelectedReservationId(null);
@@ -211,6 +248,33 @@ export const EmployeeFloorPage = () => {
             return;
         }
 
+        const occupiedByTable = new Map(
+            floor.tables.map((table) => [table.tableId, table.bookedSeats])
+        );
+        for (const reservation of changedSeating) {
+            for (const allocation of reservation.allocation) {
+                occupiedByTable.set(
+                    allocation.tableId,
+                    (occupiedByTable.get(allocation.tableId) ?? 0) - allocation.seats
+                );
+            }
+            for (const [tableId, seats] of Object.entries(seatingDraft[reservation.reservationId] ?? {})) {
+                occupiedByTable.set(
+                    Number(tableId),
+                    (occupiedByTable.get(Number(tableId)) ?? 0) + Number(seats)
+                );
+            }
+        }
+        const overCapacity = floor.tables.find((table) =>
+            (occupiedByTable.get(table.tableId) ?? 0) > table.seats
+        );
+        if (overCapacity) {
+            setSeatingError(
+                `${overCapacity.code} would exceed its capacity of ${overCapacity.seats}. Reassign guests before saving.`
+            );
+            return;
+        }
+
         setIsSavingSeating(true);
         try {
             const result = await employeeReservationAPI.rearrangeAllocations(
@@ -224,7 +288,7 @@ export const EmployeeFloorPage = () => {
             );
             setFloor({
                 ...result.floor,
-                canEdit: Date.parse(result.floor.slot.endAt) > Date.now(),
+                canEdit: Date.parse(result.floor.slot.startAt) > Date.now(),
             });
             setIsSeatingEditorOpen(false);
             setSelectedReservationId(null);
@@ -242,6 +306,9 @@ export const EmployeeFloorPage = () => {
         setSelectedReservationId(reservation.reservationId);
         setEditingReservationId(reservation.reservationId);
         setPartySize(String(reservation.partySize));
+        setTargetSlotDate(dateKey(new Date(floor.slot.startAt)));
+        setTargetSlotsError("");
+        loadTargetSlots(dateKey(new Date(floor.slot.startAt)), selectedSlotId);
         setReservationAllocation(Object.fromEntries(
             (floor.tables ?? []).map((table) => [
                 table.tableId,
@@ -306,14 +373,23 @@ export const EmployeeFloorPage = () => {
             return;
         }
 
+        const nextSlotId = Number(targetSlotId);
+        const targetSlot = targetSlots.find((slot) => String(slot.slotId) === String(targetSlotId));
+        if (!Number.isInteger(nextSlotId) || !targetSlot || !targetSlot.bookingAllowed) {
+            setReservationError("Choose a future time slot that has not started.");
+            return;
+        }
+        const slotChanged = nextSlotId !== Number(selectedSlotId);
+
         const allocation = Object.entries(reservationAllocation)
             .filter(([, seats]) => Number(seats) > 0)
             .map(([tableId, seats]) => ({ tableId: Number(tableId), seats: Number(seats) }));
         const allocationTotal = allocation.reduce((total, entry) => total + entry.seats, 0);
-        const allocationChanged = !allocationsEqual(selectedReservation.allocation, allocation);
+        const allocationChanged = !slotChanged &&
+            !allocationsEqual(selectedReservation.allocation, allocation);
         const partySizeChanged = newPartySize !== selectedReservation.partySize;
 
-        if ((allocationChanged || partySizeChanged) &&
+        if (allocationChanged &&
             (Object.values(reservationAllocation).some((seats) =>
                 seats === "" || !Number.isInteger(Number(seats)) || Number(seats) < 0
             ) || allocationTotal !== newPartySize || allocation.length === 0)) {
@@ -321,9 +397,32 @@ export const EmployeeFloorPage = () => {
             return;
         }
 
+        if (!slotChanged && partySizeChanged && newPartySize < selectedReservation.partySize &&
+            selectedReservation.allocation.length > 1 && !allocationChanged) {
+            setReservationError("This party is split across tables. Adjust its table allocation to match the reduced party size.");
+            return;
+        }
+
+        if (allocationChanged) {
+            const capacityError = allocation.find((entry) => {
+                const table = floor.tables.find((item) => item.tableId === entry.tableId);
+                const previouslyAssigned = selectedReservation.allocation
+                    .find((item) => item.tableId === entry.tableId)?.seats ?? 0;
+                return !table || table.bookedSeats - previouslyAssigned + entry.seats > table.seats;
+            });
+            if (capacityError) {
+                const table = floor.tables.find((item) => item.tableId === capacityError.tableId);
+                setReservationError(
+                    `${table?.code ?? "That table"} does not have enough free seats for this allocation.`
+                );
+                return;
+            }
+        }
+
         const changes = {};
+        if (slotChanged) changes.slotId = nextSlotId;
         if (partySizeChanged) changes.partySize = newPartySize;
-        if (allocationChanged || partySizeChanged) changes.allocation = allocation;
+        if (allocationChanged) changes.allocation = allocation;
         const requirementOps = requirementChanges(selectedReservation.requirements, requirements);
         if (requirementOps.add.length || requirementOps.update.length || requirementOps.remove.length) {
             changes.requirements = requirementOps;
@@ -337,11 +436,22 @@ export const EmployeeFloorPage = () => {
         try {
             await employeeReservationAPI.updateReservation(selectedReservation.reservationId, changes);
             setEditingReservationId(null);
-            setSelectedReservationId(selectedReservation.reservationId);
-            const refreshed = await loadFloor(selectedSlotId, { preserveSelection: true });
+            if (slotChanged) {
+                setSelectedDate(targetSlotDate);
+                setSelectedSlotId(String(nextSlotId));
+                setSelectedReservationId(null);
+            } else {
+                setSelectedReservationId(selectedReservation.reservationId);
+            }
+            const refreshed = await loadFloor(
+                slotChanged ? nextSlotId : selectedSlotId,
+                { preserveSelection: !slotChanged }
+            );
             setNotice("");
             setSaveConfirmation(refreshed
-                ? "Reservation changes saved successfully."
+                ? slotChanged
+                    ? "Reservation moved to the selected time slot and updated successfully."
+                    : "Reservation changes saved successfully."
                 : "Reservation changes saved, but the floor could not refresh. Close this message and use Refresh to load the latest details.");
         } catch (error) {
             setReservationError(error.message);
@@ -529,7 +639,7 @@ export const EmployeeFloorPage = () => {
 
                     {!canEditSlot && (
                         <p className="mb-5 rounded-xl border border-amber-300/25 bg-amber-300/10 p-4 text-sm text-amber-100">
-                            This time slot has ended. Its seating and reservation details are read-only.
+                            This time slot has started. Its seating and reservation details are read-only.
                         </p>
                     )}
 
@@ -685,7 +795,7 @@ export const EmployeeFloorPage = () => {
                                 <div>
                                     <h2 id="seating-editor-title" className="text-xl font-semibold text-white">Rearrange seating</h2>
                                     <p className="mt-1 text-sm text-slate-400">
-                                        Enter where each confirmed party will sit. Each row must add up to that party’s guest count. Changes save together.
+                                        Redistribute guests among the existing tables. Each party must add up to its guest count, and no table can exceed capacity. Changes save together.
                                     </p>
                                 </div>
                             </div>
@@ -702,6 +812,7 @@ export const EmployeeFloorPage = () => {
                                                     <input
                                                         type="number"
                                                         min="0"
+                                                        max={table.seats}
                                                         step="1"
                                                         aria-label={`${reservation.displayName} guests at ${table.code}`}
                                                         value={seatingDraft[reservation.reservationId]?.[table.tableId] ?? 0}
@@ -748,11 +859,61 @@ export const EmployeeFloorPage = () => {
                                 <div>
                                     <h2 id="reservation-editor-title" className="text-xl font-semibold text-white">Edit {selectedReservation.displayName}&apos;s reservation</h2>
                                     <p className="mt-1 text-sm text-slate-400">
-                                        Update guest count, choose the final table seating, and edit dietary needs. The table counts must equal the guest count.
+                                        Change the time slot, party size, seating, or dietary needs. Registered hikers are sent an email when their reservation is modified.
                                     </p>
                                 </div>
                             </div>
                             <form onSubmit={saveReservation} className="space-y-6">
+                                <fieldset className="rounded-xl border border-white/10 bg-[#090f19] p-4">
+                                    <legend className="px-2 font-semibold text-white">Time slot</legend>
+                                    <p className="mb-3 text-xs text-slate-400">
+                                        A moved party is automatically seated in the selected slot using available table capacity.
+                                    </p>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <label className="space-y-2 text-sm text-slate-300">
+                                            <span className="block">Service date</span>
+                                            <input
+                                                type="date"
+                                                value={targetSlotDate}
+                                                onChange={(event) => {
+                                                    const date = event.target.value;
+                                                    setTargetSlotDate(date);
+                                                    setTargetSlotId("");
+                                                    loadTargetSlots(date);
+                                                }}
+                                                className="h-11 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
+                                            />
+                                        </label>
+                                        <label className="space-y-2 text-sm text-slate-300">
+                                            <span className="block">Available time</span>
+                                            <select
+                                                value={targetSlotId}
+                                                onChange={(event) => setTargetSlotId(event.target.value)}
+                                                disabled={loadingTargetSlots || targetSlots.length === 0}
+                                                className="h-11 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300 disabled:opacity-50"
+                                            >
+                                                <option value="">
+                                                    {loadingTargetSlots ? "Loading slots..." : "Select a future slot"}
+                                                </option>
+                                                {targetSlots.map((slot) => (
+                                                    <option
+                                                        key={slot.slotId}
+                                                        value={slot.slotId}
+                                                        disabled={!slot.bookingAllowed}
+                                                    >
+                                                        {slot.startTime}–{slot.endTime} · {slot.availableSeats} seats available
+                                                        {!slot.bookingAllowed ? " · Already started" : ""}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </div>
+                                    {targetSlotsError && <p role="alert" className="mt-3 text-sm text-red-300">{targetSlotsError}</p>}
+                                    {!loadingTargetSlots && !targetSlotsError && targetSlots.length === 0 && (
+                                        <p className="mt-3 text-sm text-slate-400">No time slots with tables are available on this date.</p>
+                                    )}
+                                </fieldset>
+
                                 <div className="grid gap-5 sm:grid-cols-2">
                                     <div className="space-y-2">
                                         <label htmlFor="employee-party-size" className="block text-sm font-medium text-slate-300">Party size</label>
@@ -766,16 +927,27 @@ export const EmployeeFloorPage = () => {
                                             className="h-12 w-full rounded-xl border border-white/15 bg-[#090f19] px-4 text-white outline-none focus:border-sky-300"
                                         />
                                     </div>
+                                    {Number(targetSlotId) === Number(selectedSlotId) ? (
                                     <div className="rounded-xl border border-white/10 bg-[#090f19] p-4 text-sm text-slate-300">
                                         <p className="font-semibold text-white">Table allocation</p>
-                                        <p className="mt-1 text-xs text-slate-400">The assigned seats must add up to the party size.</p>
+                                        <p className="mt-1 text-xs text-slate-400">
+                                            Optional manual seating. Without a seating change, added guests are placed in available seats automatically. No table can exceed capacity.
+                                        </p>
                                         <div className="mt-3 grid grid-cols-2 gap-3">
-                                            {floor.tables.map((table) => (
-                                                <label key={table.tableId} className="space-y-1">
-                                                    <span className="block text-xs">{table.code} · capacity {table.seats}</span>
+                                            {floor.tables.map((table) => {
+                                                const currentSeats = selectedReservation.allocation
+                                                    .find((item) => item.tableId === table.tableId)?.seats ?? 0;
+                                                const maxSeats = Math.max(
+                                                    0,
+                                                    table.seats - (table.bookedSeats - currentSeats)
+                                                );
+                                                return (
+                                                    <label key={table.tableId} className="space-y-1">
+                                                        <span className="block text-xs">{table.code} · capacity {table.seats}</span>
                                                     <input
                                                         type="number"
                                                         min="0"
+                                                        max={maxSeats}
                                                         step="1"
                                                         aria-label={`Party allocation at ${table.code}`}
                                                         value={reservationAllocation[table.tableId] ?? 0}
@@ -785,13 +957,22 @@ export const EmployeeFloorPage = () => {
                                                         }}
                                                         className="h-10 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
                                                     />
-                                                </label>
-                                            ))}
+                                                    </label>
+                                                );
+                                            })}
                                         </div>
                                         <p className="mt-2 text-xs text-slate-400">
                                             Assigned: {Object.values(reservationAllocation).reduce((total, seats) => total + (Number(seats) || 0), 0)} / {Number(partySize) || 0}
                                         </p>
                                     </div>
+                                    ) : (
+                                        <div className="rounded-xl border border-sky-300/20 bg-sky-300/5 p-4 text-sm text-slate-300">
+                                            <p className="font-semibold text-white">Automatic seating</p>
+                                            <p className="mt-1 text-xs text-slate-400">
+                                                Table assignments from the current slot won’t carry over. The party will be seated automatically if the new slot has enough capacity.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="border-t border-white/10 pt-5">
@@ -910,7 +1091,11 @@ export const EmployeeFloorPage = () => {
                                     >
                                         Cancel
                                     </button>
-                                    <button type="submit" disabled={isSavingReservation} className="btn border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-50">
+                                    <button
+                                        type="submit"
+                                        disabled={isSavingReservation || loadingTargetSlots || !targetSlotId}
+                                        className="btn border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-50"
+                                    >
                                         {isSavingReservation ? "Saving..." : "Save reservation"}
                                     </button>
                                 </div>
