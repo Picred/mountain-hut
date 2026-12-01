@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { makeReservation, updateReservation, cancelReservation } from '../models/dao/reservationDAO.js';
 import { hashPassword } from '../models/dao/authenticationDAO.js';
 import { sendBookingConfirmation, sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
+import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import UnauthorizedError from '../models/errors/UnauthorizedError.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
@@ -191,13 +192,28 @@ router.patch('/:reservationId', async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
+    // Retrieve the booking details before applying the changes.
+    let previousBooking = null;
+
+    try {
+        previousBooking = await getBookingConfirmationData(reservationId);
+    } catch (err) {
+        console.error(
+            `[mail] previous details of reservation ${reservationId} not retrieved:`,
+            err.message
+        );
+    }
+
     const reservation = isEmployee
         ? await employeeUpdateReservation(reservationId, { partySize, requirements, allocation })
         : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
 
-    // Email failures are handled and logged by the confirmation service
-    // (guests have no email: nothing is sent).
-    void sendChangesConfirmation(reservation.reservationId);
+    // Notify the hiker only if the booking details have actually changed.
+    void sendChangesConfirmation(
+        reservation.reservationId,
+        previousBooking,
+        isEmployee
+    );
 
     return res.status(200).json(reservation);
 });

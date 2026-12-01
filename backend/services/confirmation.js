@@ -32,6 +32,65 @@ const formatRequirements = (requirements) => {
         .join('; ');
 };
 
+// Compares collections regardless of the order of their elements.
+const sameItems = (before, after, toKey) => {
+    const beforeKeys = before.map(toKey).sort();
+    const afterKeys = after.map(toKey).sort();
+
+    return beforeKeys.length === afterKeys.length &&
+        beforeKeys.every((key, index) => key === afterKeys[index]);
+};
+
+// Returns the actual changes between two versions of a reservation.
+export const getBookingChanges = (before, after) => {
+    const changes = [];
+
+    if (before.startAt !== after.startAt || before.endAt !== after.endAt) {
+        changes.push({
+            label: 'Date and time slot',
+            before: `${formatDate(before.startAt)}, ${formatTime(before.startAt)} - ${formatTime(before.endAt)}`,
+            after: `${formatDate(after.startAt)}, ${formatTime(after.startAt)} - ${formatTime(after.endAt)}`
+        });
+    }
+
+    if (before.partySize !== after.partySize) {
+        changes.push({
+            label: 'Party size',
+            before: `${before.partySize} ${plural(before.partySize, 'person', 'people')}`,
+            after: `${after.partySize} ${plural(after.partySize, 'person', 'people')}`
+        });
+    }
+
+    const requirementKey = req => JSON.stringify([
+        req.peopleCount,
+        req.description,
+        req.isAllergy
+    ]);
+
+    if (!sameItems(before.requirements, after.requirements, requirementKey)) {
+        changes.push({
+            label: 'Requirements',
+            before: formatRequirements(before.requirements),
+            after: formatRequirements(after.requirements)
+        });
+    }
+
+    const tableKey = table => JSON.stringify([
+        table.tableCode,
+        table.allocatedSeats
+    ]);
+
+    if (!sameItems(before.tableAllocation, after.tableAllocation, tableKey)) {
+        changes.push({
+            label: 'Tables',
+            before: formatTables(before.tableAllocation),
+            after: formatTables(after.tableAllocation)
+        });
+    }
+
+    return changes;
+};
+
 export const escapeHtml = (value) =>
     String(value)
         .replace(/&/g, '&amp;')
@@ -56,6 +115,7 @@ export const buildBookingEmail = (booking) => {
         ['Time slot', `${formatTime(booking.startAt)} - ${formatTime(booking.endAt)}`],
         ['Party size', `${booking.partySize} ${plural(booking.partySize, 'person', 'people')}`],
         ['Requirements', formatRequirements(booking.requirements)],
+        ['Tables', formatTables(booking.tableAllocation)],
         ['Booked by', booking.hikerName]
     ];
 
@@ -89,7 +149,11 @@ ${rows}
 };
 
 
-export const buildChangesEmail = (booking) => {
+export const buildChangesEmail = (booking, changes = [], modifiedByStaff = false) => {
+    const introduction = modifiedByStaff
+        ? 'your reservation at the Mountain Hut has been updated by our staff.'
+        : 'your reservation at the Mountain Hut has been successfully updated.';
+
     const details = [
         ['Booking reference', formatBookingReference(booking.reservationId)],
         ['Date', formatDate(booking.startAt)],
@@ -100,10 +164,23 @@ export const buildChangesEmail = (booking) => {
         ['Booked by', booking.hikerName]
     ];
 
+    const changesText = changes.length > 0
+        ? [
+            'What has changed:',
+            ...changes.map(change =>
+                `${change.label}: ${change.before} -> ${change.after}`
+            ),
+            ''
+        ]
+        : [];
+
     const text = [
         `Hello ${booking.hikerName},`,
         '',
-        'your reservation at the Mountain Hut has been successfully updated. Here are the new details of your booking:',
+        introduction,
+        '',
+        ...changesText,
+        'Updated booking details:',
         '',
         ...details.map(([label, value]) => `${label}: ${value}`),
         '',
@@ -111,11 +188,29 @@ export const buildChangesEmail = (booking) => {
         'See you soon!'
     ].join('\n');
 
+    const changesHtml = changes.length > 0
+        ? `<h3>What has changed</h3>
+<table style="border-collapse:collapse">
+${changes.map(change =>
+            `<tr>
+        <td style="padding:4px 16px 4px 0;color:#555">${escapeHtml(change.label)}</td>
+        <td style="padding:4px 0">
+            <del style="color:#777">${escapeHtml(change.before)}</del>
+            &rarr;
+            <strong>${escapeHtml(change.after)}</strong>
+        </td>
+    </tr>`
+        ).join('\n')}
+</table>`
+        : '';
+
     const rows = detailsRowsHtml(details);
 
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
 <p>Hello ${escapeHtml(booking.hikerName)},</p>
-<p>your reservation at the Mountain Hut has been successfully updated. Here are the new details of your booking:</p>
+<p>${introduction}</p>
+${changesHtml}
+<h3>Updated booking details</h3>
 <table style="border-collapse:collapse">
 ${rows}
 </table>
@@ -187,19 +282,38 @@ export const sendBookingConfirmation = async (reservationId) => {
 };
 
 
-// Sends the confirmation email of reservation changes to the hiker who made them.
-export const sendChangesConfirmation = async (reservationId) => {
+/**
+ * Notifies the hiker of actual changes to their reservation.
+ *
+ * No email is sent if the reservation has no registered hiker
+ * or if its details have not changed.
+ * Email failures are logged and do not affect the reservation.
+ */
+export const sendChangesConfirmation = async (
+    reservationId,
+    previousBooking,
+    modifiedByStaff = false
+) => {
     try {
+        if (!previousBooking) return;
+
         const booking = await getBookingConfirmationData(reservationId);
 
-        if (!booking) {
-            // nobody to notify
-            return;
-        }
+        if (!booking) return;
 
-        await sendEmail({ to: booking.hikerEmail, ...buildChangesEmail(booking) });
+        const changes = getBookingChanges(previousBooking, booking);
+
+        if (changes.length === 0) return;
+
+        await sendEmail({
+            to: booking.hikerEmail,
+            ...buildChangesEmail(booking, changes, modifiedByStaff)
+        });
     } catch (err) {
-        console.error(`[mail] confirmation email of reservation ${reservationId} not sent:`, err.message);
+        console.error(
+            `[mail] update email of reservation ${reservationId} not sent:`,
+            err.message
+        );
     }
 };
 
