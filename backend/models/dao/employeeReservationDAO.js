@@ -561,17 +561,3 @@ export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async c
 
     return { slotId, changedReservationIds, overbookedTables };
 });
-
-/**
- * Cancels a confirmed reservation on behalf of the employee: releases its tables
- * and keeps the row with status 'cancelled' (same behaviour of cancelReservation).
- */
-export const employeeCancelReservation = reservationId => inTransaction(async connection => {
-    await loadEditableReservation(reservationId, connection);
-
-    await dbRun('DELETE FROM reservation_table WHERE reservation_id = ?', [reservationId], connection);
-    await dbRun("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?",
-        [reservationId], connection);
-
-    return { reservationId, status: 'cancelled' };
-});
