@@ -10,12 +10,14 @@ const readResponse = async (response, fallbackMessage) => {
             RESERVATION_NOT_FOUND: "The reservation could not be found.",
             RESERVATION_NOT_IN_SLOT: "A reservation does not belong to this time slot.",
             RESERVATION_NOT_EDITABLE: "Only confirmed reservations can be changed.",
-            SLOT_ALREADY_ENDED: "Reservations for this time slot can no longer be changed.",
+            SLOT_ALREADY_STARTED: "This time slot has already started, so the reservation can no longer be changed.",
+            BOOKING_TOO_LATE: "The selected time slot has already started. Choose a future slot.",
+            ALREADY_BOOKED: "This hiker already has a reservation in the selected time slot.",
             ALLOCATION_MISMATCH: "The number of allocated seats must match the party size.",
-            ALLOCATION_REQUIRED: "Choose a new seating allocation for this party size change.",
+            ALLOCATION_REQUIRED: "This party is split across tables. Choose a new seating allocation for the reduced party size.",
             TABLE_NOT_IN_SLOT: "A selected table does not belong to this time slot.",
             REQUIREMENT_NOT_FOUND: "A dietary requirement could not be found. Reload and try again.",
-            NO_AVAILABILITY: "There are not enough available seats for the additional guests.",
+            NO_AVAILABILITY: "There are not enough available seats for this reservation in the selected time slot.",
             TABLE_OVERBOOKED: "The changes would exceed the available table capacity.",
         };
         throw new Error(messages[data.error] || data.message || fallbackMessage);

@@ -280,8 +280,8 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
   - `tables` (all the tables of the slot, ordered by `tableId`), each with:
     - `tableId`, `code`, `seats`
     - `bookedSeats` (seats allocated to confirmed reservations)
-    - `remainingSeats` (`seats - bookedSeats`, negative if the table is overbooked)
-    - `overbooked` (boolean, `true` if `bookedSeats` is greater than `seats`)
+    - `remainingSeats` (`seats - bookedSeats`)
+    - `overbooked` (always `false`)
     - `guests` (the reservations seated at the table: `reservationId`, `displayName`, `allocatedSeats`, `hasRequirements`, `hasAllergy`)
   - `reservations` (the `confirmed` and `waiting` reservations of the slot, ordered by `reservationId`; the cancelled ones are not included), each with:
     - `reservationId`
@@ -494,7 +494,7 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
 
 ### PUT `/api/slots/:slotId/allocations`
 
-Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request.
+Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only until the slot starts. A table cannot have more people than seats.
 
 - **Authentication:** required (role `employee`)
 - **Path parameter:** `slotId`
@@ -525,7 +525,7 @@ Rearranges people across the tables of a slot (e.g. to make room after a cancell
 - **Response:** `200 OK` — an object containing:
   - `slotId`
   - `changedReservationIds` (the reservations whose seating actually changed; the others are left untouched)
-  - `overbookedTables` (the tables with more people than seats after the change: `tableId`, `code`, `seats`, `occupiedSeats`; empty if none)
+  - `overbookedTables` (always empty, tables cannot be overbooked)
   - `floor` (the updated floor of the slot, same content of `GET /api/slots/:slotId/floor`, so no other call is needed)
 ```json
 {
@@ -547,9 +547,9 @@ An email with the updated details (including the tables) is sent to each registe
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
-  - `409 Conflict` — `SLOT_ALREADY_ENDED`
+  - `409 Conflict` — `SLOT_ALREADY_STARTED`
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (a table would have more people than seats; only if overbooking is not allowed, to be confirmed)
+  - `409 Conflict` — `TABLE_OVERBOOKED` (a table would have more people than seats)
 
 ### DELETE `/api/slots/:slotId/menu`
 
@@ -891,25 +891,28 @@ Modifies an existing reservation owned by the authenticated user. Changing the s
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
-The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the end of the slot (to be confirmed), to manage last minute issues: add or remove people, change dietary requirements or allergies, choose the tables.
+The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies, choose the tables.
 
 - **Authentication:** required (role `employee`).
 - **Differences from the hiker:**
   - no ownership check and no 48 hours limit;
-  - `slotId` cannot be changed (`SLOT_CHANGE_NOT_ALLOWED`, to be confirmed);
+  - `slotId` can be changed without the 48 hours limit;
   - the optional `allocation` field is accepted;
   - the response is the full detail of the reservation (same as `GET /api/reservations/:reservationId`) plus `overbookedTables`.
-- **Request body:** at least one of `partySize`, `requirements`, `allocation`.
+- **Request body:** at least one of `slotId`, `partySize`, `requirements`, `allocation`.
+  - `slotId` (positive integer): moves the reservation to another slot that has not started yet (the registered hiker must not already hae a `confirmed` or `waiting` reservation in the target slot).
   - `partySize` (positive integer)
   - `requirements` (`add`, `update`, `remove`, same format and rules of the hiker). The people with requirements cannot exceed the new `partySize`.
   - `allocation` (optional): the final seating of the whole party, an array of `tableId` and `seats`. The sum of `seats` must be equal to the new `partySize`, and the tables must belong to the slot.
 - **Tables when `allocation` is not given:**
-  - `partySize` increased: the new people take, in order, the free seats of the tables where the party is already seated, then the free seats of the other tables (`NO_AVAILABILITY` if there are not enough). To seat them somewhere else, or to exceed the seats of a table, use `allocation`.
-  - `partySize` decreased: the seats are removed automatically only if the party is seated at a single table, otherwise `allocation` is required (`ALLOCATION_REQUIRED`).
-  - `partySize` unchanged: the tables do not change.
+  - `slotId` changed: the whole party is seated automatically in the new slot (`NO_AVAILABILITY` if it does not fit). To choose specific tables, pass `allocation`.
+  - `partySize` increased (same slot): the new people take, in order, the free seats of the tables where the party is already seated, then the free seats of the other tables (`NO_AVAILABILITY` if there are not enough). To seat them somewhere else, use `allocation`.
+  - `partySize` decreased (same slot): the seats are removed automatically only if the party is seated at a single table, otherwise `allocation` is required (`ALLOCATION_REQUIRED`).
+  - `slotId` and `partySize` unchanged: the tables do not change.
 - **All the changes are atomic:** if something fails, nothing is changed.
 ```json
 {
+  "slotId": 2,
   "partySize": 9,
   "requirements": {
     "add": [
@@ -925,7 +928,7 @@ The same endpoint described above for the hiker, with a different behavior when 
 }
 ```
 
-- **Response:** `200 OK` — the full detail of the reservation, plus `overbookedTables` (the tables of the slot with more people than seats after the change, `tableId`, `code`, `seats`, `occupiedSeats`; empty if none):
+- **Response:** `200 OK` — the full detail of the reservation, plus `overbookedTables` (always empty, since overbooking is not allowed):
 ```json
 {
   "reservationId": 4,
@@ -961,21 +964,23 @@ An email with the updated details (including the tables) is sent to the register
 
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (no field, invalid values, `allocation` sent by a non-employee, requirements covering more people than the party)
-  - `400 Bad Request` — `SLOT_CHANGE_NOT_ALLOWED` (`slotId` sent by an employee)
-  - `400 Bad Request` — `ALLOCATION_REQUIRED` (party reduced and seated at more than one table, without `allocation`)
+  - `400 Bad Request` — `ALLOCATION_REQUIRED` (party reduced in the same slot and seated at more than one table, without `allocation`)
   - `400 Bad Request` — `ALLOCATION_MISMATCH` (the seats of `allocation` do not sum to the new `partySize`)
   - `400 Bad Request` — `TABLE_NOT_IN_SLOT`
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
+  - `404 Not Found` — `SLOT_NOT_FOUND` (target slotId does not exist)
   - `404 Not Found` — `REQUIREMENT_NOT_FOUND`
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
-  - `409 Conflict` — `SLOT_ALREADY_ENDED`
-  - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats for the new people, when `allocation` is not given)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (only if overbooking is not allowed, to be confirmed)
+  - `409 Conflict` — `SLOT_ALREADY_STARTED` (the current slot of the reservation has already started)
+  - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
+  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed or waiting reservation in the target slot)
+  - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
+  - `409 Conflict` — `TABLE_OVERBOOKED` (a table would have more people than seats)
 
 ### DELETE `/api/reservations/:reservationId`
 
-Cancels a reservation and releases its tables. The reservation is kept with status `cancelled`. A hiker can cancel only their own reservation; an employee can cancel any `confirmed` reservation (also of a guest) until the end of the slot (to be confirmed). A cancellation email is sent to the registered hiker.
+Cancels a reservation owned by the authenticated hiker and releases its tables. The reservation is kept with status `cancelled`. A cancellation email is sent to the hiker.
 
 - **Authentication:** required.
 - **Path parameter:** `reservationId`
@@ -992,9 +997,7 @@ Cancels a reservation and releases its tables. The reservation is kept with stat
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs)
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
-  - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (hiker: the reservation is already cancelled)
-  - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (employee: the reservation is not `confirmed`)
-  - `409 Conflict` — `SLOT_ALREADY_ENDED` (employee)
+  - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (the reservation is already cancelled)
 
 ## Tables
 

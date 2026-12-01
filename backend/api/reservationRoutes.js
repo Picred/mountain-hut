@@ -130,7 +130,7 @@ router.get('/:reservationId', ensureRole('employee'), async (req, res) => {
  * PATCH /api/reservations/:reservationId
  *
  * Hiker: updates their own reservation (slotId, partySize, requirements).
- * Employee: updates any confirmed reservation (partySize, requirements, allocation).
+ * Employee: updates any confirmed reservation (slotId, partySize, requirements, allocation).
  */
 router.patch('/:reservationId', async (req, res) => {
     const userId = req.user?.user_id;
@@ -176,11 +176,6 @@ router.patch('/:reservationId', async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    // The employee cannot change slot for now (to be confirmed with the product owner).
-    if (isEmployee && slotId !== undefined) {
-        throw new BadRequestError('SLOT_CHANGE_NOT_ALLOWED');
-    }
-
     if (
         slotId === undefined &&
         partySize === undefined &&
@@ -191,9 +186,9 @@ router.patch('/:reservationId', async (req, res) => {
     }
 
     const reservation = isEmployee
-        ? await employeeUpdateReservation(reservationId, { partySize, requirements, allocation })
+        ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements, allocation })
         : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
-
+    
     // Email failures are handled and logged by the confirmation service
     // (guests have no email: nothing is sent).
     void sendChangesConfirmation(reservation.reservationId);
