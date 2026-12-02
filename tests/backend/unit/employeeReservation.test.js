@@ -20,6 +20,9 @@ vi.mock('../../../backend/services/confirmation.js', () => ({
   sendChangesConfirmation: vi.fn(),
   sendCancellationConfirmation: vi.fn(),
 }));
+vi.mock('../../../backend/models/dao/confirmationDAO.js', () => ({
+  getBookingConfirmationData: vi.fn(),
+}));
 vi.mock('../../../backend/models/dao/employeeReservationDAO.js', () => ({
   employeeUpdateReservation: vi.fn(),
   getReservationDetail: vi.fn(),
@@ -29,6 +32,7 @@ vi.mock('../../../backend/models/dao/employeeReservationDAO.js', () => ({
 
 import { dbAll, dbGet, dbRun } from '../../../backend/utils/dbHelpers.js';
 import { sendChangesConfirmation } from '../../../backend/services/confirmation.js';
+import { getBookingConfirmationData } from '../../../backend/models/dao/confirmationDAO.js';
 import * as employeeDAOMock from '../../../backend/models/dao/employeeReservationDAO.js';
 import reservationRouter from '../../../backend/api/reservationRoutes.js';
 import slotRouter from '../../../backend/api/slotRoutes.js';
@@ -459,6 +463,7 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
 
   it('lets the employee change slot, party size, requirements and tables and emails the hiker', async () => {
     employeeDAOMock.employeeUpdateReservation.mockResolvedValue({ reservationId: 1, partySize: 4 });
+    getBookingConfirmationData.mockResolvedValue({ reservationId: 1, partySize: 3 });
     const body = {
       slotId: 2,
       partySize: 4,
@@ -470,7 +475,7 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
     await patchReservation({ user: employee, params: { reservationId: '1' }, body }, res);
 
     expect(employeeDAOMock.employeeUpdateReservation).toHaveBeenCalledWith(1, body);
-    expect(sendChangesConfirmation).toHaveBeenCalledWith(1);
+    expect(sendChangesConfirmation).toHaveBeenCalledWith(1, { reservationId: 1, partySize: 3 }, true);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ reservationId: 1, partySize: 4 });
   });
@@ -514,12 +519,16 @@ describe('PUT /api/slots/:slotId/allocations', () => {
       slotId: 1, changedReservationIds: [1, 2], overbookedTables: [],
     });
     employeeDAOMock.getSlotFloor.mockResolvedValue({ tables: [], reservations: [] });
+    getBookingConfirmationData.mockImplementation(async (reservationId) => ({ reservationId }));
     const res = fakeRes();
 
     await putAllocations({ params: { slotId: '1' }, body: { reservations: moves } }, res);
 
     expect(employeeDAOMock.rearrangeSlotAllocations).toHaveBeenCalledWith(1, moves);
-    expect(sendChangesConfirmation.mock.calls).toEqual([[1], [2]]);
+    expect(sendChangesConfirmation.mock.calls).toEqual([
+      [1, { reservationId: 1 }, true],
+      [2, { reservationId: 2 }, true],
+    ]);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       slotId: 1, changedReservationIds: [1, 2], overbookedTables: [],
