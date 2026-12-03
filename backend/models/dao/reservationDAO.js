@@ -504,7 +504,7 @@ const validateRequirement = requirement => {
     }
 };
 
-const validateRequirementOperations = operations => {
+export const validateRequirementOperations = operations => {
     if (!operations || typeof operations !== 'object' || Array.isArray(operations)) {
         throw new BadRequestError('INVALID_INPUT');
     }
@@ -591,7 +591,10 @@ const getUpdatedReservation = async (reservationId, connection) => {
  * Slot and party-size changes release the previous allocation and calculate a
  * new one inside the same write transaction, preventing overbooking.
  */
-export const updateReservation = async (reservationId, userId, changes) => {
+export const updateReservation = (reservationId, userId, changes) =>
+    runExclusive(() => updateReservationInTransaction(reservationId, userId, changes));
+
+const updateReservationInTransaction = async (reservationId, userId, changes) => {
     if (
         !Number.isInteger(reservationId) ||
         reservationId <= 0 ||
@@ -845,7 +848,10 @@ export const updateReservation = async (reservationId, userId, changes) => {
  *
  * All operations are performed in a single transaction.
  */
-export const cancelReservation = async (reservationId, userId) => {
+export const cancelReservation = (reservationId, userId) =>
+    runExclusive(() => cancelReservationInTransaction(reservationId, userId));
+
+const cancelReservationInTransaction = async (reservationId, userId) => {
     if (
         !Number.isInteger(reservationId) ||
         reservationId <= 0 ||

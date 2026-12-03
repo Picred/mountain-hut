@@ -144,6 +144,19 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                     <li>
                       <button
                         type="button"
+                        onClick={() => navigate("/employee/seating-reservations")}
+                        className="text-slate-200 hover:text-sky-300"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>
+                        <span>Seating &amp; reservations</span>
+                      </button>
+                    </li>
+                  )}
+
+                  {isEmployee(user) && !user?.passwordToChange && (
+                    <li>
+                      <button
+                        type="button"
                         onClick={() => navigate("/employee/hikes")}
                         className="text-slate-200 hover:text-sky-300"
                       >

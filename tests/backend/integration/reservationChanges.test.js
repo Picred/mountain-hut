@@ -18,6 +18,8 @@ const BASE_URL = `http://localhost:${PORT}`;
 const ANNA = 'anna@mountainhut.test';
 const BRUNO = 'bruno@mountainhut.test';
 const EDWARD = 'edward@mountainhut.test';
+const EMPLOYEE = 'employee@mountainhut.test';
+const WARDEN = 'warden@mountainhut.test';
 
 let tmpDir;
 let db;
@@ -58,6 +60,9 @@ async function request(method, url, cookie, body) {
 
 const book = (cookie, body) => request('POST', '/api/reservations', cookie, body);
 const change = (cookie, reservationId, body) => request('PATCH', `/api/reservations/${reservationId}`, cookie, body);
+const detail = (cookie, reservationId) => request('GET', `/api/reservations/${reservationId}`, cookie);
+const floor = (cookie, slotId) => request('GET', `/api/slots/${slotId}/floor`, cookie);
+const rearrange = (cookie, slotId, reservations) => request('PUT', `/api/slots/${slotId}/allocations`, cookie, { reservations });
 
 // Creates a slot starting in the given hours with the given tables and returns its id
 function createSlot(hours, tableIds) {
@@ -376,5 +381,380 @@ describe('GET /api/reservations', () => {
       ],
       tableAllocation: [{ tableId: 1, tableCode: 'T1', allocatedSeats: 3 }],
     });
+  });
+});
+
+describe('PATCH /api/reservations/:reservationId (employee)', () => {
+  it('lets the employee increase another hiker party using the current table first', async () => {
+    const { slotId, reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+
+    const res = await change(employee, reservation.reservationId, { partySize: 5 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      reservationId: reservation.reservationId,
+      slotId,
+      partySize: 5,
+      status: 'confirmed',
+      tableAllocation: [
+        { tableId: 1, tableCode: 'T1', allocatedSeats: 4 },
+        { tableId: 3, tableCode: 'T3', allocatedSeats: 1 },
+      ],
+      overbookedTables: [],
+    });
+    expect(savedReservation(reservation.reservationId)).toEqual({
+      slot_id: slotId,
+      party_size: 5,
+      tables: [
+        { slot_id: slotId, table_id: 1, allocated_seats: 4 },
+        { slot_id: slotId, table_id: 3, allocated_seats: 1 },
+      ],
+      requirements: [],
+    });
+  });
+
+  it('lets the employee add, update and remove dietary requirements', async () => {
+    const { reservation } = await annaBooks({
+      partySize: 4,
+      requirements: [
+        { peopleCount: 1, description: 'vegetarian', isAllergy: false },
+        { peopleCount: 1, description: 'vegan', isAllergy: false },
+      ],
+    });
+    const employee = await loginAs(EMPLOYEE);
+    const [vegetarianId, veganId] = requirementIds(reservation.reservationId);
+
+    const res = await change(employee, reservation.reservationId, {
+      requirements: {
+        add: [
+          { peopleCount: 1, description: 'peanuts', isAllergy: true },
+        ],
+        update: [
+          { id: vegetarianId, peopleCount: 2, description: 'gluten-free', isAllergy: false },
+        ],
+        remove: [veganId],
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.requirements).toEqual([
+      { id: vegetarianId, peopleCount: 2, description: 'gluten-free', isAllergy: false },
+      { id: expect.any(Number), peopleCount: 1, description: 'peanuts', isAllergy: true },
+    ]);
+    expect(savedReservation(reservation.reservationId).requirements).toEqual([
+      { people_count: 2, description: 'gluten-free', is_allergy: 0 },
+      { people_count: 1, description: 'peanuts', is_allergy: 1 },
+    ]);
+  });
+
+  it('lets the employee increase the party and choose its final table allocation', async () => {
+    const { slotId, reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+
+    const res = await change(employee, reservation.reservationId, {
+      partySize: 5,
+      allocation: [
+        { tableId: 1, seats: 2 },
+        { tableId: 3, seats: 3 },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.partySize).toBe(5);
+    expect(res.body.tableAllocation).toEqual([
+      { tableId: 1, tableCode: 'T1', allocatedSeats: 2 },
+      { tableId: 3, tableCode: 'T3', allocatedSeats: 3 },
+    ]);
+    expect(savedReservation(reservation.reservationId)).toEqual({
+      slot_id: slotId,
+      party_size: 5,
+      tables: [
+        { slot_id: slotId, table_id: 1, allocated_seats: 2 },
+        { slot_id: slotId, table_id: 3, allocated_seats: 3 },
+      ],
+      requirements: [],
+    });
+  });
+
+  it('does not let the hiker choose the table allocation', async () => {
+    const { cookie, reservation } = await annaBooks({ partySize: 3 });
+    const before = savedReservation(reservation.reservationId);
+
+    const res = await change(cookie, reservation.reservationId, {
+      allocation: [{ tableId: 3, seats: 3 }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('INVALID_INPUT');
+    expect(savedReservation(reservation.reservationId)).toEqual(before);
+  });
+
+  it('rejects invalid table allocations and keeps the reservation unchanged', async () => {
+    const { reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+    const before = savedReservation(reservation.reservationId);
+
+    for (const [allocation, error] of [
+      [[], 'INVALID_INPUT'],
+      [{ tableId: 1, seats: 3 }, 'INVALID_INPUT'],
+      [[{ tableId: 1, seats: 0 }], 'INVALID_INPUT'],
+      [[{ tableId: 1, seats: 1.5 }], 'INVALID_INPUT'],
+      [[{ tableId: 1, seats: 1 }, { tableId: 1, seats: 2 }], 'INVALID_INPUT'],
+      [[{ tableId: 2, seats: 3 }], 'TABLE_NOT_IN_SLOT'],
+      [[{ tableId: 1, seats: 2 }], 'ALLOCATION_MISMATCH'],
+    ]) {
+      const res = await change(employee, reservation.reservationId, { allocation });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(error);
+      expect(savedReservation(reservation.reservationId)).toEqual(before);
+    }
+  });
+
+  it('rolls back requirement changes when the table allocation is invalid', async () => {
+    const { reservation } = await annaBooks({
+      partySize: 3,
+      requirements: [
+        { peopleCount: 1, description: 'vegan', isAllergy: false },
+      ],
+    });
+    const employee = await loginAs(EMPLOYEE);
+    const [id] = requirementIds(reservation.reservationId);
+    const before = savedReservation(reservation.reservationId);
+
+    const res = await change(employee, reservation.reservationId, {
+      partySize: 4,
+      requirements: {
+        update: [
+          { id, peopleCount: 2, description: 'peanuts', isAllergy: true },
+        ],
+      },
+      allocation: [{ tableId: 1, seats: 3 }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('ALLOCATION_MISMATCH');
+    expect(savedReservation(reservation.reservationId)).toEqual(before);
+  });
+});
+
+describe('GET /api/reservations/:reservationId', () => {
+  it('returns the reservation details, dietary requirements and table allocation to the employee', async () => {
+    const { slotId, reservation } = await annaBooks({
+      partySize: 3,
+      requirements: [
+        { peopleCount: 1, description: 'peanuts', isAllergy: true },
+      ],
+    });
+    const employee = await loginAs(EMPLOYEE);
+
+    const res = await detail(employee, reservation.reservationId);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      reservationId: reservation.reservationId,
+      slotId,
+      partySize: 3,
+      status: 'confirmed',
+      hiker: {
+        email: ANNA,
+        isGuest: false,
+      },
+      requirements: [
+        {
+          id: expect.any(Number),
+          peopleCount: 1,
+          description: 'peanuts',
+          isAllergy: true,
+        },
+      ],
+      tableAllocation: reservation.tableAllocation,
+    });
+  });
+
+  it('allows employees and wardens to access reservation details', async () => {
+    const { cookie, reservation } = await annaBooks({ partySize: 2 });
+    const warden = await loginAs(WARDEN);
+
+    expect((await detail(null, reservation.reservationId)).status).toBe(401);
+    expect((await detail(cookie, reservation.reservationId)).status).toBe(403);
+    expect((await detail(warden, reservation.reservationId)).status).toBe(200);
+  });
+});
+
+describe('GET /api/slots/:slotId/floor', () => {
+  it('returns the tables and reservations with their seating and dietary information', async () => {
+    const { slotId, reservation } = await annaBooks({
+      partySize: 3,
+      requirements: [
+        { peopleCount: 1, description: 'peanuts', isAllergy: true },
+      ],
+    });
+    const employee = await loginAs(EMPLOYEE);
+
+    const res = await floor(employee, slotId);
+
+    expect(res.status).toBe(200);
+    expect(res.body.slot.slotId).toBe(slotId);
+    expect(res.body.reservations).toHaveLength(1);
+    expect(res.body.reservations[0]).toMatchObject({
+      reservationId: reservation.reservationId,
+      partySize: 3,
+      editable: true,
+      hasRequirements: true,
+      hasAllergy: true,
+      allocation: [
+        { tableId: 1, tableCode: 'T1', seats: 3 },
+      ],
+    });
+
+    expect(res.body.tables).toHaveLength(2);
+    expect(res.body.tables.find((table) => table.tableId === 1))
+      .toMatchObject({
+        seats: 4,
+        bookedSeats: 3,
+        remainingSeats: 1,
+        guests: [
+          {
+            reservationId: reservation.reservationId,
+            allocatedSeats: 3,
+            hasRequirements: true,
+            hasAllergy: true,
+          },
+        ],
+      });
+    expect(res.body.tables.find((table) => table.tableId === 3))
+      .toMatchObject({
+        seats: 6,
+        bookedSeats: 0,
+        remainingSeats: 6,
+        guests: [],
+      });
+  });
+
+  it('allows employees and wardens to access the floor map', async () => {
+    const slotId = createSlot(72, [1, 3]);
+    const hiker = await loginAs(ANNA);
+    const warden = await loginAs(WARDEN);
+
+    expect((await floor(null, slotId)).status).toBe(401);
+    expect((await floor(hiker, slotId)).status).toBe(403);
+    expect((await floor(warden, slotId)).status).toBe(200);
+  });
+});
+
+describe('PUT /api/slots/:slotId/allocations', () => {
+  it('rearranges multiple reservations across tables without changing the others', async () => {
+    const { slotId, reservation } = await annaBooks({ partySize: 3 });
+    const bruno = await loginAs(BRUNO);
+    const edward = await loginAs(EDWARD);
+    const employee = await loginAs(EMPLOYEE);
+
+    const second = await book(bruno, { slotId, partySize: 3 });
+    const third = await book(edward, { slotId, partySize: 2 });
+
+    expect(second.status).toBe(201);
+    expect(third.status).toBe(201);
+
+    const unchanged = savedReservation(third.body.reservationId);
+
+    const res = await rearrange(employee, slotId, [
+      {
+        reservationId: reservation.reservationId,
+        tables: [{ tableId: 3, seats: 3 }],
+      },
+      {
+        reservationId: second.body.reservationId,
+        tables: [
+          { tableId: 1, seats: 2 },
+          { tableId: 3, seats: 1 },
+        ],
+      },
+    ]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.slotId).toBe(slotId);
+    expect(res.body.changedReservationIds).toEqual([
+      reservation.reservationId,
+      second.body.reservationId,
+    ]);
+    expect(res.body.overbookedTables).toEqual([]);
+
+    expect(savedReservation(reservation.reservationId)).toEqual({
+      slot_id: slotId,
+      party_size: 3,
+      tables: [
+        { slot_id: slotId, table_id: 3, allocated_seats: 3 },
+      ],
+      requirements: [],
+    });
+    expect(savedReservation(second.body.reservationId)).toEqual({
+      slot_id: slotId,
+      party_size: 3,
+      tables: [
+        { slot_id: slotId, table_id: 1, allocated_seats: 2 },
+        { slot_id: slotId, table_id: 3, allocated_seats: 1 },
+      ],
+      requirements: [],
+    });
+    expect(savedReservation(third.body.reservationId)).toEqual(unchanged);
+
+    // The returned floor reflects the new allocation
+    expect(res.body.floor.reservations.find(
+      (r) => r.reservationId === reservation.reservationId
+    ).allocation).toEqual([
+      { tableId: 3, tableCode: 'T3', seats: 3 },
+    ]);
+  });
+
+  it('rolls back all seating changes when one allocation is invalid', async () => {
+    const { slotId, reservation } = await annaBooks({ partySize: 3 });
+    const bruno = await loginAs(BRUNO);
+    const employee = await loginAs(EMPLOYEE);
+
+    const second = await book(bruno, { slotId, partySize: 3 });
+    expect(second.status).toBe(201);
+
+    const beforeFirst = savedReservation(reservation.reservationId);
+    const beforeSecond = savedReservation(second.body.reservationId);
+
+    const res = await rearrange(employee, slotId, [
+      {
+        reservationId: reservation.reservationId,
+        tables: [{ tableId: 3, seats: 3 }],
+      },
+      {
+        reservationId: second.body.reservationId,
+        tables: [{ tableId: 1, seats: 2 }],
+      },
+    ]);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('ALLOCATION_MISMATCH');
+    expect(savedReservation(reservation.reservationId)).toEqual(beforeFirst);
+    expect(savedReservation(second.body.reservationId)).toEqual(beforeSecond);
+  });
+
+  it('allows employees and wardens to rearrange table allocations', async () => {
+    const { cookie, slotId, reservation } = await annaBooks({ partySize: 3 });
+    const warden = await loginAs(WARDEN);
+    const before = savedReservation(reservation.reservationId);
+
+    const moves = [
+      {
+        reservationId: reservation.reservationId,
+        tables: [{ tableId: 3, seats: 3 }],
+      },
+    ];
+
+    expect((await rearrange(null, slotId, moves)).status).toBe(401);
+    expect((await rearrange(cookie, slotId, moves)).status).toBe(403);
+    expect(savedReservation(reservation.reservationId)).toEqual(before);
+
+    expect((await rearrange(warden, slotId, moves)).status).toBe(200);
+    expect(savedReservation(reservation.reservationId).tables).toEqual([
+      { slot_id: slotId, table_id: 3, allocated_seats: 3 },
+    ]);
   });
 });

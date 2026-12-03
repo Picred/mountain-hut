@@ -169,12 +169,13 @@ export default function RegisterForm({ onRegister }) {
                 {error}
               </span>
             </div>
-          )}
+          )
+          }
 
           <button type="submit" disabled={loading} className="mt-3 flex w-full items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60">
             {loading ? (<span className="loading loading-spinner loading-sm"></span>) : ('Create account')}
           </button>
-        </form>
+        </form >
         <div className="mt-8 border-t border-white/10 pt-6 text-center text-sm">
           <span className="text-slate-400">
             Already have an account?{" "}
@@ -187,7 +188,7 @@ export default function RegisterForm({ onRegister }) {
             Log in
           </Link>
         </div>
-      </div>
-    </div>
+      </div >
+    </div >
   );
 }

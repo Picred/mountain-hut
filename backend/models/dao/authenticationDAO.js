@@ -22,7 +22,7 @@ export const getUser = (email, password) => {
                 phone: row.phone,
                 emergency_contact: row.emergency_contact,
                 notes: row.notes,
-                passwordToChange: row.password_to_change === 1     
+                passwordToChange: row.password_to_change === 1
             };
 
             crypto.scrypt(password, row.salt, 32, (err, hashedPassword) => {
@@ -60,6 +60,7 @@ export const createUser = (name, email, phone, password, emergency_contact, note
     return new Promise((resolve, reject) => {
         const salt = crypto.randomBytes(16).toString('hex');
         
+
 
         crypto.scrypt(password, salt, 32, (err, hashedPassword) => {
             if (err) return reject(err);

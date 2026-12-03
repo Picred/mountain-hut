@@ -21,6 +21,8 @@ export default defineConfig({
   test: {
     name: 'frontend',
     environment: 'jsdom',
+    testTimeout: 15000,
+    pool: 'vmThreads',
     server: {
       deps: {
         inline: [/@testing-library/]

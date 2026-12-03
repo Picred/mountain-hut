@@ -47,15 +47,18 @@ describe('getBookingConfirmationData', () => {
             hikerName: 'Mario Rossi',
             hikerEmail: 'mario@example.com',
             requirements: [],
+            tableAllocation: [],
         });
     });
 
     it('maps the requirements and converts is_allergy to a boolean', async () => {
         dbGet.mockResolvedValue(row);
-        dbAll.mockResolvedValue([
-            { people_count: 2, description: 'vegetarian', is_allergy: 0 },
-            { people_count: 1, description: 'peanuts', is_allergy: 1 },
-        ]);
+        dbAll
+            .mockResolvedValueOnce([
+                { people_count: 2, description: 'vegetarian', is_allergy: 0 },
+                { people_count: 1, description: 'peanuts', is_allergy: 1 },
+            ])
+            .mockResolvedValueOnce([]);
 
         const data = await getBookingConfirmationData(42);
 
@@ -65,14 +68,18 @@ describe('getBookingConfirmationData', () => {
         ]);
     });
 
-    it('uses the reservation id in both queries', async () => {
+    it('uses the reservation id in all three queries', async () => {
         dbGet.mockResolvedValue(row);
         dbAll.mockResolvedValue([]);
 
         await getBookingConfirmationData(42);
 
+        expect(dbGet).toHaveBeenCalledTimes(1);
+        expect(dbAll).toHaveBeenCalledTimes(2);
+
         expect(dbGet.mock.calls[0][1]).toEqual([42]);
         expect(dbAll.mock.calls[0][1]).toEqual([42]);
+        expect(dbAll.mock.calls[1][1]).toEqual([42]);
     });
 
     it('propagates a database error on the reservation query', async () => {

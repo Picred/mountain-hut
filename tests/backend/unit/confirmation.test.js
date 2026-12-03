@@ -46,6 +46,7 @@ const sampleBooking = {
   hikerName: 'Anna Winden',
   hikerEmail: 'anna@mountainhut.test',
   requirements: [],
+  tableAllocation: [],
 };
 
 beforeEach(() => {
@@ -89,6 +90,7 @@ describe('confirmationDAO', () => {
         hikerName: 'Anna Winden',
         hikerEmail: 'anna@mountainhut.test',
         requirements: [],
+        tableAllocation: [],
       });
     });
 
@@ -102,10 +104,12 @@ describe('confirmationDAO', () => {
         name: 'Marco Polo',
         email: 'marco@mountainhut.test',
       });
-      dbAll.mockResolvedValue([
-        { people_count: 1, description: 'gluten-free', is_allergy: 1 },
-        { people_count: 1, description: 'vegan', is_allergy: 0 },
-      ]);
+      dbAll
+        .mockResolvedValueOnce([
+          { people_count: 1, description: 'gluten-free', is_allergy: 1 },
+          { people_count: 1, description: 'vegan', is_allergy: 0 },
+        ])
+        .mockResolvedValueOnce([]);
 
       const result = await getBookingConfirmationData(7);
 
@@ -116,7 +120,7 @@ describe('confirmationDAO', () => {
     });
 
 
-    it('queries requirements using the correct reservation id', async () => {
+    it('queries requirements and table allocation using the correct reservation id', async () => {
       dbGet.mockResolvedValue({
         reservation_id: 15,
         party_size: 1,
@@ -129,8 +133,10 @@ describe('confirmationDAO', () => {
 
       await getBookingConfirmationData(15);
 
-      // dbAll must be called with 15 as the parameter for the WHERE clause
-      expect(dbAll).toHaveBeenCalledWith(expect.any(String), [15]);
+      // Both queries must use 15 as the reservation id
+      expect(dbAll).toHaveBeenCalledTimes(2);
+      expect(dbAll).toHaveBeenNthCalledWith(1, expect.any(String), [15]);
+      expect(dbAll).toHaveBeenNthCalledWith(2, expect.any(String), [15]);
     });
   });
 });
