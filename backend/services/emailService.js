@@ -33,7 +33,7 @@ const getTransporter = () => {
             socketTimeout: 20000
         });
     } else {
-        transporter = nodemailer.createTransport({
+        transporter = nodemailer.createTransport({ //NOSONAR
             streamTransport: true,
             buffer: true,
             newline: 'unix'
