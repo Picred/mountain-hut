@@ -1,6 +1,7 @@
-import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes } from '../models/dao/hikeDAO.js';
+import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
+         getOverdueHikes, getOverdueHikeDetail } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
-import { isNonEmptyString, isPositiveInt, isValidIsoDateTime } from '../utils/validator.js';
+import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
 import { MAX_ALERTS } from '../utils/missingHikeRules.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
@@ -111,3 +112,23 @@ export const listHikersHikes = async (userId) => {
     }
     return await getHikersHikes(Number(userId));
 }
+
+// Hikes with the expected return time passed, also those without alerts yet
+export const listOverdueHikes = async () => {
+    const hikes = await getOverdueHikes();
+
+    return hikes.map(hike => ({ ...hike, totalAlerts: MAX_ALERTS }));
+};
+
+// Details of an overdue hike (route, party, emergency information, alerts) for the warden
+export const getOverdueHike = async (hikeId) => {
+    const id = parseId(hikeId);
+
+    if (!isId(id)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const hike = await getOverdueHikeDetail(id);
+
+    return { ...hike, totalAlerts: MAX_ALERTS };
+};
