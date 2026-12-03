@@ -201,12 +201,6 @@ router.patch('/:reservationId', async (req, res) => {
     const reservation = isEmployee
         ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements, allocation })
         : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
-<<<<<<< HEAD
-    
-    // Email failures are handled and logged by the confirmation service
-    // (guests have no email: nothing is sent).
-    void sendChangesConfirmation(reservation.reservationId);
-=======
 
     // Notify the hiker only if the booking details have actually changed.
     void sendChangesConfirmation(
@@ -214,7 +208,6 @@ router.patch('/:reservationId', async (req, res) => {
         previousBooking,
         isEmployee
     );
->>>>>>> us14
 
     return res.status(200).json(reservation);
 });
