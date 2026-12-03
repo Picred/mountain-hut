@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,6 +25,7 @@ let tmpDir;
 let db;
 let server;
 let seed;
+let serverOutput = '';
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
@@ -33,7 +34,8 @@ function startServer(dbPath) {
       env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
     });
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) resolve(proc);
+      serverOutput += chunk.toString();
+      if (serverOutput.includes('backend running')) resolve(proc);
     });
     proc.on('exit', (code) => reject(new Error(`backend exited with code ${code}`)));
   });
@@ -102,6 +104,32 @@ function savedReservation(reservationId) {
     ORDER BY id
   `).all(reservationId);
   return JSON.parse(JSON.stringify({ ...reservation, tables, requirements }));
+}
+
+const MAIL_MARKER = '[mail] SMTP is not configured, email NOT sent.';
+
+// the emails printed by the backend after the given position of its output
+function emailsSince(from) {
+  return serverOutput.slice(from)
+    .split(MAIL_MARKER)
+    .slice(1)
+    .map((block) => ({
+      to: block.match(/^To: (.*)$/m)?.[1],
+      subject: block.match(/^Subject: (.*)$/m)?.[1],
+      text: block,
+    }));
+}
+
+const changeEmailsSince = (from) =>
+  emailsSince(from).filter((email) => email.subject?.startsWith('Mountain Hut - Booking updates'));
+
+
+async function waitForChangeEmails(from, count = 1) {
+  return vi.waitFor(() => {
+    const emails = changeEmailsSince(from);
+    expect(emails).toHaveLength(count);
+    return emails;
+  }, { timeout: 3000, interval: 50 });
 }
 
 const requirementIds = (reservationId) => db
@@ -286,6 +314,7 @@ describe('PATCH /api/reservations/:reservationId', () => {
   });
 
   it('adds, updates and removes party requirements without moving the party', async () => {
+
     const { cookie, slotId, reservation } = await annaBooks({
       partySize: 3,
       requirements: [
@@ -343,6 +372,8 @@ describe('PATCH /api/reservations/:reservationId', () => {
     expect(notOwned.body.error).toBe('REQUIREMENT_NOT_FOUND');
     expect(savedReservation(reservation.reservationId)).toEqual(before);
   });
+
+  
 });
 
 describe('GET /api/reservations', () => {
@@ -382,6 +413,7 @@ describe('GET /api/reservations', () => {
       tableAllocation: [{ tableId: 1, tableCode: 'T1', allocatedSeats: 3 }],
     });
   });
+
 });
 
 describe('PATCH /api/reservations/:reservationId (employee)', () => {
@@ -537,6 +569,76 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
     expect(res.body.error).toBe('ALLOCATION_MISMATCH');
     expect(savedReservation(reservation.reservationId)).toEqual(before);
   });
+
+  it('emails the hiker, not the employee, when the employee changes the reservation', async () => {
+    const { reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+    const from = serverOutput.length;
+
+    await change(employee, reservation.reservationId, { partySize: 5 });
+
+    const [email] = await waitForChangeEmails(from);
+    expect(email.to).toBe(ANNA);
+    expect(email.text).toContain('has been updated by our staff');
+    expect(email.text).toContain('Party size: 3 people -> 5 people');
+  });
+
+it('sends no email when the reservation belongs to a temporary hiker', async () => {
+  const { slotId, reservation } = await annaBooks({ partySize: 3 });
+  const employee = await loginAs(EMPLOYEE);
+
+  const guest = await book(employee, { slotId, partySize: 2, hiker: { name: 'Guest', phone: '3331234567' } });
+  expect(guest.status).toBe(201);
+  const from = serverOutput.length;
+
+  // the guest has no email: nothing is sent
+  const res = await change(employee, guest.body.reservationId, { partySize: 3 });
+  expect(res.status).toBe(200);
+  // sentinel: a real change of Anna's reservation, the only email
+  await change(employee, reservation.reservationId, { partySize: 5 });
+
+  const [email] = await waitForChangeEmails(from);
+  expect(email.to).toBe(ANNA);
+  expect(email.text).toContain('Party size: 3 people -> 5 people');
+  expect(changeEmailsSince(from)).toHaveLength(1);
+});
+
+
+  it('does not email the hiker when nothing actually changes', async () => {
+    const { reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+    const from = serverOutput.length;
+
+    // same seating as now: no email
+    const same = await change(employee, reservation.reservationId, { allocation: [{ tableId: 1, seats: 3 }] });
+    expect(same.status).toBe(200);
+    // a real change: this one must be the only email
+    await change(employee, reservation.reservationId, { partySize: 4 });
+
+    const [email] = await waitForChangeEmails(from, 1);
+    expect(email.text).toContain('Party size: 3 people -> 4 people');
+    expect(changeEmailsSince(from)).toHaveLength(1);
+  });
+
+  it('does not email the hiker when a change is invalid', async () => {
+    const { reservation } = await annaBooks({ partySize: 3 });
+    const employee = await loginAs(EMPLOYEE);
+    const from = serverOutput.length;
+
+    // same seating as now: no email
+    const conflict = await change(employee, reservation.reservationId, { partySize: 20 });
+    expect(conflict.status).toBe(409)
+
+    // a real change: this one must be the only email
+    await change(employee, reservation.reservationId, { partySize: 4 });
+
+    const [email] = await waitForChangeEmails(from, 1);
+    expect(email.text).toContain('Party size: 3 people -> 4 people');
+    expect(changeEmailsSince(from)).toHaveLength(1);
+  });
+
+
+
 });
 
 describe('GET /api/reservations/:reservationId', () => {
