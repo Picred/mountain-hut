@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 import { getSlotFloor, rearrangeSlotAllocations } from '../models/dao/employeeReservationDAO.js';
 import { sendChangesConfirmation } from '../services/confirmation.js';
-
+import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
     getSlotsByDate,
@@ -62,7 +62,7 @@ router.get('/', async (req, res) => {
 router.get('/meals', async (req, res) => {
     const { date } = req.query;
 
-    if (!isValidDate(date) || !isString(date) )
+    if (!isValidDate(date) || !isString(date))
         throw new BadRequestError('INVALID_DATE');
 
     const meals = await getMealsByDate(date);
@@ -225,10 +225,39 @@ router.put('/:slotId/allocations', employeeOnly, async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
+    // Retrieve the previous booking details for each affected reservation.
+    const previousBookings = new Map();
+
+    for (const move of moves) {
+        const reservationId = move?.reservationId;
+
+        if (!Number.isInteger(reservationId) || reservationId <= 0) continue;
+
+        if (previousBookings.has(reservationId)) continue
+
+        try {
+            previousBookings.set(
+                reservationId,
+                await getBookingConfirmationData(reservationId)
+            );
+        } catch (err) {
+            console.error(
+                `[mail] previous details of reservation ${reservationId} not retrieved:`,
+                err.message
+            );
+        }
+    }
+
     const result = await rearrangeSlotAllocations(slotId, moves);
 
-    // One email for each reservation whose tables changed.
-    result.changedReservationIds.forEach(id => sendChangesConfirmation(id));
+    // Notify only the hikers whose table allocation has changed.
+    for (const reservationId of result.changedReservationIds) {
+        void sendChangesConfirmation(
+            reservationId,
+            previousBookings.get(reservationId),
+            true
+        );
+    }
 
     // The new floor is returned so the frontend does not need another call.
     return res.status(200).json({ ...result, floor: await getSlotFloor(slotId) });
