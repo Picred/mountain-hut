@@ -91,6 +91,8 @@ export const EmployeeFloorPage = () => {
     const [notice, setNotice] = useState("");
     const [saveError, setSaveError] = useState("");
     const [saveConfirmation, setSaveConfirmation] = useState("");
+    // Bumped after a reservation is saved, so the free seats of the slots are reloaded.
+    const [slotsVersion, setSlotsVersion] = useState(0);
 
     const slotsRequest = useRef(0);
     const floorRequest = useRef(0);
@@ -177,7 +179,7 @@ export const EmployeeFloorPage = () => {
                     setLoadingSlots(false);
                 }
             });
-    }, [selectedDate]);
+    }, [selectedDate, slotsVersion]);
 
     const openSeatingEditor = () => {
         const initial = {};
@@ -436,7 +438,12 @@ export const EmployeeFloorPage = () => {
         try {
             await employeeReservationAPI.updateReservation(selectedReservation.reservationId, changes);
             setEditingReservationId(null);
+            // The party size or the slot changed: reload the free seats shown in the slot list.
+            setSlotsVersion((version) => version + 1);
             if (slotChanged) {
+                // Until the slots of the new date arrive, the list shows "Loading slots..."
+                // instead of a selected slot that is not in it yet.
+                if (targetSlotDate !== selectedDate) setLoadingSlots(true);
                 setSelectedDate(targetSlotDate);
                 setSelectedSlotId(String(nextSlotId));
                 setSelectedReservationId(null);

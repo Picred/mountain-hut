@@ -194,6 +194,21 @@ describe('EmployeeFloorPage: change a reservation', () => {
     expect(api.getSlotFloor).toHaveBeenCalledTimes(2);
   });
 
+  it('reloads the free seats of the slots after the reservation is saved', async () => {
+    const { user, dialog } = await openEditor();
+    api.updateReservation.mockResolvedValue({});
+    // the server now has fewer free seats in the slot of the bigger party
+    api.getSlotsForDate.mockResolvedValue([{ ...SLOT, availableSeats: 2 }, OTHER_SLOT]);
+
+    await setValue(user, dialog.getByLabelText('Party size'), '4');
+    await user.click(dialog.getByRole('button', { name: 'Save reservation' }));
+
+    await screen.findByText('Reservation changes saved successfully.');
+    const slotList = within(screen.getByLabelText('Time slot'));
+    expect(await slotList.findByRole('option', { name: /12:00–14:00 · 2 seats available/ })).toBeInTheDocument();
+    expect(slotList.queryByRole('option', { name: /3 seats available/ })).not.toBeInTheDocument();
+  });
+
   it('removes a requirement without sending party size and tables', async () => {
     const { user, dialog } = await openEditor();
     api.updateReservation.mockResolvedValue({});
