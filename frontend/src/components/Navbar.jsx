@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router"
 import LogoutButton from "./AuthComponents/LogoutButton";
-import { isEmployee } from "../utils/roles";
+import { isEmployee, isWarden } from "../utils/roles";
 
 export const Navbar = ({ user, loggedIn, onLogout }) => {
   const navigate = useNavigate()
@@ -162,6 +162,34 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                         <span>Active Hikes</span>
+                      </button>
+                    </li>
+                  )}
+
+                  {isWarden(user) && !user?.passwordToChange && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigate("/warden/emergency-details")}
+                        className="text-slate-200 hover:text-red-300"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                          <path d="M12 9v4M12 17h.01" />
+                        </svg>
+
+                        <span>Emergency details</span>
                       </button>
                     </li>
                   )}

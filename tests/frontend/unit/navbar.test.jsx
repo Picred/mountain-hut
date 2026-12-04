@@ -106,6 +106,30 @@ describe('Navbar', () => {
     expect(navigate).toHaveBeenCalledWith('/my-reservations');
   });
 
+  it('shows Emergency details only to wardens and navigates to the emergency page', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderNavbar({ user: EMPLOYEE, loggedIn: true });
+
+    expect(screen.queryByRole('button', { name: /Emergency details/i })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <Navbar user={{ user_id: 3, name: 'Julia White', role: 'warden' }} loggedIn={true} onLogout={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Emergency details/i }));
+    expect(navigate).toHaveBeenCalledWith('/warden/emergency-details');
+  });
+
+  it('navigates to My hikes when clicked by a hiker', async () => {
+    const user = userEvent.setup();
+    renderNavbar({ user: HIKER, loggedIn: true });
+
+    await user.click(screen.getByRole('button', { name: 'My hikes' }));
+    expect(navigate).toHaveBeenCalledWith('/my-hikes');
+  });
+
   describe('Navbar while the password must be changed', () => {
     it('hides the reservation button and My reservations to a hiker', () => {
       renderNavbar({ user: { ...HIKER, passwordToChange: true }, loggedIn: true });
@@ -137,6 +161,23 @@ describe('Navbar', () => {
       expect(screen.getByRole('button', { name: /Reserve a table|Book/ })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'My reservations' })).toBeInTheDocument();
     });
+  });
+
+  it('hides hike navigation links until the password is changed', () => {
+    const { rerender } = renderNavbar({
+      user: { user_id: 3, name: 'Julia White', role: 'warden', passwordToChange: true },
+      loggedIn: true,
+    });
+
+    expect(screen.queryByRole('button', { name: /Emergency details/i })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <Navbar user={{ ...HIKER, passwordToChange: true }} loggedIn={true} onLogout={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('button', { name: 'My hikes' })).not.toBeInTheDocument();
   });
 
 });

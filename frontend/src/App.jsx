@@ -20,8 +20,9 @@ import { ExcursionsPage } from './pages/Excursions';
 import { HikeRegistrationPage } from './pages/HikeRegistrationPage';
 import { MealsPage } from './pages/MealsPage';
 import { ActiveHikesPage } from './pages/ActiveHikesPage';
+import { EmergencyDetailsPage } from './pages/EmergencyDetailsPage';
 import { MyHikesPage } from './pages/MyHikesPage';
-import { isEmployee } from './utils/roles';
+import { isEmployee, isWarden } from './utils/roles';
 
 export const App = () => {
   const [user, setUser] = useState(undefined);
@@ -162,10 +163,10 @@ export const App = () => {
         >
           <div
             className={`flex items-center gap-3 rounded-xl border-2 px-5 py-4 text-sm font-semibold shadow-xl ${message.type === "success"
-                ? "border-emerald-400 bg-[#172333] text-emerald-300"
-                : message.type === "error"
-                  ? "border-red-400 bg-[#172333] text-red-300"
-                  : "border-sky-300 bg-[#172333] text-sky-300"
+              ? "border-emerald-400 bg-[#172333] text-emerald-300"
+              : message.type === "error"
+                ? "border-red-400 bg-[#172333] text-red-300"
+                : "border-sky-300 bg-[#172333] text-sky-300"
               }`}
           >
             {message.type === "success" ? (
@@ -366,6 +367,26 @@ export const App = () => {
             }
           />
 
+          <Route
+            path="/warden/emergency-details"
+            element={
+              sessionLoading ? (
+                <div className="flex items-center justify-center text-slate-300">
+                  Checking session...
+                </div>
+              ) : !loggedIn ? (
+                <Navigate
+                  to="/login"
+                  replace
+                  state={{ from: location.pathname }}
+                />
+              ) : !isWarden(user) ? (
+                <Navigate to="/" replace />
+              ) : (
+                <EmergencyDetailsPage />
+              )
+            }
+          />
 
           <Route
             path="/capacity"
