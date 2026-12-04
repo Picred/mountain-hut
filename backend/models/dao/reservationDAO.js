@@ -841,17 +841,20 @@ const updateReservationInTransaction = async (reservationId, userId, changes) =>
 };
 
 /**
- * Cancels an owned reservation and releases its allocated tables.
+ * Cancels a reservation and releases its allocated tables.
+ *
+ * Hikers can only cancel their own reservations, while wardens
+ * can cancel any reservation.
  *
  * The reservation is not deleted from the database: its status is
  * changed to 'cancelled', while its table allocations are removed.
  *
  * All operations are performed in a single transaction.
  */
-export const cancelReservation = (reservationId, userId) =>
-    runExclusive(() => cancelReservationInTransaction(reservationId, userId));
+export const cancelReservation = (reservationId, userId, isWarden = false) =>
+    runExclusive(() => cancelReservationInTransaction(reservationId, userId, isWarden));
 
-const cancelReservationInTransaction = async (reservationId, userId) => {
+const cancelReservationInTransaction = async (reservationId, userId, isWarden) => {
     if (
         !Number.isInteger(reservationId) ||
         reservationId <= 0 ||
@@ -874,10 +877,10 @@ const cancelReservationInTransaction = async (reservationId, userId) => {
             SELECT
                 r.reservation_id AS reservationId,
                 r.user_id AS userId,
-                r.status
-                -- , s.start_at AS startAt
+                r.status,
+                s.start_at AS startAt
             FROM reservations r
-            -- JOIN slots s ON s.slot_id = r.slot_id
+            JOIN slots s ON s.slot_id = r.slot_id
             WHERE r.reservation_id = ?
         `, [reservationId], connection);
 
@@ -885,8 +888,8 @@ const cancelReservationInTransaction = async (reservationId, userId) => {
             throw new NotFoundError('RESERVATION_NOT_FOUND');
         }
 
-        // Only the owner can cancel the reservation.
-        if (reservation.userId !== userId) {
+        // Only the owner or a warden can cancel the reservation.
+        if (!isWarden && reservation.userId !== userId) {
             throw new ForbiddenError('FORBIDDEN');
         }
 
@@ -895,21 +898,13 @@ const cancelReservationInTransaction = async (reservationId, userId) => {
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
         }
 
-        /*
-        *
-        * MH-08 allows cancellation at any time.
-        * If requirements change, uncomment the startAt field,
-        * the JOIN with slots, and the following validation.
-        *
-        * Cancellation is forbidden from the exact start time
-        * of the reservation onwards.
-        */
-        /*
+        // Cancellation is forbidden from the exact start time
+        // of the reservation onwards.
         const reservationStart = new Date(reservation.startAt);
+
         if (Date.now() >= reservationStart.getTime()) {
             throw new ConflictError('RESERVATION_ALREADY_STARTED');
         }
-        */
 
         // Release all tables allocated to the reservation.
         await dbRun(`
