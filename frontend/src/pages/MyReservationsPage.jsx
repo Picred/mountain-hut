@@ -40,15 +40,13 @@ const isCancellable = (reservation) => {
         return false;
     }
 
-    // Optional rule: prevent cancellation once the booked slot has started.
-    // Currently disabled because hikers can cancel a reservation at any time.
-    /*
+    // Cancellation is forbidden from the exact start time
+    // of the reservation onwards.
     const startAt = new Date(reservation.startAt).getTime();
 
     if (!Number.isFinite(startAt) || Date.now() >= startAt) {
         return false;
     }
-    */
 
     return true;
 };
@@ -444,13 +442,9 @@ export const MyReservationsPage = () => {
                                                         ? "This reservation has been cancelled."
                                                         : "This reservation cannot be cancelled."}
 
-                                                    {/*
-                                                     Optional rule: show a specific message when the booked slot has started.
-                                                     Enable this together with the time restriction in isCancellable().
-                                                     {reservation.status !== "cancelled" &&
-                                                     new Date(reservation.startAt).getTime() <= Date.now() &&
-                                                     " The booked time slot has already started."}
-                                                     */}
+                                                    {reservation.status !== "cancelled" &&
+                                                        new Date(reservation.startAt).getTime() <= Date.now() &&
+                                                        " The booked time slot has already started."}
                                                 </p>
                                             )}
 
