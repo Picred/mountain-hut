@@ -224,11 +224,7 @@ ${rows}
     };
 };
 
-export const buildCancellationEmail = (booking, cancelledByStaff = false) => {
-    const introduction = cancelledByStaff
-        ? 'your reservation at the Mountain Hut has been cancelled by our staff.'
-        : 'your reservation at the Mountain Hut has been successfully cancelled.';
-
+export const buildCancellationEmail = (booking) => {
     const details = [
         ['Booking reference', formatBookingReference(booking.reservationId)],
         ['Date', formatDate(booking.startAt)],
@@ -239,7 +235,7 @@ export const buildCancellationEmail = (booking, cancelledByStaff = false) => {
     const text = [
         `Hello ${booking.hikerName},`,
         '',
-        introduction,
+        'your reservation at the Mountain Hut has been successfully cancelled.',
         '',
         ...details.map(([label, value]) => `${label}: ${value}`),
         '',
@@ -250,7 +246,7 @@ export const buildCancellationEmail = (booking, cancelledByStaff = false) => {
 
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
 <p>Hello ${escapeHtml(booking.hikerName)},</p>
-<p>${introduction}</p>
+<p>your reservation at the Mountain Hut has been successfully cancelled.</p>
 <table style="border-collapse:collapse">
 ${rows}
 </table>
@@ -324,16 +320,10 @@ export const sendChangesConfirmation = async (
 /**
  * Sends a cancellation confirmation email to the hiker.
  *
- * The email indicates whether the reservation was cancelled
- * by the hiker or by the staff.
- *
  * Email failures are logged and must not affect the cancellation,
  * which has already been committed to the database.
  */
-export const sendCancellationConfirmation = async (
-    reservationId,
-    cancelledByStaff = false
-) => {
+export const sendCancellationConfirmation = async (reservationId) => {
     try {
         const booking = await getBookingConfirmationData(reservationId);
 
@@ -344,7 +334,7 @@ export const sendCancellationConfirmation = async (
 
         await sendEmail({
             to: booking.hikerEmail,
-            ...buildCancellationEmail(booking, cancelledByStaff)
+            ...buildCancellationEmail(booking)
         });
 
     } catch (err) {

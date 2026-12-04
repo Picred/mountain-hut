@@ -11,10 +11,10 @@ import {
     employeeUpdateReservation,
     getReservationDetail
 } from '../models/dao/employeeReservationDAO.js';
-import { isId, isNonEmptyString} from '../utils/validator.js';
 
 const router = Router();
 
+const isText = value => typeof value === 'string' && value.trim().length > 0;
 
 /**
  * Reads the hiker an employee is booking for:
@@ -44,7 +44,7 @@ const readHiker = async (hiker, employeeId) => {
         const userNotes = typeof notes === 'string'
             ? notes.trim() || null
             : null;
-        if (![name, email, phone].every(isNonEmptyString)) {
+        if (![name, email, phone].every(isText)) {
             throw new BadRequestError('INVALID_INPUT');
         }
         const password = crypto.randomBytes(9).toString('base64url');
@@ -59,7 +59,7 @@ const readHiker = async (hiker, employeeId) => {
         };
     }
 
-    if (!isNonEmptyString(hiker.name) || (hiker.phone !== undefined && typeof hiker.phone !== 'string')) {
+    if (!isText(hiker.name) || (hiker.phone !== undefined && typeof hiker.phone !== 'string')) {
         throw new BadRequestError('INVALID_INPUT');
     }
     return {
@@ -86,7 +86,8 @@ router.post('/', async (req, res) => {
 
     // Validate the reservation data.
     if (
-        !isId(slotId) ||
+        !Number.isInteger(slotId) ||
+        slotId <= 0 ||
         !Number.isInteger(partySize) ||
         partySize <= 0
     ) {
@@ -214,10 +215,9 @@ router.patch('/:reservationId', async (req, res) => {
 /**
  * DELETE /api/reservations/:reservationId
  *
- * Hiker: cancels their own reservation.
- * Warden: cancels any reservation.
+ * Cancels an authenticated hiker's reservation.
  */
-router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res) => {
+router.delete('/:reservationId', async (req, res) => {
     const userId = req.user?.user_id;
     const reservationId = Number(req.params.reservationId);
 
@@ -229,12 +229,10 @@ router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res)
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const isWarden = hasRole(req.user, 'warden');
-
-    const reservation = await cancelReservation(reservationId, userId, isWarden);
+    const reservation = await cancelReservation(reservationId, userId);
 
     // Email failures are handled and logged by the confirmation service.
-    void sendCancellationConfirmation(reservation.reservationId, isWarden);
+    void sendCancellationConfirmation(reservation.reservationId);
 
     return res.status(200).json(reservation);
 });

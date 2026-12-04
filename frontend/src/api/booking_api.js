@@ -17,6 +17,7 @@ const errorMessage = (status, error) => {
         if (error === "RESERVATION_NOT_FOUND") return "This reservation could not be found.";
         if (error === "REQUIREMENT_NOT_FOUND") return "A party requirement could not be found. Reload and try again.";
         if (error === "SLOT_NOT_FOUND") return "The selected time slot could not be found.";
+        if (error === "RESERVATION_NOT_CANCELLABLE") return "This reservation has already been cancelled or can no longer be cancelled.";
     }
 
     if (status === 409) {
@@ -35,12 +36,13 @@ const errorMessage = (status, error) => {
         if (error === "ALREADY_BOOKED") {
             return "You already have another reservation for this time slot.";
         }
-        if (error === "RESERVATION_NOT_CANCELLABLE") {
-            return "This reservation has already been cancelled or can no longer be cancelled.";
-        }
+        // Optional rule: cancellation is not allowed once the booked slot has started.
+        // Currently disabled because hikers can cancel a reservation at any time.
+        /*
         if (error === "RESERVATION_ALREADY_STARTED") {
             return "This reservation can no longer be cancelled because the booked time slot has already started.";
         }
+        */
     }
 
     return "Something went wrong. Please try again.";

@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
-import { isId, parseId, isValidDate as isDate } from '../utils/validator.js';
 
 import ensureRole from '../middlewares/role-middleware.js';
 import {
@@ -23,6 +22,11 @@ const employeeOnly = ensureRole('employee');
 
 const MAX_TABLES_PER_REQUEST = 100;
 
+const isId = value => Number.isInteger(value) && value > 0;
+
+// date in the YYYY-MM-DD format
+const isDate = value =>
+    typeof value === 'string' && dayjs(value, 'YYYY-MM-DD', true).isValid();
 
 // ISO 8601
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -32,6 +36,7 @@ const isDateTime = value =>
     isDate(value.slice(0, 10)) &&
     !Number.isNaN(Date.parse(value));
 
+const parseId = value => (/^\d+$/.test(value) ? Number(value) : Number.NaN);
 
 
 // GET /api/slots/capacity?from=YYYY-MM-DD&to=YYYY-MM-DD

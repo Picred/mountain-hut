@@ -1,7 +1,3 @@
-import sqlite from 'sqlite3';
-import { DB_PATH } from '../db/db.js';
-import { dbRun } from './dbHelpers.js';
-
 /**
  * Runs write transactions one at a time inside this process.
  *
@@ -21,41 +17,3 @@ export const runExclusive = task => {
     tail = result.then(() => {}, () => {});
     return result;
 };
-
-
-
-/**
- * Runs task(connection) inside a write transaction on a dedicated connection,
- * queued with runExclusive. Commits on success, rolls back on error.
- */
-export const inTransaction = task => runExclusive(async () => {
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-    let started = false;
-    try {
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        started = true;
-
-        const result = await task(connection);
-
-        await dbRun('COMMIT', [], connection);
-        started = false;
-        return result;
-    } catch (err) {
-        if (started) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-        throw err;
-    } finally {
-        await new Promise(resolve => {
-            connection.close(err => {
-                if (err) console.error('Failed to close database connection:', err);
-                resolve();
-            });
-        });
-    }
-});
