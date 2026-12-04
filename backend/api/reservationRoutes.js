@@ -11,10 +11,10 @@ import {
     employeeUpdateReservation,
     getReservationDetail
 } from '../models/dao/employeeReservationDAO.js';
+import { isId, isNonEmptyString} from '../utils/validator.js';
 
 const router = Router();
 
-const isText = value => typeof value === 'string' && value.trim().length > 0;
 
 /**
  * Reads the hiker an employee is booking for:
@@ -44,7 +44,7 @@ const readHiker = async (hiker, employeeId) => {
         const userNotes = typeof notes === 'string'
             ? notes.trim() || null
             : null;
-        if (![name, email, phone].every(isText)) {
+        if (![name, email, phone].every(isNonEmptyString)) {
             throw new BadRequestError('INVALID_INPUT');
         }
         const password = crypto.randomBytes(9).toString('base64url');
@@ -59,7 +59,7 @@ const readHiker = async (hiker, employeeId) => {
         };
     }
 
-    if (!isText(hiker.name) || (hiker.phone !== undefined && typeof hiker.phone !== 'string')) {
+    if (!isNonEmptyString(hiker.name) || (hiker.phone !== undefined && typeof hiker.phone !== 'string')) {
         throw new BadRequestError('INVALID_INPUT');
     }
     return {
@@ -86,8 +86,7 @@ router.post('/', async (req, res) => {
 
     // Validate the reservation data.
     if (
-        !Number.isInteger(slotId) ||
-        slotId <= 0 ||
+        !isId(slotId) ||
         !Number.isInteger(partySize) ||
         partySize <= 0
     ) {

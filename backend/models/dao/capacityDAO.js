@@ -1,8 +1,5 @@
-import sqlite from 'sqlite3';
-
-import { DB_PATH } from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
-import { runExclusive } from '../../utils/transactionQueue.js';
+import { inTransaction } from '../../utils/transactionQueue.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -296,10 +293,7 @@ const getSlotsById = async slotIds => {
  * - If no slots in the target week have active reservations, all existing slots in the target
  *   week are deleted and replaced by the copied slots
  */
-export const copyWeek = (fromDate, toDate, { copyTables = true, copyMenu = true } = {}) =>
-    runExclusive(() => copyWeekInTransaction(fromDate, toDate, copyTables, copyMenu));
-
-const copyWeekInTransaction = async (fromDate, toDate, copyTables, copyMenu) => {
+export const copyWeek = async (fromDate, toDate, { copyTables = true, copyMenu = true } = {}) => {
     if (
         Number.isNaN(Date.parse(`${fromDate}T00:00:00Z`)) ||
         Number.isNaN(Date.parse(`${toDate}T00:00:00Z`)) ||
@@ -319,15 +313,7 @@ const copyWeekInTransaction = async (fromDate, toDate, copyTables, copyMenu) => 
         throw new BadRequestError('SOURCE_WEEK_IN_TARGET_WEEKS');
     }
 
-    // Dedicated connection for the write transaction
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-    let transactionStarted = false;
-
-    try {
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        transactionStarted = true;
-
+    const { createdIds, skipped } = await inTransaction(async connection => {
         // 1. Fetch all source slots for the source week
         const sourceSlots = await dbAll(`
             SELECT slot_id AS slotId, start_at AS startAt, end_at AS endAt, menu
@@ -433,34 +419,16 @@ const copyWeekInTransaction = async (fromDate, toDate, copyTables, copyMenu) => 
             createdIds.push(slotId);
         }
 
-        await dbRun('COMMIT', [], connection);
-        transactionStarted = false;
+        return { createdIds, skipped };
+    });
 
-        return {
-            fromWeek: fromMonday,
-            toWeek: toMonday,
-            copyTables,
-            copyMenu,
-            created: await getSlotsById(createdIds),
-            skipped
-        };
-    } catch (err) {
-        if (transactionStarted) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-        throw err;
-    } finally {
-        await new Promise(resolve => {
-            connection.close(closeErr => {
-                if (closeErr) {
-                    console.error('Failed to close database connection:', closeErr);
-                }
-                resolve();
-            });
-        });
-    }
+    // Read after COMMIT: getSlotsById uses the main connection, which only sees committed slots.
+    return {
+        fromWeek: fromMonday,
+        toWeek: toMonday,
+        copyTables,
+        copyMenu,
+        created: await getSlotsById(createdIds),
+        skipped
+    };
 };
