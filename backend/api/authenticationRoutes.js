@@ -8,6 +8,7 @@ import UnauthorizedError from '../models/errors/UnauthorizedError.js';
 import crypto from 'node:crypto';
 import { sendPasswordRecovery } from '../services/passwordRecovery.js';
 import { getUser, createUser, changePassword, getHikerByEmail, saveResetToken, getUserByResetToken } from '../models/dao/authenticationDAO.js';
+import { isNonEmptyString } from '../utils/validator.js';
 
 const router = Router();
 
@@ -44,10 +45,8 @@ router.post("/api/users", async (req, res, next) => {
             ? notes.trim() || null
             : null;
 
-        // Every field is required: a missing, non-text or blank value (also only spaces) is refused
-        const isFilled = value => typeof value === 'string' && value.trim().length > 0;
-
-        if (![name, email, phone].every(isFilled) || typeof password !== 'string' || password.length === 0) {
+       
+        if (![name, email, phone].every(isNonEmptyString) || typeof password !== 'string' || password.length === 0) {
             return next(new BadRequestError("All mandatory fields (name, email, phone, password) are required."));
         }
 
