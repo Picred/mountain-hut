@@ -29,6 +29,7 @@ const {
   formatBookingReference,
   buildBookingEmail,
   sendBookingConfirmation,
+  sendChangesConfirmation,
   buildCancellationEmail,
   sendCancellationConfirmation,
 } = await vi.importActual('../../../backend/services/confirmation.js');
@@ -296,6 +297,109 @@ describe('confirmation service', () => {
       expect(sendEmail).not.toHaveBeenCalled();
     });
   });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // confirmation service – sendChangesConfirmation (US14)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  describe('sendChangesConfirmation', () => {
+    it('emails the hiker with actual reservation changes', async () => {
+      const previousBooking = {
+        ...sampleBooking,
+        partySize: 2,
+      };
+      const updatedBooking = {
+        ...sampleBooking,
+        tableAllocation: [{ tableCode: 'A1', allocatedSeats: 3 }],
+      };
+      getBookingConfirmationDataMock.mockResolvedValue(updatedBooking);
+      sendEmail.mockResolvedValue({});
+
+      await sendChangesConfirmation(42, previousBooking, true);
+
+      expect(getBookingConfirmationDataMock).toHaveBeenCalledWith(42);
+      expect(sendEmail).toHaveBeenCalledOnce();
+      expect(sendEmail.mock.calls[0][0]).toMatchObject({
+        to: 'anna@mountainhut.test',
+        subject: expect.stringContaining('#42'),
+      });
+      expect(sendEmail.mock.calls[0][0].text).toContain(
+        'your reservation at the Mountain Hut has been updated by our staff.'
+      );
+      expect(sendEmail.mock.calls[0][0].text).toContain('Party size: 2 people -> 3 people');
+      expect(sendEmail.mock.calls[0][0].text).toContain('Tables: To be assigned -> A1 (3)');
+    });
+
+    it('uses the hiker-update wording when staff did not make the change', async () => {
+      getBookingConfirmationDataMock.mockResolvedValue({
+        ...sampleBooking,
+        partySize: 4,
+      });
+      sendEmail.mockResolvedValue({});
+
+      await sendChangesConfirmation(42, sampleBooking);
+
+      expect(sendEmail.mock.calls[0][0].text).toContain(
+        'your reservation at the Mountain Hut has been successfully updated.'
+      );
+      expect(sendEmail.mock.calls[0][0].text).not.toContain('updated by our staff');
+    });
+
+    it('does not fetch or email when previous booking details are missing', async () => {
+      await sendChangesConfirmation(42, null);
+
+      expect(getBookingConfirmationDataMock).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not email when the reservation details have not changed', async () => {
+      getBookingConfirmationDataMock.mockResolvedValue(sampleBooking);
+
+      await sendChangesConfirmation(42, sampleBooking);
+
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not email when the updated reservation cannot be found', async () => {
+      getBookingConfirmationDataMock.mockResolvedValue(null);
+
+      await sendChangesConfirmation(42, sampleBooking);
+
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('logs email failures without throwing', async () => {
+      getBookingConfirmationDataMock.mockResolvedValue({
+        ...sampleBooking,
+        partySize: 4,
+      });
+      sendEmail.mockRejectedValue(new Error('SMTP connection timeout'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        await expect(sendChangesConfirmation(42, sampleBooking)).resolves.toBeUndefined();
+
+        expect(sendEmail).toHaveBeenCalledOnce();
+        expect(consoleSpy).toHaveBeenCalled();
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    });
+
+    it('logs lookup failures without throwing or sending an email', async () => {
+      getBookingConfirmationDataMock.mockRejectedValue(new Error('DB error'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        await expect(sendChangesConfirmation(42, sampleBooking)).resolves.toBeUndefined();
+
+        expect(sendEmail).not.toHaveBeenCalled();
+        expect(consoleSpy).toHaveBeenCalled();
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    });
+  });
 });
 
 
@@ -438,4 +542,3 @@ describe('confirmation service – cancellation', () => {
     });
   });
 });
-
