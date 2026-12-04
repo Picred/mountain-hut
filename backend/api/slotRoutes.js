@@ -16,7 +16,8 @@ import { getMealBySlotId, getMealsByDate } from '../models/dao/mealDAO.js';
 import { checkAvailability } from '../models/dao/reservationDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import NotFoundError from '../models/errors/NotFoundError.js';
-import { isString, isValidDate } from '../utils/validator.js';
+import { isString, isValidDate, isId, parseId } from '../utils/validator.js';
+
 
 dayjs.extend(customParseFormat);
 
@@ -26,9 +27,6 @@ const router = Router();
 const employeeOnly = ensureRole('employee');
 
 const MAX_MENU_LENGTH = 2000;
-
-const isId = value => Number.isInteger(value) && value > 0;
-const parseId = value => (/^\d+$/.test(value) ? Number(value) : Number.NaN);
 
 /**
  * GET /api/slots?date=YYYY-MM-DD
@@ -40,10 +38,7 @@ router.get('/', async (req, res) => {
     const { date } = req.query;
 
     // Validate the date using the expected YYYY-MM-DD format.
-    if (
-        typeof date !== 'string' ||
-        !dayjs(date, 'YYYY-MM-DD', true).isValid()
-    ) {
+    if (!isValidDate(date)) {
         throw new BadRequestError('INVALID_DATE');
     }
 
@@ -82,8 +77,7 @@ router.get('/:slotId/availability', async (req, res) => {
     const partySize = Number(req.query.partySize);
 
     if (
-        !Number.isInteger(slotId) ||
-        slotId <= 0 ||
+        !isId(slotId) ||
         !Number.isInteger(partySize) ||
         partySize <= 0
     ) {

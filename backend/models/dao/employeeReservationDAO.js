@@ -1,54 +1,15 @@
-import sqlite from 'sqlite3';
-
-import { DB_PATH } from '../../db/db.js';
+import { inTransaction } from '../../utils/transactionQueue.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
-import { runExclusive } from '../../utils/transactionQueue.js';
 import { validateRequirementOperations, checkAvailability } from './reservationDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
+import { isId } from '../../utils/validator.js';
 
 //The employee cannot put more people at a table than it has seats
 export const ALLOW_OVERBOOKING = false;
 
-const isId = value => Number.isInteger(value) && value > 0;
-
-/* ---------- transaction ---------- */
-
-// Same pattern of makeReservation: queue + dedicated connection + BEGIN IMMEDIATE.
-const inTransaction = task => runExclusive(async () => {
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-    let started = false;
-
-    try {
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        started = true;
-
-        const result = await task(connection);
-
-        await dbRun('COMMIT', [], connection);
-        started = false;
-        return result;
-    } catch (err) {
-        if (started) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-        throw err;
-    } finally {
-        await new Promise(resolve => {
-            connection.close(err => {
-                if (err) console.error('Failed to close database connection:', err);
-                resolve();
-            });
-        });
-    }
-});
 
 /* ---------- shared helpers ---------- */
 

@@ -1,14 +1,26 @@
-import sqlite from 'sqlite3';
-
-import db, { DB_PATH } from '../../db/db.js';
+import db from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
-import { runExclusive } from '../../utils/transactionQueue.js';
+import { inTransaction } from '../../utils/transactionQueue.js';
+import { isId } from '../../utils/validator.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
 import ForbiddenError from '../errors/ForbiddenError.js';
 
+
+const validateRequirement = requirement => {
+    if (
+        !requirement ||
+        !Number.isInteger(requirement.peopleCount) ||
+        requirement.peopleCount <= 0 ||
+        typeof requirement.description !== 'string' ||
+        requirement.description.trim().length === 0 ||
+        typeof requirement.isAllergy !== 'boolean'
+    ) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+};
 
 /**
  * Checks table availability for a given slot and party size.
@@ -207,16 +219,13 @@ const findBestAllocation = (tables, partySize) => {
  * ({ name, email, phone, salt, passwordHash }: the hiker is registered in the
  * same transaction) or guest ({ name, phone }: a temporary hiker who cannot log in).
  */
-export const makeReservation = (slotId, userId, partySize, requirements, byEmployee) =>
-    runExclusive(() => createReservation(slotId, userId, partySize, requirements, byEmployee));
-
-const createReservation = async (slotId, userId, partySize, requirements, byEmployee) => {
+export const makeReservation = async (slotId, userId, partySize, requirements, byEmployee) => {
     const hikerCount = [userId, byEmployee?.newHiker, byEmployee?.guest]
         .filter(hiker => hiker != null).length;
 
-    if (!Number.isInteger(slotId) || slotId <= 0 ||
-        (userId != null && (!Number.isInteger(userId) || userId <= 0)) ||
-        (byEmployee ? !Number.isInteger(byEmployee.employeeId) || hikerCount !== 1 : userId == null) ||
+    if (!isId(slotId) ||
+        (userId != null && !isId(userId)) ||
+        (byEmployee ? !isId(byEmployee.employeeId) || hikerCount !== 1 : userId == null) ||
         !Number.isInteger(partySize) || partySize <= 0) {
         throw new BadRequestError('INVALID_INPUT');
     }
@@ -227,17 +236,7 @@ const createReservation = async (slotId, userId, partySize, requirements, byEmpl
         }
 
         const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
-            if (
-                !requirement ||
-                !Number.isInteger(requirement.peopleCount) ||
-                requirement.peopleCount <= 0 ||
-                typeof requirement.description !== 'string' ||
-                requirement.description.trim().length === 0 ||
-                typeof requirement.isAllergy !== 'boolean'
-            ) {
-                throw new BadRequestError('INVALID_INPUT');
-            }
-
+            validateRequirement(requirement);
             return total + requirement.peopleCount;
         }, 0);
 
@@ -246,36 +245,10 @@ const createReservation = async (slotId, userId, partySize, requirements, byEmpl
         }
     }
 
-    // Create a dedicated connection for this reservation.
-    // Using a separate connection prevents unrelated queries from
-    // accidentally running inside this transaction.
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-
-    // Track whether a transaction is active so we know if a
-    // ROLLBACK is needed when an error occurs.
-    let transactionStarted = false;
-
-    try {
-        /**
-         * BEGIN IMMEDIATE starts a write transaction immediately.
-         *
-         * If another connection is already writing, this operation
-         * waits up to the configured busy timeout or fails with
-         * SQLITE_BUSY.
-         *
-         * This prevents two concurrent reservations from both
-         * checking the same available seats and then writing
-         * conflicting allocations.
-         *
-         * Other connections may still read the database, depending
-         * on SQLite's journal mode and locking configuration.
-         */
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-
-        // Acquire the write transaction before checking availability.
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        transactionStarted = true;
-
+    // inTransaction opens a dedicated connection and acquires the write
+    // transaction (BEGIN IMMEDIATE) before availability is checked, so two
+    // concurrent reservations cannot both take the same free seats.
+    return inTransaction(async connection => {
         // Check that the slot exists and starts in at least 2 hours.
         // This check is performed inside the transaction.
         const slot = await dbGet(`
@@ -426,18 +399,6 @@ const createReservation = async (slotId, userId, partySize, requirements, byEmpl
             ], connection);
         }
 
-        /**
-         * COMMIT makes all changes permanent.
-         *
-         * The reservation and its table allocations are saved
-         * together as one atomic operation.
-         *
-         * After COMMIT, SQLite releases the write transaction,
-         * allowing another waiting writer to proceed.
-         */
-        await dbRun('COMMIT', [], connection);
-        transactionStarted = false;
-
         return {
             reservationId,
             slotId,
@@ -457,52 +418,10 @@ const createReservation = async (slotId, userId, partySize, requirements, byEmpl
                 allocatedSeats: table.allocatedSeats
             }))
         };
-
-    } catch (err) {
-        /**
-         * ROLLBACK cancels all changes made during the transaction.
-         *
-         * For example, if the reservation INSERT succeeds but an
-         * allocation INSERT fails, ROLLBACK removes both the
-         * reservation and any allocations already inserted.
-         *
-         * This ensures that incomplete reservations are never saved.
-         */
-        if (transactionStarted) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-
-        // Propagate the original error to the API route.
-        throw err;
-
-    } finally {
-        await new Promise(resolve => {
-            connection.close(err => {
-                if (err) {
-                    console.error('Failed to close database connection:', err);
-                }
-                resolve();
-            });
-        });
-    }
+    });
 };
 
-const validateRequirement = requirement => {
-    if (
-        !requirement ||
-        !Number.isInteger(requirement.peopleCount) ||
-        requirement.peopleCount <= 0 ||
-        typeof requirement.description !== 'string' ||
-        requirement.description.trim().length === 0 ||
-        typeof requirement.isAllergy !== 'boolean'
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-};
+
 
 export const validateRequirementOperations = operations => {
     if (!operations || typeof operations !== 'object' || Array.isArray(operations)) {
@@ -591,15 +510,10 @@ const getUpdatedReservation = async (reservationId, connection) => {
  * Slot and party-size changes release the previous allocation and calculate a
  * new one inside the same write transaction, preventing overbooking.
  */
-export const updateReservation = (reservationId, userId, changes) =>
-    runExclusive(() => updateReservationInTransaction(reservationId, userId, changes));
-
-const updateReservationInTransaction = async (reservationId, userId, changes) => {
+export const updateReservation = async (reservationId, userId, changes) => {
     if (
-        !Number.isInteger(reservationId) ||
-        reservationId <= 0 ||
-        !Number.isInteger(userId) ||
-        userId <= 0 ||
+        !isId(reservationId) ||
+        !isId(userId) ||
         !changes ||
         typeof changes !== 'object'
     ) {
@@ -611,14 +525,7 @@ const updateReservationInTransaction = async (reservationId, userId, changes) =>
         ? null
         : validateRequirementOperations(requirements);
 
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-    let transactionStarted = false;
-
-    try {
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        transactionStarted = true;
-
+    return inTransaction(async connection => {
         const reservation = await dbGet(`
                     SELECT
                         reservation_id AS reservationId,
@@ -815,29 +722,8 @@ const updateReservationInTransaction = async (reservationId, userId, changes) =>
                     WHERE reservation_id = ?
                 `, [newSlotId, newPartySize, reservationId], connection);
 
-        await dbRun('COMMIT', [], connection);
-        transactionStarted = false;
-
-        return await getUpdatedReservation(reservationId, connection);
-    } catch (err) {
-        if (transactionStarted) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-        throw err;
-    } finally {
-        await new Promise(resolve => {
-            connection.close(err => {
-                if (err) {
-                    console.error('Failed to close database connection:', err);
-                }
-                resolve();
-            });
-        });
-    }
+        return getUpdatedReservation(reservationId, connection);
+    });
 };
 
 /**
@@ -848,37 +734,20 @@ const updateReservationInTransaction = async (reservationId, userId, changes) =>
  *
  * All operations are performed in a single transaction.
  */
-export const cancelReservation = (reservationId, userId) =>
-    runExclusive(() => cancelReservationInTransaction(reservationId, userId));
-
-const cancelReservationInTransaction = async (reservationId, userId) => {
-    if (
-        !Number.isInteger(reservationId) ||
-        reservationId <= 0 ||
-        !Number.isInteger(userId) ||
-        userId <= 0
-    ) {
+export const cancelReservation = async (reservationId, userId) => {
+    if (!isId(reservationId) || !isId(userId)) {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const connection = new sqlite.Database(DB_PATH, sqlite.OPEN_READWRITE);
-    let transactionStarted = false;
-
-    try {
-        await dbRun('PRAGMA foreign_keys = ON', [], connection);
-        await dbRun('BEGIN IMMEDIATE', [], connection);
-        transactionStarted = true;
-
+    return inTransaction(async connection => {
         // Find the reservation.
         const reservation = await dbGet(`
             SELECT
-                r.reservation_id AS reservationId,
-                r.user_id AS userId,
-                r.status
-                -- , s.start_at AS startAt
-            FROM reservations r
-            -- JOIN slots s ON s.slot_id = r.slot_id
-            WHERE r.reservation_id = ?
+                reservation_id AS reservationId,
+                user_id AS userId,
+                status
+            FROM reservations
+            WHERE reservation_id = ?
         `, [reservationId], connection);
 
         if (!reservation) {
@@ -895,21 +764,7 @@ const cancelReservationInTransaction = async (reservationId, userId) => {
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
         }
 
-        /*
-        *
-        * MH-08 allows cancellation at any time.
-        * If requirements change, uncomment the startAt field,
-        * the JOIN with slots, and the following validation.
-        *
-        * Cancellation is forbidden from the exact start time
-        * of the reservation onwards.
-        */
-        /*
-        const reservationStart = new Date(reservation.startAt);
-        if (Date.now() >= reservationStart.getTime()) {
-            throw new ConflictError('RESERVATION_ALREADY_STARTED');
-        }
-        */
+        // MH-08 allows cancellation at any time: no check on the slot start.
 
         // Release all tables allocated to the reservation.
         await dbRun(`
@@ -924,34 +779,9 @@ const cancelReservationInTransaction = async (reservationId, userId) => {
             WHERE reservation_id = ?
         `, [reservationId], connection);
 
-        // Save both changes atomically.
-        await dbRun('COMMIT', [], connection);
-        transactionStarted = false;
-
         return {
             reservationId,
             status: 'cancelled'
         };
-
-    } catch (err) {
-        if (transactionStarted) {
-            try {
-                await dbRun('ROLLBACK', [], connection);
-            } catch (rollbackErr) {
-                console.error('Rollback failed:', rollbackErr);
-            }
-        }
-
-        throw err;
-
-    } finally {
-        await new Promise(resolve => {
-            connection.close(err => {
-                if (err) {
-                    console.error('Failed to close database connection:', err);
-                }
-                resolve();
-            });
-        });
-    }
+    });
 };
