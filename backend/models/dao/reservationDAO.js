@@ -848,7 +848,10 @@ const updateReservationInTransaction = async (reservationId, userId, changes) =>
  *
  * All operations are performed in a single transaction.
  */
-export const cancelReservation = async (reservationId, userId) => {
+export const cancelReservation = (reservationId, userId) =>
+    runExclusive(() => cancelReservationInTransaction(reservationId, userId));
+
+const cancelReservationInTransaction = async (reservationId, userId) => {
     if (
         !Number.isInteger(reservationId) ||
         reservationId <= 0 ||
