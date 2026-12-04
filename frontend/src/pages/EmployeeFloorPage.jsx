@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import employeeReservationAPI from "../api/employee_reservation_api";
+import { CancelReservationModal } from "../components/CancelReservationModal";
+import { isWarden } from "../utils/roles";
 
 const dateKey = (date) => {
     const year = date.getFullYear();
@@ -58,7 +60,7 @@ const requirementChanges = (original, current) => {
     return { add, update, remove };
 };
 
-export const EmployeeFloorPage = () => {
+export const EmployeeFloorPage = ({ user }) => {
     const [selectedDate, setSelectedDate] = useState(dateKey(new Date()));
     const [slots, setSlots] = useState([]);
     const [selectedSlotId, setSelectedSlotId] = useState("");
@@ -73,6 +75,9 @@ export const EmployeeFloorPage = () => {
     const [seatingError, setSeatingError] = useState("");
     const [isSavingSeating, setIsSavingSeating] = useState(false);
     const [editingReservationId, setEditingReservationId] = useState(null);
+    const [cancellingReservation, setCancellingReservation] = useState(null);
+    const [isCancellingReservation, setIsCancellingReservation] = useState(false);
+    const [cancelError, setCancelError] = useState("");
     const [partySize, setPartySize] = useState("");
     const [reservationAllocation, setReservationAllocation] = useState({});
     const [targetSlotDate, setTargetSlotDate] = useState("");
@@ -770,14 +775,29 @@ export const EmployeeFloorPage = () => {
                                                     <span className="text-xs text-slate-400">
                                                         {reservation.editable && canEditSlot ? "Confirmed reservation" : "View only"}
                                                     </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openReservationEditor(reservation)}
-                                                        disabled={!canEditSlot || !reservation.editable}
-                                                        className="btn btn-sm border-sky-300/40 bg-sky-300/10 text-sky-100 hover:bg-sky-300/20 disabled:opacity-50"
-                                                    >
-                                                        Edit
-                                                    </button>
+                                                    <div className="flex items-center gap-2">
+                                                        {isWarden(user) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setCancelError("");
+                                                                    setCancellingReservation(reservation);
+                                                                }}
+                                                                disabled={!canEditSlot || !reservation.editable}
+                                                                className="btn btn-sm border-rose-400/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openReservationEditor(reservation)}
+                                                            disabled={!canEditSlot || !reservation.editable}
+                                                            className="btn btn-sm border-sky-300/40 bg-sky-300/10 text-sky-100 hover:bg-sky-300/20 disabled:opacity-50"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </li>
                                         );
@@ -1112,6 +1132,35 @@ export const EmployeeFloorPage = () => {
                     )}
                 </>
             )}
+
+            <CancelReservationModal
+                reservation={cancellingReservation}
+                isSubmitting={isCancellingReservation}
+                error={cancelError}
+                onClose={() => {
+                    if (!isCancellingReservation) {
+                        setCancellingReservation(null);
+                        setCancelError("");
+                    }
+                }}
+                onConfirm={async (reason) => {
+                    if (!cancellingReservation) return;
+                    setIsCancellingReservation(true);
+                    setCancelError("");
+                    try {
+                        await employeeReservationAPI.cancelReservation(
+                            cancellingReservation.reservationId,
+                            reason
+                        );
+                        setCancellingReservation(null);
+                        await loadFloor(selectedSlotId);
+                    } catch (err) {
+                        setCancelError(err?.message || "Could not cancel the reservation. Please try again.");
+                    } finally {
+                        setIsCancellingReservation(false);
+                    }
+                }}
+            />
         </section>
     );
 };

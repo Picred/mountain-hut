@@ -224,16 +224,19 @@ ${rows}
     };
 };
 
-export const buildCancellationEmail = (booking, cancelledByStaff = false) => {
+export const buildCancellationEmail = (booking, cancelledByStaff = false, reason = '') => {
     const introduction = cancelledByStaff
         ? 'your reservation at the Mountain Hut has been cancelled by our staff.'
         : 'your reservation at the Mountain Hut has been successfully cancelled.';
+
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
 
     const details = [
         ['Booking reference', formatBookingReference(booking.reservationId)],
         ['Date', formatDate(booking.startAt)],
         ['Time slot', `${formatTime(booking.startAt)} - ${formatTime(booking.endAt)}`],
-        ['Party size', `${booking.partySize} ${plural(booking.partySize, 'person', 'people')}`]
+        ['Party size', `${booking.partySize} ${plural(booking.partySize, 'person', 'people')}`],
+        ...(cancelledByStaff && trimmedReason ? [['Reason', trimmedReason]] : [])
     ];
 
     const text = [
@@ -332,7 +335,8 @@ export const sendChangesConfirmation = async (
  */
 export const sendCancellationConfirmation = async (
     reservationId,
-    cancelledByStaff = false
+    cancelledByStaff = false,
+    reason = ''
 ) => {
     try {
         const booking = await getBookingConfirmationData(reservationId);
@@ -344,7 +348,7 @@ export const sendCancellationConfirmation = async (
 
         await sendEmail({
             to: booking.hikerEmail,
-            ...buildCancellationEmail(booking, cancelledByStaff)
+            ...buildCancellationEmail(booking, cancelledByStaff, reason)
         });
 
     } catch (err) {
