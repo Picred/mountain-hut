@@ -148,8 +148,68 @@ async function getOverdueHikes() {
     return await response.json()
 }
 
+async function getWardenOverdueHikes() {
+    const response = await fetch(`${SERVER_URL}/api/hikes/overdue`, {
+        method: "GET",
+        credentials: "include",
+    });
 
+    if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error("Please log in to view overdue hikes.");
+        }
 
-const hikeAPI = { registerHike, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes};
+        if (response.status === 403) {
+            throw new Error("Only wardens can access emergency details.");
+        }
+
+        throw new Error(
+            response.status >= 500
+                ? "A server error occurred while loading overdue hikes. Please try again."
+                : "Unable to load overdue hikes. Please try again."
+        );
+    }
+
+    return await response.json();
+}
+
+async function getOverdueHikeDetail(hikeId) {
+    const response = await fetch(`${SERVER_URL}/api/hikes/${hikeId}`, {
+        method: "GET",
+        credentials: "include",
+    });
+
+    if (!response.ok) {
+        if (response.status === 400) {
+            throw new Error("Invalid hike identifier.");
+        }
+
+        if (response.status === 401) {
+            throw new Error("Please log in to view emergency details.");
+        }
+
+        if (response.status === 403) {
+            throw new Error("Only wardens can access emergency details.");
+        }
+
+        if (response.status === 404) {
+            throw new Error("This hike could not be found.");
+        }
+
+        if (response.status === 409) {
+            throw new Error("This hike is no longer overdue. Refresh the list.");
+        }
+
+        throw new Error(
+            response.status >= 500
+                ? "A server error occurred while loading emergency details. Please try again."
+                : "Unable to load emergency details. Please try again."
+        );
+    }
+
+    return await response.json();
+}
+
+const hikeAPI = { registerHike, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail };
 
 export default hikeAPI;

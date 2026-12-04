@@ -1129,7 +1129,92 @@ Everything is managed by a background job.
   - `401 Unauthorized` — not logged in
   - `403 Forbidden` — the user is not an employee or a warden
 
+### GET `/api/hikes/overdue`
+Lists the hikes whose expected return time has passed and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
 
+- **Authentication:** required, role `warden` (the employee cannot use it).
+- **Request body / query:** none.
+
+- **Response:** `200 OK` — array of hikes ordered by expected return time (empty array if there are none). Each element is a summary, the details are in `GET /api/hikes/:hikeId`:
+  - `hikeId`
+  - `destination`
+  - `scheduledDeparture` (ISO 8601, UTC)
+  - `expectedArrival` (ISO 8601, UTC)
+  - `partySize`
+  - `hiker` (an object containing `userId`, `name`, `phone`)
+  - `alertNumber`: number of the last alert raised for the hike (`0` if no alert has been raised yet)
+  - `lastAlertAt`: ISO date of the last alert (`null` if none)
+  - `totalAlerts`: total number of alerts (5)
+```json
+[
+  {
+    "hikeId": 4,
+    "destination": "Viso Mozzo",
+    "scheduledDeparture": "2026-11-24T13:40:47.185Z",
+    "expectedArrival": "2026-11-24T20:40:47.185Z",
+    "partySize": 1,
+    "hiker": { "userId": 5, "name": "Edward Coles", "phone": "+393451234567" },
+    "alertNumber": 0,
+    "lastAlertAt": null,
+    "totalAlerts": 5
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
+
+### GET `/api/hikes/:hikeId`
+Gives the warden all the information of an overdue hike (route, party, emergency information, alert history) to pass on to the rescue services.
+
+- **Authentication:** required, role `warden`.
+- **Path parameter:** `hikeId` (positive integer)
+- **Response:** `200 OK` — the same fields as an element of `GET /api/hikes/active` (`route`, `passages`, `members`, `status`, `createdAt`, `isOverdue`, `hiker` with `email`, `notes` and `emergencyContact`), plus `alertNumber`, `lastAlertAt`, `totalAlerts` and:
+  - `alerts`: history of the alerts raised for the hike, from the first to the last (empty if none), each with `alertNumber`, `createdAt` (ISO 8601, UTC) and `emailSentAt` (ISO 8601, UTC, `null` if the email to the warden has not been sent yet)
+  
+  The emergency information are `hiker.phone`, `hiker.emergencyContact`, `hiker.notes` and the `name` and `phone` of each of the `members`.
+```json
+{
+  "hikeId": 4,
+  "destination": "Viso Mozzo",
+  "route": "Ridge route, return through the Vallanta valley",
+  "passages": ["Vallanta pass"],
+  "scheduledDeparture": "2026-11-24T13:40:47.185Z",
+  "expectedArrival": "2026-11-24T20:40:47.185Z",
+  "partySize": 3,
+  "members": [
+    { "name": "Luca Verdi", "phone": "+393332222222" },
+    { "name": "Sara Neri", "phone": null }
+  ],
+  "status": "scheduled",
+  "createdAt": "2026-11-24T22:40:47.515Z",
+  "isOverdue": true,
+  "hiker": {
+    "userId": 5,
+    "name": "Edward Coles",
+    "email": "edward@mountainhut.test",
+    "phone": "+393451234567",
+    "notes": null,
+    "emergencyContact": "Clara Coles (wife), +39 011 7654321"
+  },
+  "alertNumber": 2,
+  "lastAlertAt": "2026-11-24T23:40:47.670Z",
+  "totalAlerts": 5,
+  "alerts": [
+    { "alertNumber": 1, "createdAt": "2026-11-24T22:40:47.670Z", "emailSentAt": "2026-11-24T22:40:48.100Z" },
+    { "alertNumber": 2, "createdAt": "2026-11-24T23:40:47.670Z", "emailSentAt": null }
+  ]
+}
+```
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (`hikeId` is not a positive integer)
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
+  - `404 Not Found` — `HIKE_NOT_FOUND`
+  - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time has not passed yet, or the hike is `returned` or `cancelled`)
+  
 ##### POST `/api/hikes`
 
 Registers a planned hike for the authenticated hiker.

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
-import { registerHike, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes} from '../services/hikeService.js';
+import { registerHike, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
+         listOverdueHikes, getOverdueHike } from '../services/hikeService.js';
 
 const router = Router();
 
@@ -62,5 +63,28 @@ router.get('/', ensureRole('hiker'), async(req,res) => {
 
     return res.status(200).json(hikes);
 })
+
+/**
+ * GET /api/hikes/overdue
+ *
+ * Allows the warden to see the hikes whose expected return time has passed
+ * (with or without alerts), to open their details.
+ */
+router.get('/overdue', ensureRole('warden'), async (req, res) => {
+    const hikes = await listOverdueHikes();
+
+    return res.status(200).json(hikes);
+});
+
+/**
+ * GET /api/hikes/:hikeId
+ *
+ * Allows the warden to see route, party, emergency information and alerts of an overdue hike.
+ */
+router.get('/:hikeId', ensureRole('warden'), async (req, res) => {
+    const hike = await getOverdueHike(req.params.hikeId);
+
+    return res.status(200).json(hike);
+});
 
 export default router;
