@@ -214,9 +214,10 @@ router.patch('/:reservationId', async (req, res) => {
 /**
  * DELETE /api/reservations/:reservationId
  *
- * Cancels an authenticated hiker's reservation.
+ * Hiker: cancels their own reservation.
+ * Warden: cancels any reservation.
  */
-router.delete('/:reservationId', async (req, res) => {
+router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res) => {
     const userId = req.user?.user_id;
     const reservationId = Number(req.params.reservationId);
 
@@ -228,10 +229,13 @@ router.delete('/:reservationId', async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const reservation = await cancelReservation(reservationId, userId);
+    const isWarden = hasRole(req.user, 'warden');
+    const reason = isWarden && typeof req.body?.reason === 'string' ? req.body.reason : '';
+
+    const reservation = await cancelReservation(reservationId, userId, isWarden);
 
     // Email failures are handled and logged by the confirmation service.
-    void sendCancellationConfirmation(reservation.reservationId);
+    void sendCancellationConfirmation(reservation.reservationId, isWarden, reason);
 
     return res.status(200).json(reservation);
 });

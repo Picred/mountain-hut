@@ -4,6 +4,17 @@ import capacityAPI from "../api/capacity_api";
 import Calendar from "../components/Calendar";
 import CopyWeeklySchedule from "../components/CopyWeeklySchedule";
 import SlotMenuEditor from "../components/SlotMenuEditor";
+import { useSlotsByDate } from "../hooks/useSlotsByDate";
+
+// Mark calendar dates according to whether all their slots have both tables and menus configured.
+const getCapacityDayStatus = (daySlots) => {
+    const allConfigured = daySlots.every(
+        (slot) =>
+            (slot.tables?.length ?? 0) > 0 &&
+            Boolean(slot.menu?.trim())
+    );
+    return allConfigured ? "success" : "warning";
+};
 
 // Convert a Date to a local YYYY-MM-DD key for calendar grouping.
 const dateKey = (date) => {
@@ -82,40 +93,13 @@ export const CapacityPage = () => {
         void loadData();
     }, []);
 
-    // Group slots by local date and order each day chronologically.
-    const slotsByDate = useMemo(() => {
-        const grouped = new Map();
-        for (const slot of slots) {
-            const key = dateKey(new Date(slot.startAt));
-            if (!grouped.has(key)) grouped.set(key, []);
-            grouped.get(key).push(slot);
-        }
-        for (const daySlots of grouped.values()) {
-            daySlots.sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
-        }
-        return grouped;
-    }, [slots]);
-
-    // Mark calendar dates according to whether all their slots
-    // have both tables and menus configured.
-    const dateStatuses = useMemo(() => {
-        const statuses = {};
-
-        for (const [date, daySlots] of slotsByDate.entries()) {
-            const allConfigured = daySlots.every(
-                (slot) =>
-                    (slot.tables?.length ?? 0) > 0 &&
-                    Boolean(slot.menu?.trim())
-            );
-
-            statuses[date] = allConfigured ? "success" : "warning";
-        }
-
-        return statuses;
-    }, [slotsByDate]);
-
-    // Only display slots belonging to the currently selected date.
-    const daySlots = slotsByDate.get(selectedDate) ?? [];
+    // Group slots by local date, order each day chronologically, and compute calendar statuses.
+    const { dateStatuses, daySlots } = useSlotsByDate(
+        slots,
+        selectedDate,
+        dateKey,
+        getCapacityDayStatus
+    );
 
     // Switching dates closes open forms and clears previous selections/errors.
     const selectDate = (key) => {

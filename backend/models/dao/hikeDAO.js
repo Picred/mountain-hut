@@ -157,8 +157,8 @@ const getMembersByHikeId = async (hikeIds) => {
     return membersByHikeId;
 };
 
-// Hikes with their hiker, passage points and party members, from rows selected with HIKE_COLUMNS
-const buildHikes = async (hikeRows, nowMs) => {
+// Base hike objects with passage points and party members
+const buildBaseHikes = async (hikeRows) => {
     const hikeIds = hikeRows.map(row => row.hikeId);
     const passagesByHikeId = await getPassagesByHikeId(hikeIds);
     const membersByHikeId = await getMembersByHikeId(hikeIds);
@@ -173,15 +173,23 @@ const buildHikes = async (hikeRows, nowMs) => {
         partySize: row.partySize,
         members: membersByHikeId.get(row.hikeId) ?? [],
         status: row.status,
-        createdAt: row.createdAt,
-        isOverdue: Date.parse(row.expectedArrival) < nowMs,
+        createdAt: row.createdAt
+    }));
+};
+
+// Hikes with their hiker, passage points and party members, from rows selected with HIKE_COLUMNS
+const buildHikes = async (hikeRows, nowMs) => {
+    const baseHikes = await buildBaseHikes(hikeRows);
+    return baseHikes.map((hike, i) => ({
+        ...hike,
+        isOverdue: Date.parse(hike.expectedArrival) < nowMs,
         hiker: {
-            userId: row.userId,
-            name: row.hikerName,
-            email: row.hikerEmail,
-            phone: row.hikerPhone,
-            notes: row.hikerNotes ?? null,
-            emergencyContact: row.hikerEmergencyContact ?? null
+            userId: hikeRows[i].userId,
+            name: hikeRows[i].hikerName,
+            email: hikeRows[i].hikerEmail,
+            phone: hikeRows[i].hikerPhone,
+            notes: hikeRows[i].hikerNotes ?? null,
+            emergencyContact: hikeRows[i].hikerEmergencyContact ?? null
         }
     }));
 };
@@ -250,22 +258,7 @@ export const getHikersHikes = async (userId) => {
         ORDER BY scheduled_departure ASC
     `, [userId]);
 
-    const hikeIds = hikeRows.map(row => row.hikeId);
-    const passagesByHikeId = await getPassagesByHikeId(hikeIds);
-    const membersByHikeId = await getMembersByHikeId(hikeIds);
-
-    return hikeRows.map(row => ({
-        hikeId: row.hikeId,
-        destination: row.destination,
-        route: row.route,
-        passages: passagesByHikeId.get(row.hikeId) ?? [],
-        scheduledDeparture: row.scheduledDeparture,
-        expectedArrival: row.expectedArrival,
-        partySize: row.partySize,
-        members: membersByHikeId.get(row.hikeId) ?? [],
-        status: row.status,
-        createdAt: row.createdAt
-    }));
+    return buildBaseHikes(hikeRows);
 };
 
 
