@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,11 +18,13 @@ const ANNA = 'anna@mountainhut.test';
 const BRUNO = 'bruno@mountainhut.test';
 const EDWARD = 'edward@mountainhut.test';
 const EMPLOYEE = 'employee@mountainhut.test';
+const WARDEN = 'warden@mountainhut.test';
 
 let tmpDir;
 let db;
 let server;
 let seed;
+let serverOutput = '';
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
@@ -31,7 +33,8 @@ function startServer(dbPath) {
       env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MAIL_USER: '' },
     });
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) resolve(proc);
+      serverOutput += chunk.toString();
+      if (serverOutput.includes('backend running')) resolve(proc);
     });
     proc.on('exit', (code) => reject(new Error(`backend exited with code ${code}`)));
   });
@@ -57,7 +60,15 @@ async function request(method, url, cookie, body) {
 }
 
 const book = (cookie, body) => request('POST', '/api/reservations', cookie, body);
-const cancel = (cookie, reservationId) => request('DELETE', `/api/reservations/${reservationId}`, cookie);
+const cancel = (cookie, reservationId, body) => request('DELETE', `/api/reservations/${reservationId}`, cookie, body);
+
+// The cancellation email printed by the backend (MAIL_USER is empty) after the given position of its output
+const cancellationEmail = (from) => vi.waitFor(() => {
+  const email = serverOutput.slice(from).split('[mail] SMTP is not configured, email NOT sent.')
+    .find((block) => block.includes('Subject: Mountain Hut - Booking cancellation'));
+  expect(email).toBeDefined();
+  return email;
+}, { timeout: 3000, interval: 50 });
 
 // Creates a slot starting in the given hours with the given tables and returns its id
 function createSlot(hours, tableIds) {
@@ -229,5 +240,55 @@ describe('DELETE /api/reservations/:reservationId', () => {
 
     const edward = await loginAs(EDWARD);
     expect((await cancel(edward, booked.body.reservationId)).status).toBe(200);
+  });
+});
+
+describe('DELETE /api/reservations/:reservationId (warden)', () => {
+  it("cancels a hiker's reservation, releases its tables and emails the hiker with the reason", async () => {
+    const { reservation } = await annaBooks({ partySize: 3 });
+    const warden = await loginAs(WARDEN);
+    const from = serverOutput.length;
+
+    const res = await cancel(warden, reservation.reservationId, { reason: 'Hut closed for bad weather' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reservationId: reservation.reservationId, status: 'cancelled' });
+    expect(savedStatus(reservation.reservationId)).toBe('cancelled');
+    expect(allocatedSeats(reservation.reservationId)).toBe(0);
+
+    const email = await cancellationEmail(from);
+    expect(email).toContain(`To: ${ANNA}`);
+    expect(email).toContain('has been cancelled by our staff');
+    expect(email).toContain('Reason: Hut closed for bad weather');
+  });
+
+  it('cancels the reservation of a guest without an account', async () => {
+    const slotId = createSlot(72, [1]);
+    const employee = await loginAs(EMPLOYEE);
+    const guest = await book(employee, { slotId, partySize: 2, hiker: { name: 'Guest', phone: '3331234567' } });
+    expect(guest.status).toBe(201);
+
+    const res = await cancel(await loginAs(WARDEN), guest.body.reservationId);
+
+    expect(res.status).toBe(200);
+    expect(savedStatus(guest.body.reservationId)).toBe('cancelled');
+  });
+
+  it('returns 409 RESERVATION_NOT_CANCELLABLE for a reservation already cancelled', async () => {
+    const res = await cancel(await loginAs(WARDEN), 7);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('RESERVATION_NOT_CANCELLABLE');
+  });
+
+  it('ignores a reason sent by the hiker', async () => {
+    const { cookie, reservation } = await annaBooks();
+    const from = serverOutput.length;
+
+    expect((await cancel(cookie, reservation.reservationId, { reason: 'Changed plans' })).status).toBe(200);
+
+    const email = await cancellationEmail(from);
+    expect(email).toContain('has been successfully cancelled');
+    expect(email).not.toContain('Reason:');
   });
 });
