@@ -387,8 +387,8 @@ export const BookingFlow = ({
     : null;
 
   return (
-    <div className="min-h-screen px-4 py-10 sm:px-6 lg:px-8 text-slate-100">
-      <div className="mx-auto max-w-6xl">
+    <div className="self-start w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 text-slate-100">
+      <div>
 
 
         {/* Page heading */}

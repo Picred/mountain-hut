@@ -474,11 +474,31 @@ export const EmployeeFloorPage = ({ user }) => {
     };
 
     return (
-        <section className="mx-auto w-full max-w-7xl px-4 py-10 text-slate-100 sm:px-6 lg:px-8">
+        <section className="mx-auto w-full max-w-6xl self-start px-4 py-10 text-slate-100 sm:px-6 sm:py-12">
             <header className="mb-8">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-sky-300">Employee tools</p>
-                <h1 className="text-3xl font-bold text-white sm:text-4xl">Manage seating &amp; reservations</h1>
-                <p className="mt-3 max-w-3xl text-slate-300">
+                <div className="mb-3 flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="24"
+                            height="24"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                        >
+                            <rect x="3" y="3" width="8" height="8" rx="1" />
+                            <rect x="13" y="3" width="8" height="8" rx="1" />
+                            <rect x="3" y="13" width="8" height="8" rx="1" />
+                            <rect x="13" y="13" width="8" height="8" rx="1" />
+                        </svg>
+                    </span>
+                    <h1 className="text-3xl font-bold text-white sm:text-4xl">Manage seating &amp; reservations</h1>
+                </div>
+                <p className="text-slate-300">
                     Choose a service time, review the seating, then select a reservation to make changes.
                 </p>
             </header>
@@ -672,7 +692,7 @@ export const EmployeeFloorPage = ({ user }) => {
                                     No tables are assigned to this time slot.
                                 </p>
                             ) : (
-                                <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                                <div className="grid gap-4 sm:grid-cols-2">
                                     {floor.tables.map((table) => {
                                         const isHighlighted = selectedReservation?.allocation.some((item) => item.tableId === table.tableId);
                                         return (
