@@ -185,8 +185,9 @@ export const OccupancyPage = () => {
                         </p>
                     ) : daySlots.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-                            <h3 className="text-white font-semibold">No slots for this day</h3>
-                            <p className="text-sm text-slate-400 mt-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /></svg>
+                            <h3 className="text-xl font-semibold text-white">No slots for this day</h3>
+                            <p className="mt-2 text-sm text-slate-400">
                                 Slots can be created from the capacity management page.
                             </p>
                         </div>

@@ -572,7 +572,7 @@ export const EmployeeFloorPage = ({ user }) => {
                                 setSaveConfirmation("");
                                 setSelectedDate(event.target.value);
                             }}
-                            className="h-12 w-full rounded-xl border border-white/15 bg-[#090f19] px-4 text-white outline-none focus:border-sky-300"
+                            className="scheme-dark h-12 w-full rounded-xl border border-white/15 bg-[#090f19] px-4 text-white outline-none focus:border-sky-300"
                         />
                     </div>
                     <div className="space-y-2">
@@ -688,9 +688,12 @@ export const EmployeeFloorPage = ({ user }) => {
                             </div>
 
                             {floor.tables.length === 0 ? (
-                                <p className="rounded-xl border border-dashed border-white/15 p-6 text-center text-slate-400">
-                                    No tables are assigned to this time slot.
-                                </p>
+                                <div className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-6 text-center">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-3 text-slate-400"><rect x="3" y="5" width="18" height="5" rx="1" /><path d="M5 10v10" /><path d="M19 10v10" /><path d="M5 16h14" /></svg>
+                                    <p className="text-sm text-slate-400">
+                                        No tables are assigned to this time slot.
+                                    </p>
+                                </div>
                             ) : (
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {floor.tables.map((table) => {
@@ -716,6 +719,20 @@ export const EmployeeFloorPage = ({ user }) => {
                                                     }`}>
                                                         {table.bookedSeats}/{table.seats}
                                                     </span>
+                                                </div>
+                                                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                                                    <div
+                                                        className={`h-full rounded-full transition-all ${
+                                                            table.overbooked
+                                                                ? "bg-red-400"
+                                                                : table.bookedSeats >= table.seats
+                                                                    ? "bg-amber-400"
+                                                                    : "bg-emerald-400"
+                                                        }`}
+                                                        style={{
+                                                            width: `${table.seats > 0 ? Math.min(100, Math.max(0, (table.bookedSeats / table.seats) * 100)) : 0}%`
+                                                        }}
+                                                    />
                                                 </div>
                                                 <div className="mt-4 space-y-2">
                                                     {table.guests.length === 0 ? (
@@ -928,7 +945,7 @@ export const EmployeeFloorPage = ({ user }) => {
                                                     setTargetSlotId("");
                                                     loadTargetSlots(date);
                                                 }}
-                                                className="h-11 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
+                                                className="scheme-dark h-11 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
                                             />
                                         </label>
                                         <label className="space-y-2 text-sm text-slate-300">
