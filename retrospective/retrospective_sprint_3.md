@@ -1,5 +1,4 @@
-TEAM 3 RETROSPECTIVE SPRINT 3
-=====================================
+# TEAM 3 RETROSPECTIVE SPRINT 3
 
 The retrospective should include _at least_ the following
 sections:
@@ -12,9 +11,9 @@ sections:
 
 ### Macro statistics
 
-- Number of stories committed vs done : 6 committed vs TODO done
-- Total points committed vs done : 14 committed vs TODO done
-- Nr of hours planned vs spent (as a team): TODO vs TODO
+- Number of stories committed vs done : 6 / 6
+- Total points committed vs done : 14 / 14
+- Nr of hours planned vs spent (as a team): 96h planned vs 95h 50m spent
 
 **Remember**  a story is done ONLY if it fits the Definition of Done:
  
@@ -22,32 +21,33 @@ sections:
 - Code review completed
 - Code present on VCS
 - End-to-End tests performed
-- Integration Tests passing
+- Integration Tests performed
 
 > Please refine your DoD 
 
 ### Detailed statistics
 
-| Story | # Tasks | Points | Hours est. | Hours actual |
-| ----- | ------- | ------ | ---------- | ------------ |
-| _#0_  | 14      | -      | 37h 35m    | TODO         |
-| #24   | 6       | 5      | 13h 30m    | 12h 55m      |
-| #23   | 6       | 2      | 10h        | 8h 15m       |
-| #13   | 6       | 3      | 11h 20m    | 14h 30m      |
-| #14   | 5       | 1      | 6h 20m     | 6h 10m       |
-| #25   | 6       | 2      | 7h 55m     | 7h 30m       |
-| #15   | 6       | 1      | 9h 20m     | TODO         |
+| Story                        | # Tasks | Points | Hours est. | Hours actual |
+| ---------------------------- | ------- | ------ | ---------- | ------------ |
+| _#0_                         | 14      | -      | 37h 35m    | 36h 35m      |
+| #24 Identify overdue hikers  | 6       | 5      | 13h 30m    | 12h 55m      |
+| #23 Register party members   | 6       | 2      | 10h        | 10h 15m      |
+| #13 Change a reservation     | 6       | 3      | 11h 20m    | 14h 30m      |
+| #14 Receive Updates          | 5       | 1      | 6h 20m     | 6h 10m       |
+| #25 Access emergency details | 6       | 2      | 7h 55m     | 7h 30m       |
+| #15 Cancel a reservation     | 6       | 1      | 9h 20m     | 7h 55m       |
    
 
 > place technical tasks corresponding to story `#0` and leave out story points (not applicable in this case)
 
 - Hours per task <span style="color:red">per person</span> (average, standard deviation):
-  - Average: TODO (export excel + `=MEDIA.SE(B2:B82; "<>"; C2:C82) / 60`)
-  - Standard deviation: TODO (export excel + `=STDEV.P(FILTER(C2:C82; B2:B82 <> "")) / 60`)
-- Total task estimation error ratio: sum of total hours estimation / sum of total hours spent -1: TODO 
+  - Average: 1.22h
+  - Standard deviation: 0.74h
+- Total task estimation error ratio: sum of total hours estimation / sum of total hours spent -1: $\frac{\text{96h}} {\text{95h 50m}} - 1 = 0.001739$
 
-- Flow efficiency: TODO
-- Velocity stability: TODO
+- Velocity stability: 0.123 
+  - mean velocity = 15.33 Story Points, std dev = 1.89 Story Points across Sprints 1–3; < 0.2 threshold, indicating a stable and predictable velocity
+- Flow efficiency: 79.74% (avg active time in `In Progress`: 1d 5h 11m / avg cycle time: 1d 12h 36m across Sprint 3 tasks)
 
 ## QUALITY MEASURES 
 
@@ -64,11 +64,11 @@ sections:
   - Total hours spent: 9h 25m
 - Code review: 
   - Total hours estimated : 8h 55m
-  - Total hours spent: TODO
+  - Total hours spent: 8h
 - Technical Debt management:
-  - Strategy adopted (summary): 
-  - Total hours estimated estimated at sprint planning: TODO
-  - Total hours spent: TODO
+  - Strategy adopted (summary): On every PR to main it is required new issues to be fixed before merging. Issues are prioritized by worst-rated metric, evaluating the following category order: Maintainability > Reliability > Security.
+  - Total hours estimated at sprint planning: 12h
+  - Total hours spent: 10h 25m
   
 
 
