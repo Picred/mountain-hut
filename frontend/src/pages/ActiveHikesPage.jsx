@@ -130,10 +130,11 @@ export const ActiveHikesPage = () => {
                 </p>
             ) : error ? null : hikes.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-                    <h2 className="text-lg font-semibold text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="m7 13 2 2 3-4" /></svg>
+                    <h2 className="text-xl font-semibold text-white">
                         No active hikes
                     </h2>
-                    <p className="text-sm text-slate-400 mt-2">
+                    <p className="mt-2 text-sm text-slate-400">
                         There are currently no hikers registered as being on a hike.
                     </p>
                 </div>

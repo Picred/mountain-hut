@@ -1,2 +1,14 @@
 @import "tailwindcss";
 @plugin "daisyui";
+
+html {
+  scrollbar-gutter: stable;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}

@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   getSlotFloor: vi.fn(),
   rearrangeAllocations: vi.fn(),
   updateReservation: vi.fn(),
+  cancelReservation: vi.fn(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
 
@@ -62,12 +63,12 @@ const FLOOR = {
 const reservationItem = (name) => within(screen.getByRole('region', { name: 'Reservations in the selected time slot' }))
   .getByText(name).closest('li');
 
-async function openFloor(floor = FLOOR) {
+async function openFloor(floor = FLOOR, currentUser) {
   const user = userEvent.setup();
   api.getSlotsForDate.mockResolvedValue([SLOT, OTHER_SLOT]);
   api.getSlotFloor.mockResolvedValue(floor);
 
-  render(<EmployeeFloorPage />);
+  render(<EmployeeFloorPage user={currentUser} />);
   await screen.findByRole('option', { name: /12:00–14:00/ });
   await user.selectOptions(screen.getByLabelText('Time slot'), '1');
   await screen.findByRole('heading', { name: 'Tables' });
@@ -117,6 +118,51 @@ describe('EmployeeFloorPage: floor of a slot', () => {
     await openFloor({ ...FLOOR, tables });
 
     expect(screen.getByText('Some tables are over capacity. Review the seating allocations.')).toBeInTheDocument();
+  });
+
+  it('only shows reservation cancellation to wardens', async () => {
+    const floor = { ...FLOOR, canEdit: true };
+    await openFloor(floor, { role: 'employee' });
+
+    expect(within(reservationItem('Mario Rossi')).queryByRole('button', { name: 'Cancel' }))
+      .not.toBeInTheDocument();
+
+    cleanup();
+    await openFloor(floor, { role: 'warden' });
+
+    expect(within(reservationItem('Mario Rossi')).getByRole('button', { name: 'Cancel' }))
+      .toBeEnabled();
+  });
+});
+
+describe('EmployeeFloorPage: warden cancellation', () => {
+  it('submits the reason and reloads the floor after cancelling a reservation', async () => {
+    const user = await openFloor({ ...FLOOR, canEdit: true }, { role: 'warden' });
+    api.cancelReservation.mockResolvedValue({ reservationId: 1, status: 'cancelled' });
+
+    await user.click(within(reservationItem('Mario Rossi')).getByRole('button', { name: 'Cancel' }));
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('heading', { name: "Cancel Mario Rossi's reservation?" }))
+      .toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Reason (optional)'), '  Hut closed for bad weather  ');
+    await user.click(dialog.getByRole('button', { name: 'Confirm cancellation' }));
+
+    expect(api.cancelReservation).toHaveBeenCalledWith(1, 'Hut closed for bad weather');
+    expect(await screen.findByRole('heading', { name: 'Tables' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.getSlotFloor).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the cancellation dialog open and displays an API failure', async () => {
+    const user = await openFloor({ ...FLOOR, canEdit: true }, { role: 'warden' });
+    api.cancelReservation.mockRejectedValue(new Error('Cancellation failed'));
+
+    await user.click(within(reservationItem('Mario Rossi')).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }));
+
+    expect(await screen.findByText('Cancellation failed')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
 
@@ -331,6 +377,21 @@ describe('employeeReservationAPI', () => {
     expect(url).toMatch(/\/api\/reservations\/1$/);
     expect(options).toMatchObject({ method: 'PATCH', credentials: 'include' });
     expect(JSON.parse(options.body)).toEqual(changes);
+  });
+
+  it('sends a cancellation request with the optional reason', async () => {
+    fetchMock.mockResolvedValue(response(true, { reservationId: 1, status: 'cancelled' }));
+
+    await employeeReservationAPI.cancelReservation('1', 'Hut closed for bad weather');
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/reservations\/1$/);
+    expect(options).toMatchObject({
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+    });
+    expect(JSON.parse(options.body)).toEqual({ reason: 'Hut closed for bad weather' });
   });
 
   it('turns the error codes of the server into readable messages', async () => {

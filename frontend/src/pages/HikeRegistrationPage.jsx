@@ -198,23 +198,10 @@ export const HikeRegistrationPage = () => {
 
     if (registeredHike) {
         return (
-            <div className="flex w-full min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
+            <div className="mx-auto w-full max-w-6xl self-start px-4 py-10 text-slate-100 sm:px-6 sm:py-12">
                 <div className="mx-auto w-full max-w-xl rounded-2xl border border-emerald-400/30 bg-[#0e1622]/90 p-8 shadow-xl">
                     <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-400/10 text-emerald-400">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="26"
-                            height="26"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="M20 6 9 17l-5-5" />
-                        </svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
                     </div>
 
                     <h1 className="text-2xl font-bold text-white">
@@ -305,27 +292,28 @@ export const HikeRegistrationPage = () => {
     }
 
     return (
-        <div className="flex w-full min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
-            <div className="relative w-full max-w-2xl rounded-3xl border border-white/10 bg-[#0e1622]/90 p-7 shadow-2xl shadow-black/20 sm:p-10">
-                <button
-                    type="button"
-                    onClick={() => navigate("/")}
-                    className="absolute left-6 top-6 flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 text-slate-400 transition-colors hover:border-sky-300/30 hover:bg-white/5 hover:text-sky-300"
-                    aria-label="Back to homepage"
-                >
-                    <span aria-hidden="true">←</span>
-                </button>
-
-                <div className="mb-8 pt-8 text-center">
-                    <h1 className="text-3xl font-bold tracking-tight text-white">
-                        Register a hike
-                    </h1>
-                    <p className="mt-3 text-sm text-slate-400">
-                        Tell us about your planned mountain hike before you leave.
-                    </p>
+        <div className="mx-auto w-full max-w-6xl self-start px-4 py-10 text-slate-100 sm:px-6 sm:py-12">
+            <header className="mb-8">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="m7 13 2 2 3-4" /></svg>
+                        </span>
+                        <h1 className="text-3xl font-bold text-white sm:text-4xl">Register a hike</h1>
+                    </div>
+                    <button type="button" onClick={() => navigate("/")} aria-label="Back to homepage" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 text-slate-300 transition-colors hover:bg-white/10 hover:text-sky-300">
+                        <span aria-hidden="true">←</span>
+                    </button>
                 </div>
+                <p className="mt-3 text-sm text-slate-400">Tell us about your planned mountain hike before you leave.</p>
+            </header>
 
-                <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="w-full space-y-6">
+                <section className="space-y-5 rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
+                    <div className="flex items-center gap-3">
+                        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">1</span>
+                        <h2 className="text-lg font-semibold text-white">Hike details</h2>
+                    </div>
                     <div className="grid gap-5 sm:grid-cols-2">
                         <label className="block">
                             <span className="mb-2 block text-sm font-medium text-slate-200">
@@ -335,7 +323,7 @@ export const HikeRegistrationPage = () => {
                                 type="text"
                                 value={formData.destination}
                                 onChange={(event) => updateField("destination", event.target.value)}
-                                className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                 placeholder="Monte Rosa"
                                 required
                             />
@@ -349,7 +337,7 @@ export const HikeRegistrationPage = () => {
                                 type="text"
                                 value={formData.route}
                                 onChange={(event) => updateField("route", event.target.value)}
-                                className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                 placeholder="Normal route"
                                 required
                             />
@@ -366,7 +354,7 @@ export const HikeRegistrationPage = () => {
                                 min={minimumDeparture}
                                 value={formData.scheduledDeparture}
                                 onChange={(event) => updateField("scheduledDeparture", event.target.value)}
-                                className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                className="scheme-dark w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                 required
                             />
                         </label>
@@ -380,15 +368,21 @@ export const HikeRegistrationPage = () => {
                                 min={formData.scheduledDeparture || minimumDeparture}
                                 value={formData.expectedArrival}
                                 onChange={(event) => updateField("expectedArrival", event.target.value)}
-                                className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                className="scheme-dark w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                 required
                             />
                         </label>
                     </div>
 
+                </section>
+                <section className="space-y-5 rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
+                    <div className="flex items-center gap-3">
+                        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">2</span>
+                        <h2 className="text-lg font-semibold text-white">Party details</h2>
+                    </div>
                     <label className="block max-w-xs">
                         <span className="mb-2 block text-sm font-medium text-slate-200">
-                            Party size <span className="font-normal text-slate-500">(optional)</span>
+                            Party size <span className="font-normal text-slate-400">(optional)</span>
                         </span>
                         <input
                             type="number"
@@ -396,13 +390,13 @@ export const HikeRegistrationPage = () => {
                             step="1"
                             value={formData.partySize}
                             onChange={(event) => updateField("partySize", event.target.value)}
-                            className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                         />
                     </label>
 
                     <fieldset className="space-y-3">
                         <legend className="text-sm font-medium text-slate-200">
-                            Party members <span className="font-normal text-slate-500">(optional)</span>
+                            Party members <span className="font-normal text-slate-400">(optional)</span>
                         </legend>
 
                         <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
@@ -417,7 +411,7 @@ export const HikeRegistrationPage = () => {
                         {formData.members.map((member, index) => (
                             <div
                                 key={index}
-                                className="space-y-3 rounded-xl border border-white/10 p-4"
+                                className="space-y-3 rounded-xl border border-white/10 bg-[#090f19] p-4"
                             >
                                 <div className="flex items-center justify-between">
                                     <span className="text-sm font-medium text-slate-200">
@@ -445,7 +439,7 @@ export const HikeRegistrationPage = () => {
                                             onChange={(event) =>
                                                 updateMember(index, "name", event.target.value)
                                             }
-                                            className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                             placeholder="Full name"
                                             required
                                         />
@@ -453,7 +447,7 @@ export const HikeRegistrationPage = () => {
 
                                     <label className="block">
                                         <span className="mb-2 block text-sm font-medium text-slate-200">
-                                            Phone <span className="font-normal text-slate-500">(optional)</span>
+                                            Phone <span className="font-normal text-slate-400">(optional)</span>
                                         </span>
                                         <input
                                             type="tel"
@@ -461,7 +455,7 @@ export const HikeRegistrationPage = () => {
                                             onChange={(event) =>
                                                 updateMember(index, "phone", event.target.value)
                                             }
-                                            className="w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                             placeholder="Phone number"
                                         />
                                     </label>
@@ -476,7 +470,7 @@ export const HikeRegistrationPage = () => {
                                 !Number.isInteger(partySizeOf(formData.partySize)) ||
                                 formData.members.length >= maxMembers
                             }
-                            className="text-sm font-semibold text-sky-300 transition-colors hover:text-sky-200 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             + Add member
                         </button>
@@ -488,9 +482,11 @@ export const HikeRegistrationPage = () => {
                         )}
                     </fieldset>
 
+                </section>
+                <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
                     <fieldset className="space-y-3">
-                        <legend className="text-sm font-medium text-slate-200">
-                            Passages <span className="font-normal text-slate-500">(optional)</span>
+                        <legend className="mb-4 text-lg font-semibold text-white">
+                            <span aria-hidden="true" className="mr-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">3</span>Passages <span className="font-normal text-slate-400">(optional)</span>
                         </legend>
                         {formData.passages.map((passage, index) => (
                             <div key={index} className="flex gap-2">
@@ -498,7 +494,7 @@ export const HikeRegistrationPage = () => {
                                     type="text"
                                     value={passage}
                                     onChange={(event) => updatePassage(index, event.target.value)}
-                                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
                                     placeholder={`Passage ${index + 1}`}
                                 />
                                 <button
@@ -514,26 +510,27 @@ export const HikeRegistrationPage = () => {
                         <button
                             type="button"
                             onClick={addPassage}
-                            className="text-sm font-semibold text-sky-300 transition-colors hover:text-sky-200"
+                            className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
                         >
                             + Add passage
                         </button>
                     </fieldset>
 
-                    {error && (
-                        <div role="alert" className="rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl">
-                            {error}
-                        </div>
-                    )}
-                    <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="flex w-full items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {isSubmitting ? "Registering..." : "Register hike"}
-                    </button>
-                </form>
-            </div>
+                </section>
+
+                {error && (
+                    <div role="alert" className="rounded-xl border-2 border-red-400 bg-[#090f19] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl">
+                        {error}
+                    </div>
+                )}
+                <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="ml-auto flex w-full items-center justify-center rounded-xl bg-sky-300 sm:w-auto px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    {isSubmitting ? "Registering..." : "Register hike"}
+                </button>
+            </form>
         </div>
     );
 };

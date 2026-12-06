@@ -22,14 +22,19 @@ const DEMO_PASSWORD = 'password';
 const USERS = [
   { id: 1, name: 'Julia White', email: 'warden@mountainhut.test', phone: '0165123456', role: 'warden' },
   { id: 2, name: 'Carl Smith', email: 'employee@mountainhut.test', phone: '3331234567', role: 'employee' },
-  { id: 3, name: 'Anna Winden',     email: 'anna@mountainhut.test',     phone: '+393401234567', role: 'hiker',
-    notes: 'Registered mountain guide', emergencyContact: 'Peter Winden (brother), +39 340 7654321' },
-  { id: 4, name: 'Bruno Ryn',    email: 'bruno@mountainhut.test',    phone: '0112345678',    role: 'hiker',
-    emergencyContact: 'Clara Ryn (wife), +39 011 7654321' },
-  { id: 5, name: 'Edward Coles',    email: 'edward@mountainhut.test',    phone: '+393451234567', role: 'hiker' },
+  {
+    id: 3, name: 'Anna Winden', email: 'anna@mountainhut.test', phone: '+393401234567', role: 'hiker',
+    notes: 'Registered mountain guide', emergencyContact: 'Peter Winden (brother), +39 340 7654321'
+  },
+  {
+    id: 4, name: 'Bruno Ryn', email: 'bruno@mountainhut.test', phone: '0112345678', role: 'hiker',
+    emergencyContact: 'Clara Ryn (wife), +39 011 7654321'
+  },
+  { id: 5, name: 'Edward Coles', email: 'edward@mountainhut.test', phone: '+393451234567', role: 'hiker' },
   { id: 6, name: 'Niccolo Cristoforetti', email: 's359369@studenti.polito.it', phone: '+393401234567', role: 'hiker' },
   { id: 7, name: 'Letizia Pontarolo', email: 's352496@studenti.polito.it', phone: '0112345678', role: 'hiker' },
   { id: 8, name: 'Caterina Maccarini', email: 's336160@studenti.polito.it', phone: '+393331234567', role: 'hiker' },
+  //{ id: 9, name: 'Francesco Nicolini', email: 's361082@studenti.polito.it', phone: '000112233', role: 'warden' }
 ];
 
 const TABLES = [
@@ -46,20 +51,20 @@ const SLOTS = [
   { id: 3, start: at(1, 17, 30), end: at(1, 19) },
   { id: 4, start: at(2, 11), end: at(2, 12) },
   { id: 5, start: at(2, 12), end: at(2, 13) },
-  { id: 6,  start: at(8, 11),     end: at(8, 12) },
-  { id: 7,  start: at(8, 12),     end: at(8, 13) },
-  { id: 8,  start: at(8, 17, 30), end: at(8, 19) },
-  { id: 9,  start: at(9, 11),     end: at(9, 12) },
-  { id: 10, start: at(9, 12),     end: at(9, 13) },
+  { id: 6, start: at(8, 11), end: at(8, 12) },
+  { id: 7, start: at(8, 12), end: at(8, 13) },
+  { id: 8, start: at(8, 17, 30), end: at(8, 19) },
+  { id: 9, start: at(9, 11), end: at(9, 12) },
+  { id: 10, start: at(9, 12), end: at(9, 13) },
   { id: 11, start: at(9, 17, 30), end: at(9, 19) },
-  { id: 12, start: at(10, 11),     end: at(10, 12) },
-  { id: 13, start: at(10, 12),     end: at(10, 13) },
+  { id: 12, start: at(10, 11), end: at(10, 12) },
+  { id: 13, start: at(10, 12), end: at(10, 13) },
   { id: 14, start: at(10, 17, 30), end: at(10, 19) },
-  { id: 15, start: at(11, 11),     end: at(11, 12) },
-  { id: 16, start: at(11, 12),     end: at(11, 13) },
+  { id: 15, start: at(11, 11), end: at(11, 12) },
+  { id: 16, start: at(11, 12), end: at(11, 13) },
   { id: 17, start: at(11, 17, 30), end: at(11, 19) },
-  { id: 18, start: at(12, 11),     end: at(12, 12) },
-  { id: 19, start: at(12, 12),     end: at(12, 13) },
+  { id: 18, start: at(12, 11), end: at(12, 12) },
+  { id: 19, start: at(12, 12), end: at(12, 13) },
   { id: 20, start: at(12, 17, 30), end: at(12, 19) },
 ];
 
@@ -68,10 +73,10 @@ const SLOT_TABLES = {
   2: [1, 2, 3, 4, 5],
   3: [1, 2, 3, 4, 5],
   4: [1, 3],
-  6:  [1, 2, 3, 5],
-  7:  [1, 2, 3, 4, 5],
-  8:  [1, 4, 5],
-  9:  [1, 2, 4, 5],
+  6: [1, 2, 3, 5],
+  7: [1, 2, 3, 4, 5],
+  8: [1, 4, 5],
+  9: [1, 2, 4, 5],
   10: [1, 2, 3, 4],
   11: [1, 2, 3, 4, 5],
   12: [1, 3, 4],
@@ -106,52 +111,76 @@ const DINNER_MENU = `**Dinner menu**
 const MENUS = { 1: LUNCH_MENU, 2: DINNER_MENU, 3: LUNCH_MENU, 4: DINNER_MENU };
 
 const RESERVATIONS = [
-  { id: 1, slotId: 1, userId: 3, createdBy: 3, partySize: 5, createdAt: hoursAgo(72),
-    seats: [[3, 5]], requirements: [[2, 'vegetarian', 0]] },
-  { id: 2, slotId: 1, userId: 4, createdBy: 4, partySize: 4, createdAt: hoursAgo(30),
-    seats: [[1, 4]] },
-//unregistered 
-  { id: 3, slotId: 1, guestName: 'Mark Rossi', guestPhone: '0123456789', createdBy: 2, partySize: 2, createdAt: hoursAgo(2),
-    seats: [[4, 2]] },
-//party splitted in two tables
-  { id: 4, slotId: 2, userId: 5, createdBy: 5, partySize: 8, createdAt: hoursAgo(10),
-    seats: [[1, 4], [2, 4]], requirements: [[3, 'lactose free', 1]] },
-//two partis in same table
-  { id: 5, slotId: 2, userId: 3, createdBy: 3, partySize: 2, createdAt: hoursAgo(5),
-    seats: [[3, 2]] },
-  { id: 6, slotId: 2, userId: 4, createdBy: 4, partySize: 3, createdAt: hoursAgo(4),
-    seats: [[3, 3]] },
-//cancelled reservation
+  {
+    id: 1, slotId: 1, userId: 3, createdBy: 3, partySize: 5, createdAt: hoursAgo(72),
+    seats: [[3, 5]], requirements: [[2, 'vegetarian', 0]]
+  },
+  {
+    id: 2, slotId: 1, userId: 4, createdBy: 4, partySize: 4, createdAt: hoursAgo(30),
+    seats: [[1, 4]]
+  },
+  //unregistered 
+  {
+    id: 3, slotId: 1, guestName: 'Mark Rossi', guestPhone: '0123456789', createdBy: 2, partySize: 2, createdAt: hoursAgo(2),
+    seats: [[4, 2]]
+  },
+  //party splitted in two tables
+  {
+    id: 4, slotId: 2, userId: 5, createdBy: 5, partySize: 8, createdAt: hoursAgo(10),
+    seats: [[1, 4], [2, 4]], requirements: [[3, 'lactose free', 1]]
+  },
+  //two partis in same table
+  {
+    id: 5, slotId: 2, userId: 3, createdBy: 3, partySize: 2, createdAt: hoursAgo(5),
+    seats: [[3, 2]]
+  },
+  {
+    id: 6, slotId: 2, userId: 4, createdBy: 4, partySize: 3, createdAt: hoursAgo(4),
+    seats: [[3, 3]]
+  },
+  //cancelled reservation
   { id: 7, slotId: 2, userId: 4, createdBy: 4, partySize: 2, status: 'cancelled', createdAt: hoursAgo(20) },
-  { id: 8, slotId: 3, userId: 5, createdBy: 5, partySize: 3, createdAt: hoursAgo(1),
-    seats: [[5, 2], [4, 1]], requirements: [[1, 'celiac', 1]] }
+  {
+    id: 8, slotId: 3, userId: 5, createdBy: 5, partySize: 3, createdAt: hoursAgo(1),
+    seats: [[5, 2], [4, 1]], requirements: [[1, 'celiac', 1]]
+  }
 ];
 
 // status: scheduled -> returned (safe at home) or cancelled
 const HIKES = [
-  { id: 1, userId: 3, destination: 'Lake Chiaretto', route: 'Via the Chiaretto lake, return by the same path',
+  {
+    id: 1, userId: 3, destination: 'Lake Chiaretto', route: 'Via the Chiaretto lake, return by the same path',
     departure: at(1, 6), arrival: at(1, 15), partySize: 3, status: 'scheduled',
     passages: ['Viso Mozzo', 'Chiaretto saddle'],
-    members: [{ name: 'Marco Rossi', phone: '+393331111111' }, { name: 'Giulia Bianchi', phone: null }] },
-  { id: 2, userId: 4, destination: 'Mount Viso', route: 'Normal route from the hut, descent by the south ridge',
+    members: [{ name: 'Marco Rossi', phone: '+393331111111' }, { name: 'Giulia Bianchi', phone: null }]
+  },
+  {
+    id: 2, userId: 4, destination: 'Mount Viso', route: 'Normal route from the hut, descent by the south ridge',
     departure: at(2, 5), arrival: at(2, 17), partySize: 2, status: 'scheduled',
     passages: [],
-    members: [{ name: 'Luca Verdi', phone: '+393332222222' }] },
+    members: [{ name: 'Luca Verdi', phone: '+393332222222' }]
+  },
   // hike completed
-  { id: 3, userId: 3, destination: 'Pian del Re', route: 'Forest path along the river',
+  {
+    id: 3, userId: 3, destination: 'Pian del Re', route: 'Forest path along the river',
     departure: hoursAgo(80), arrival: hoursAgo(74), partySize: 4, status: 'returned',
     passages: ['Bridge over the stream'],
     // only some members given: the hiker may not know all of them
-    members: [{ name: 'Paolo Gallo', phone: '+393333333333' }, { name: 'Elena Costa', phone: null }] },
+    members: [{ name: 'Paolo Gallo', phone: '+393333333333' }, { name: 'Elena Costa', phone: null }]
+  },
   // overdue: scheduled, but the expected arrival has passed
-  { id: 4, userId: 5, destination: 'Viso Mozzo', route: 'Ridge route, return through the Vallanta valley',
-    departure: hoursAgo(9), arrival: hoursAgo(2), partySize: 1, status: 'scheduled',
+  {
+    id: 4, userId: 5, destination: 'Viso Mozzo', route: 'Ridge route, return through the Vallanta valley',
+    departure: hoursAgo(9), arrival: hoursAgo(0), partySize: 3, status: 'scheduled',
     passages: ['Vallanta pass'],
-    members: [] },
-  { id: 5, userId: 8, destination: 'Lake Fiorenza', route: 'Path 3, same way back',
+    members: [{ name: 'Matteo Ferri', phone: '+393334444444' }, { name: 'Chiara Longo', phone: null }]
+  },
+  {
+    id: 5, userId: 8, destination: 'Lake Fiorenza', route: 'Path 3, same way back',
     departure: at(3, 8), arrival: at(3, 14), partySize: 2, status: 'cancelled',
     passages: [],
-    members: [{ name: 'Sara Neri', phone: null }] },
+    members: [{ name: 'Sara Neri', phone: null }]
+  },
 ];
 
 
@@ -363,7 +392,7 @@ async function main() {
         `INSERT INTO users (user_id, name, email, phone, password_hash, salt, role, notes, emergency_contact)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [u.id, u.name, u.email, u.phone, hashPassword(DEMO_PASSWORD, salt), salt, u.role,
-         u.notes ?? null, u.emergencyContact ?? null]);
+        u.notes ?? null, u.emergencyContact ?? null]);
     }
 
     for (const t of TABLES)
@@ -383,7 +412,7 @@ async function main() {
            (reservation_id, slot_id, user_id, guest_name, guest_phone, created_by, party_size, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [r.id, r.slotId, r.userId ?? null, r.guestName ?? null, r.guestPhone ?? null,
-         r.createdBy, r.partySize, r.status ?? 'confirmed', r.createdAt]);
+        r.createdBy, r.partySize, r.status ?? 'confirmed', r.createdAt]);
 
       for (const [tableId, seats] of r.seats ?? []) {
         const res = await run(db,
@@ -423,10 +452,10 @@ async function main() {
 
     console.log(`Database created at ${DB_PATH}`);
     console.log(`  ${USERS.length} users, ${SLOTS.length} slots, ${TABLES.length} tables, ` +
-                `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes`);
+      `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes`);
     console.log(`  All demo users have password "${DEMO_PASSWORD}"`);
   } catch (err) {
-    await run(db, 'ROLLBACK').catch(() => {});
+    await run(db, 'ROLLBACK').catch(() => { });
     failed = true;
     console.error('Database creation failed:', err.message);
     process.exitCode = 1;

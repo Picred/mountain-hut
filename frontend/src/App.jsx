@@ -335,7 +335,7 @@ export const App = () => {
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
-                <EmployeeFloorPage />
+                <EmployeeFloorPage user={user} />
               )
             }
           />

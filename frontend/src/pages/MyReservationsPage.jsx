@@ -40,15 +40,13 @@ const isCancellable = (reservation) => {
         return false;
     }
 
-    // Optional rule: prevent cancellation once the booked slot has started.
-    // Currently disabled because hikers can cancel a reservation at any time.
-    /*
+    // Cancellation is forbidden from the exact start time
+    // of the reservation onwards.
     const startAt = new Date(reservation.startAt).getTime();
 
     if (!Number.isFinite(startAt) || Date.now() >= startAt) {
         return false;
     }
-    */
 
     return true;
 };
@@ -349,8 +347,14 @@ export const MyReservationsPage = () => {
         <section className="w-full px-4 py-10 text-slate-100 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-5xl">
                 <header className="mb-8">
-                    <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-300">Your account</p>
-                    <h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">My reservations</h1>
+                    <div className="mt-2 flex items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2v4" /><path d="M16 2v4" /><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18" /><path d="m9 16 2 2 4-4" /></svg>
+                        </span>
+                        <h1 className="text-3xl font-bold text-white sm:text-4xl">
+                            My reservations
+                        </h1>
+                    </div>
                     <p className="mt-3 max-w-2xl text-slate-300">
                         Review your bookings and update the date, time, party size, or party requirements.
                         Changes are allowed until 48 hours before the booked date.
@@ -381,9 +385,10 @@ export const MyReservationsPage = () => {
                         Loading your reservations…
                     </p>
                 ) : !loadError && reservations.length === 0 ? (
-                    <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-8 text-center">
+                    <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="M8 2v4" /><path d="M16 2v4" /><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18" /><path d="m9 16 2 2 4-4" /></svg>
                         <h2 className="text-xl font-semibold text-white">No reservations yet</h2>
-                        <p className="mt-2 text-slate-300">Your bookings will appear here after you reserve a table.</p>
+                        <p className="mt-2 text-sm text-slate-400">Your bookings will appear here after you reserve a table.</p>
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -444,13 +449,9 @@ export const MyReservationsPage = () => {
                                                         ? "This reservation has been cancelled."
                                                         : "This reservation cannot be cancelled."}
 
-                                                    {/*
-                                                     Optional rule: show a specific message when the booked slot has started.
-                                                     Enable this together with the time restriction in isCancellable().
-                                                     {reservation.status !== "cancelled" &&
-                                                     new Date(reservation.startAt).getTime() <= Date.now() &&
-                                                     " The booked time slot has already started."}
-                                                     */}
+                                                    {reservation.status !== "cancelled" &&
+                                                        new Date(reservation.startAt).getTime() <= Date.now() &&
+                                                        " The booked time slot has already started."}
                                                 </p>
                                             )}
 
@@ -485,12 +486,12 @@ export const MyReservationsPage = () => {
                 )}
 
                 {reservationToCancel && (
-                    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
+                    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
                         <section
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby="cancel-reservation-title"
-                            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0e1622] p-6 shadow-2xl"
+                            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0e1622] p-6 shadow-2xl shadow-black/40"
                         >
                             <div className="mb-5">
                                 <h2
@@ -547,12 +548,12 @@ export const MyReservationsPage = () => {
                 )}
 
                 {selectedReservation && (
-                    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-4 py-8">
+                    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-4 py-8 backdrop-blur-sm">
                         <section
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby="edit-reservation-title"
-                            className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#0e1622] p-5 shadow-2xl sm:p-7"
+                            className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#0e1622] p-5 shadow-2xl shadow-black/40 sm:p-7"
                         >
                             <div className="mb-6 flex items-start justify-between gap-4">
                                 <div>

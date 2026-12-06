@@ -224,18 +224,25 @@ ${rows}
     };
 };
 
-export const buildCancellationEmail = (booking) => {
+export const buildCancellationEmail = (booking, cancelledByStaff = false, reason = '') => {
+    const introduction = cancelledByStaff
+        ? 'your reservation at the Mountain Hut has been cancelled by our staff.'
+        : 'your reservation at the Mountain Hut has been successfully cancelled.';
+
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+
     const details = [
         ['Booking reference', formatBookingReference(booking.reservationId)],
         ['Date', formatDate(booking.startAt)],
         ['Time slot', `${formatTime(booking.startAt)} - ${formatTime(booking.endAt)}`],
-        ['Party size', `${booking.partySize} ${plural(booking.partySize, 'person', 'people')}`]
+        ['Party size', `${booking.partySize} ${plural(booking.partySize, 'person', 'people')}`],
+        ...(cancelledByStaff && trimmedReason ? [['Reason', trimmedReason]] : [])
     ];
 
     const text = [
         `Hello ${booking.hikerName},`,
         '',
-        'your reservation at the Mountain Hut has been successfully cancelled.',
+        introduction,
         '',
         ...details.map(([label, value]) => `${label}: ${value}`),
         '',
@@ -246,7 +253,7 @@ export const buildCancellationEmail = (booking) => {
 
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
 <p>Hello ${escapeHtml(booking.hikerName)},</p>
-<p>your reservation at the Mountain Hut has been successfully cancelled.</p>
+<p>${introduction}</p>
 <table style="border-collapse:collapse">
 ${rows}
 </table>
@@ -320,10 +327,17 @@ export const sendChangesConfirmation = async (
 /**
  * Sends a cancellation confirmation email to the hiker.
  *
+ * The email indicates whether the reservation was cancelled
+ * by the hiker or by the staff.
+ *
  * Email failures are logged and must not affect the cancellation,
  * which has already been committed to the database.
  */
-export const sendCancellationConfirmation = async (reservationId) => {
+export const sendCancellationConfirmation = async (
+    reservationId,
+    cancelledByStaff = false,
+    reason = ''
+) => {
     try {
         const booking = await getBookingConfirmationData(reservationId);
 
@@ -334,7 +348,7 @@ export const sendCancellationConfirmation = async (reservationId) => {
 
         await sendEmail({
             to: booking.hikerEmail,
-            ...buildCancellationEmail(booking)
+            ...buildCancellationEmail(booking, cancelledByStaff, reason)
         });
 
     } catch (err) {
