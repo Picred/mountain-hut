@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
 import hikeAPI from "../api/hike_api";
 
-const POLL_MS = 30_000;
+const POLL_MS = Number(import.meta.env.VITE_ALERT_POLL_MS) || 30_000;
 const SEEN_KEY = "seenHikeAlerts";
-const keyOf = (h) => `${h.hikeId}-${h.alertNumber}`;
+const keyOf = (h) => `${h.hikeId}-${h.alertNumber}-${h.lastAlertAt}`;
 
 export const Alert = () => {
     const [newAlerts, setNewAlerts] = useState([]);
