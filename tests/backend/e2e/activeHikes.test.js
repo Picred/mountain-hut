@@ -127,8 +127,11 @@ describe('GET `/api/hikes/active`', () => {
                 passages: ['Vallanta pass'],
                 scheduledDeparture: row.scheduled_departure,
                 expectedArrival: row.expected_arrival,
-                partySize: 1,
-                members: [],
+                partySize: 3,
+                members: [
+                    { name: 'Matteo Ferri', phone: '+393334444444' },
+                    { name: 'Chiara Longo', phone: null },
+                ],
                 status: 'scheduled',
                 createdAt: row.created_at,
                 isOverdue: true,

@@ -17,6 +17,7 @@ const SEEN_KEY = 'seenHikeAlerts';
 
 const makeAlert = (overrides = {}) => ({
     hikeId: 1,
+    lastAlertAt: '2028-06-10T11:00:00.000Z',
     hiker: {
         name: 'Mario Rossi',
         email: 'mario@example.com',
@@ -128,7 +129,7 @@ describe('Alert component', () => {
     it('does not display alerts that have already been seen', async () => {
         localStorage.setItem(
             SEEN_KEY,
-            JSON.stringify(['1-1'])
+            JSON.stringify(['1-1-2028-06-10T11:00:00.000Z'])
         );
 
         hikeAPI.getOverdueHikes.mockResolvedValueOnce([
@@ -159,7 +160,7 @@ describe('Alert component', () => {
 
         expect(
             JSON.parse(localStorage.getItem(SEEN_KEY))
-        ).toContain('1-1');
+        ).toContain('1-1-2028-06-10T11:00:00.000Z');
     });
 
     it('does not display the same alert again after it has been dismissed', async () => {

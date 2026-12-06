@@ -141,8 +141,11 @@ describe("GET /api/hikes/active", () => {
             ],
             "scheduledDeparture": expect.any(String),
             "expectedArrival": expect.any(String),
-            "partySize": 1,
-            "members": [],
+            "partySize": 3,
+            "members": [
+                { "name": "Matteo Ferri", "phone": "+393334444444" },
+                { "name": "Chiara Longo", "phone": null }
+            ],
             "status": "scheduled",
             "createdAt": expect.any(String),
             "isOverdue": expect.any(Boolean),
