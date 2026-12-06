@@ -22,8 +22,7 @@ sections:
 - Code present on VCS
 - End-to-End tests performed
 - Integration Tests performed
-
-> Please refine your DoD 
+- Code on documentation
 
 ### Detailed statistics
 
@@ -38,7 +37,6 @@ sections:
 | #15 Cancel a reservation     | 6       | 1      | 9h 20m     | 7h 55m       |
    
 
-> place technical tasks corresponding to story `#0` and leave out story points (not applicable in this case)
 
 - Hours per task <span style="color:red">per person</span> (average, standard deviation):
   - Average: 1.22h
@@ -76,14 +74,32 @@ sections:
 
 - What caused your errors in estimation (if any)?
 
+  - The overoll error is small, we improved our estimation of code reviews.
+  - We had some errors in estimation in user story 13 (Change a reservation) due to the fact that we had to wait for an answer by the product owner and in the meantime we started implementation leaving out some details (to avoid being extremely late) but eventually we had to go back and fix some parts to be compliant to the answer we got.
+  - On the contrary, user story 15 (Cancel a reservation) demamnded less time because it was basically already implemented.
+  - We also overestimated technical debt task because the severity seemed grave but eventually discovered we didn't have many issues to solve and not much time was needed.
+
 - What lessons did you learn (both positive and negative) in this sprint?
 
+  Positive:
+  - We learned our pace and ability to solve different tasks to better estimate and assign them.
+
+  Negative:
+  - We should try to analyse what to ask the product owner in the beginning to avoid doubts that can cause stalling in development.
+
 - Which improvement goals set in the previous retrospective were you able to achieve? 
+
+  - Reserved time for frontend refactoring in story #0 and extended time in test tasks to account for old tests that may break after new functionalities are introduced.
   
 - Which ones you were not able to achieve? Why?
 
-- Improvement goals for the next sprint and how to achieve them (technical tasks, team coordination, etc.)
+  N/A
 
-> Propose one or two
+- Improvement goals for the next sprint and how to achieve them (technical tasks, team coordination, etc.)
+  
+  - Better manage the code shared among different stories and functionalities (validators, services, ...) to avoid having to solve repeated code issues. This can be achieved by checking better what the other members have done before us.
+  - Take some time during or right after sprint planning to reflect on every issue we might have to ask to the product owner.
 
 - One thing you are proud of as a Team!!
+
+  We completed all the committed stories with an estimation error below 1% and every issue regarding technical debt was extinguished.
