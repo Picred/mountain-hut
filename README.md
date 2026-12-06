@@ -122,3 +122,10 @@ After a successful `PUT /api/users/password`, a recovery password email is sent 
 ## APIs
 
 [Documentazione API](API-documentation.md)   
+
+## Useful account logins
+
+Role | email | password
+Warden | warden@mountainhut.test | password
+Employee | employee@mountainhut.test | password
+Hiker | anna@mountainhut.test  | password

@@ -64,11 +64,23 @@ const updateReservation = async (reservationId, changes) => {
     return readResponse(response, "Could not update the reservation. Please try again.");
 };
 
+const cancelReservation = async (reservationId, reason = "") => {
+    const response = await fetch(`${BASE_URL}/reservations/${Number(reservationId)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ reason }),
+    });
+
+    return readResponse(response, "Could not cancel the reservation. Please try again.");
+};
+
 const employeeReservationAPI = {
     getSlotsForDate,
     getSlotFloor,
     rearrangeAllocations,
     updateReservation,
+    cancelReservation,
 };
 
 export default employeeReservationAPI;

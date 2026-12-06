@@ -119,12 +119,12 @@ export default function CopyWeeklySchedule({ onClose, onSuccess }) {
 
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="copy-week-title"
-                className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0e1622] p-6 shadow-2xl sm:p-7"
+                className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0e1622] p-6 shadow-2xl shadow-black/40 sm:p-7"
             >
                 {/* Modal header */}
                 <div className="mb-5 flex items-start justify-between gap-4">

@@ -593,11 +593,12 @@ export const EmergencyDetailsPage = () => {
                 </p>
             ) : error ? null : hikes.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-                    <h2 className="text-lg font-semibold text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3z" /><path d="m9 12 2 2 4-4" /></svg>
+                    <h2 className="text-xl font-semibold text-white">
                         No overdue hikes
                     </h2>
 
-                    <p className="text-sm text-slate-400 mt-2">
+                    <p className="mt-2 text-sm text-slate-400">
                         There are currently no parties overdue for their
                         expected return.
                     </p>
