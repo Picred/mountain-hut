@@ -95,3 +95,45 @@ describe('Cancel reservation e2e', () => {
     expect(res.body).toEqual({ reservationId: 4, status: 'cancelled' });
   });
 });
+
+describe('Warden cancel reservation e2e', () => {
+  it('forbids an employee from cancelling a reservation', async () => {
+    const agent = request.agent(BACKEND_URL);
+    await loginAs(agent, 'employee@mountainhut.test');
+
+    const res = await agent.delete('/api/reservations/2');
+
+    expect(res.status).toBe(403);
+  });
+
+  it('allows warden to cancel any hiker reservation with a reason and rejects recancellation', async () => {
+    const agent = request.agent(BACKEND_URL);
+    await loginAs(agent, 'warden@mountainhut.test');
+
+    const cancelled = await agent
+      .delete('/api/reservations/2')
+      .send({ reason: 'Mountain weather alert' });
+
+    expect(cancelled.status).toBe(200);
+
+    const detail = await agent.get('/api/reservations/2');
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      reservationId: 2,
+      status: 'cancelled',
+      tableAllocation: [],
+    });
+
+    const repeated = await agent.delete('/api/reservations/2');
+    expect(repeated.status).toBe(409);
+  });
+
+  it('allows warden to cancel a guest reservation', async () => {
+    const agent = request.agent(BACKEND_URL);
+    await loginAs(agent, 'warden@mountainhut.test');
+
+    const res = await agent.delete('/api/reservations/3');
+
+    expect(res.status).toBe(200);
+  });
+});
