@@ -102,4 +102,4 @@ sections:
 
 - One thing you are proud of as a Team!!
 
-  We completed all the committed stories with an estimation error below 1% and every issue regarding technical debt was extinguished.
+  We completed all the committed stories with an estimation error below 1% and most issues regarding technical debt were extinguished.
