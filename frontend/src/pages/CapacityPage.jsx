@@ -359,11 +359,11 @@ export const CapacityPage = () => {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label htmlFor="slot-start" className="block text-sm text-slate-300 mb-2">Start Time</label>
-                                    <input id="slot-start" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} className="input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
+                                    <input id="slot-start" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
                                 </div>
                                 <div>
                                     <label htmlFor="slot-end" className="block text-sm text-slate-300 mb-2">End Time</label>
-                                    <input id="slot-end" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} className="input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
+                                    <input id="slot-end" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
                                 </div>
                             </div>
                             {slotError && (
@@ -385,9 +385,9 @@ export const CapacityPage = () => {
                         <p className="rounded-2xl border border-white/10 bg-[#0e1622]/85 p-6 text-slate-300">Loading slots...</p>
                     ) : daySlots.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-calendar preview-icon"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /></svg>
-                            <h3 className="text-white font-semibold">No slots for this day</h3>
-                            <p className="text-sm text-slate-400 mt-2">Use Create New Slot to add a dining time slot.</p>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /></svg>
+                            <h3 className="text-xl font-semibold text-white">No slots for this day</h3>
+                            <p className="mt-2 text-sm text-slate-400">Use Create New Slot to add a dining time slot.</p>
                         </div>
                     ) : (
                         <div className="space-y-4">

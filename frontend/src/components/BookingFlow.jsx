@@ -397,9 +397,14 @@ export const BookingFlow = ({
           {/* Left: Title and subtitle */}
           <div>
 
-            <h1 className="text-3xl font-bold text-white sm:text-4xl">
-              {title}
-            </h1>
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /><path d="M12 14v4" /><path d="M10 16h4" /></svg>
+              </span>
+              <h1 className="text-3xl font-bold text-white sm:text-4xl">
+                {title}
+              </h1>
+            </div>
 
             <p className="mt-3 text-sm text-slate-400">
               {subtitle}

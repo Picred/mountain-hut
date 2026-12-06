@@ -83,13 +83,13 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                 <div
                   tabIndex={0}
                   role="button"
-                  className="btn btn-ghost h-11 w-auto min-w-11 px-2.5 gap-2 rounded-full border-2 border-white hover:border-sky-400/50 hover:bg-white/10 transition-all"
+                  className="btn btn-ghost h-11 w-auto min-w-11 px-3 gap-2 rounded-full border border-sky-300/30 bg-sky-300/5 hover:border-sky-300/60 hover:bg-sky-300/10 transition-all cursor-pointer"
                 >
                   {isEmployee(user) ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-white"><path d="M12 12h.01" /><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><path d="M22 13a18.15 18.15 0 0 1-20 0" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><path d="M12 12h.01" /><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><path d="M22 13a18.15 18.15 0 0 1-20 0" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
                   ) : (
                     <div className="">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-white"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></svg>
                     </div>
                   )}
                   {user?.name && (
@@ -108,9 +108,9 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                 </div>
 
                 <ul
-                  className="dropdown-content menu p-2 mt-3 z-50 w-56 rounded-xl bg-neutral-800 text-neutral-200 border border-neutral-700 shadow-xl space-y-1"
+                  className="dropdown-content menu p-2 mt-3 z-50 w-64 rounded-2xl bg-[#0e1622] text-slate-200 border border-white/15 shadow-2xl shadow-black/40 space-y-1"
                 >
-                  <li className="menu-title text-neutral-400 text-[11px] px-3 py-1 font-semibold uppercase tracking-wider border-b border-neutral-700 mb-1">
+                  <li className="menu-title text-sky-300 text-[11px] px-3 py-2 font-semibold uppercase tracking-wider border-b border-white/10 mb-1">
                     My Account
                   </li>
 
@@ -119,7 +119,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/capacity")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="M17.5 15.5 16 17l1.5 1.5" /><path d="M20 17h-4" /></svg>
                         <span>Capacity Management</span>
@@ -132,7 +132,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/occupancy")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
                         <span>Monitor occupancy</span>
@@ -145,7 +145,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/employee/seating-reservations")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>
                         <span>Seating &amp; reservations</span>
@@ -158,7 +158,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/employee/hikes")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                         <span>Active Hikes</span>
@@ -199,7 +199,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/my-reservations")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></svg>
                         <span>My reservations</span>
@@ -212,7 +212,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/my-hikes")}
-                        className="text-slate-200 hover:text-sky-300"
+                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                         <span>My hikes</span>

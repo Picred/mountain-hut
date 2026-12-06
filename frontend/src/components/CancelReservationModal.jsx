@@ -36,7 +36,7 @@ export const CancelReservationModal = ({
             onClick={handleBackdropClick}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
         >
-            <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900 p-6 shadow-2xl">
+            <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900 p-6 shadow-2xl shadow-black/40">
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <p className="text-xs font-semibold uppercase tracking-wide text-rose-300">
@@ -77,7 +77,7 @@ export const CancelReservationModal = ({
                             onChange={(event) => setReason(event.target.value)}
                             disabled={isSubmitting}
                             placeholder="Add a message to include in the cancellation email..."
-                            className="textarea textarea-bordered mt-1.5 w-full border-white/15 bg-slate-950/70 text-sm text-white placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+                            className="textarea textarea-bordered mt-1.5 w-full border-white/15 bg-slate-950/70 text-sm text-white placeholder:text-slate-400 focus:border-rose-400 focus:outline-none"
                         />
                     </div>
 

@@ -46,7 +46,12 @@ export const MealsPage = () => {
     return (
         <div className="min-h-screen px-4 py-10 text-slate-100 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-6xl">
-                <h1 className="text-3xl font-bold text-white sm:text-4xl">Meals and menus</h1>
+                <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 3v7a3 3 0 0 0 6 0V3" /><path d="M7 3v19" /><path d="M20 22V3a5 5 0 0 0-5 5v6h5" /></svg>
+                    </span>
+                    <h1 className="text-3xl font-bold text-white sm:text-4xl">Meals and menus</h1>
+                </div>
                 <p className="mt-3 text-sm text-slate-400">
                     Choose a day to see when meals are served and what is on the menu.
                 </p>
@@ -76,9 +81,12 @@ export const MealsPage = () => {
                                 {error}
                             </p>
                         ) : meals.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-5 text-center text-sm text-slate-400">
-                                No meals are served on this day.
-                            </p>
+                            <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto mb-4 text-slate-400"><path d="M4 3v7a3 3 0 0 0 6 0V3" /><path d="M7 3v19" /><path d="M20 22V3a5 5 0 0 0-5 5v6h5" /></svg>
+                                <p className="font-semibold text-white">
+                                    No meals are served on this day.
+                                </p>
+                            </div>
                         ) : (
                             <ul className="space-y-4">
                                 {meals.map((meal) => (
