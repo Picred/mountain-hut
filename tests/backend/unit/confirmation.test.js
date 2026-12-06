@@ -432,6 +432,27 @@ describe('confirmation service – cancellation', () => {
       expect(text).toMatch(/3 people/i);
     });
 
+    it('identifies staff cancellations and includes a trimmed optional reason', () => {
+      const { text, html } = buildCancellationEmail(
+        sampleBooking,
+        true,
+        '  Hut closed for bad weather  '
+      );
+
+      expect(text).toContain('has been cancelled by our staff');
+      expect(text).toContain('Reason: Hut closed for bad weather');
+      expect(text).not.toContain('  Hut closed for bad weather  ');
+      expect(html).toContain('Reason');
+      expect(html).toContain('Hut closed for bad weather');
+    });
+
+    it('omits the reason when a staff cancellation has no non-empty reason', () => {
+      const { text } = buildCancellationEmail(sampleBooking, true, '   ');
+
+      expect(text).toContain('has been cancelled by our staff');
+      expect(text).not.toContain('Reason:');
+    });
+
     it('uses singular "person" for a party of 1', () => {
       const booking = { ...sampleBooking, partySize: 1 };
       const { text } = buildCancellationEmail(booking);
@@ -508,6 +529,16 @@ describe('confirmation service – cancellation', () => {
       expect(arg.subject).toContain('#42');
       expect(arg.subject).toMatch(/cancellation/i);
       expect(arg.text).toMatch(/successfully cancelled/i);
+    });
+
+    it('forwards the staff cancellation flag and reason into the email', async () => {
+      getBookingConfirmationDataMock.mockResolvedValue(sampleBooking);
+      sendEmail.mockResolvedValue({});
+
+      await sendCancellationConfirmation(42, true, 'Hut closed for bad weather');
+
+      expect(sendEmail.mock.calls[0][0].text).toContain('has been cancelled by our staff');
+      expect(sendEmail.mock.calls[0][0].text).toContain('Reason: Hut closed for bad weather');
     });
 
     it('does not throw when sendEmail rejects (email errors must not break cancellation)', async () => {

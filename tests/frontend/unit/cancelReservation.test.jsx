@@ -135,7 +135,7 @@ describe('booking_api – cancelHikerReservation', () => {
         fetchMock.mockResolvedValue(
             mockResponse({
                 ok: false,
-                status: 404,
+                status: 409,
                 body: { error: 'RESERVATION_NOT_CANCELLABLE' },
             })
         );
@@ -183,10 +183,6 @@ describe('booking_api – cancelHikerReservation', () => {
             .rejects.toThrow('Something went wrong. Please try again.');
     });
 
-    // Optional rule: cancellation is forbidden once the slot has started.
-    // Enable this test together with the RESERVATION_ALREADY_STARTED
-    // error mapping in frontend/src/api/booking_api.js.
-    /*
     it('handles cancellation after the booked slot has started', async () => {
         fetchMock.mockResolvedValue(
             mockResponse({
@@ -201,7 +197,6 @@ describe('booking_api – cancelHikerReservation', () => {
                 'This reservation can no longer be cancelled because the booked time slot has already started.'
             );
     });
-    */
 });
 
 
@@ -419,9 +414,6 @@ describe('MyReservationsPage – cancellation', () => {
         ).not.toBeInTheDocument();
     });
 
-    // Optional rule: cancellation is forbidden once the booked slot has started.
-    // Enable this test together with the time restriction in MyReservationsPage.jsx.
-    /*
     it('does not allow cancellation after the booked slot has started', async () => {
         bookingAPI.getHikerReservations.mockResolvedValue([
             {
@@ -440,6 +432,4 @@ describe('MyReservationsPage – cancellation', () => {
             screen.queryByRole('button', { name: 'Cancel booking' })
         ).not.toBeInTheDocument();
     });
-    */
 });
-

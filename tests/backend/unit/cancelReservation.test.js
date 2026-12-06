@@ -178,6 +178,34 @@ describe('cancelReservation', () => {
         }
     );
 
+    it('allows a warden to cancel another hiker reservation', async () => {
+        dbRun.mockResolvedValue({ changes: 1 });
+        dbGet.mockResolvedValue({
+            reservationId: 42,
+            userId: 10,
+            status: 'confirmed',
+            startAt: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+        });
+
+        await expect(cancelReservation(42, 5, true)).resolves.toEqual({
+            reservationId: 42,
+            status: 'cancelled'
+        });
+
+        expect(dbRun).toHaveBeenCalledWith(
+            expect.stringContaining('DELETE FROM reservation_table'),
+            [42],
+            expect.anything()
+        );
+        expect(dbRun).toHaveBeenCalledWith(
+            expect.stringContaining("SET status = 'cancelled'"),
+            [42],
+            expect.anything()
+        );
+        expect(dbRun).toHaveBeenCalledWith('COMMIT', [], expect.anything());
+        expect(dbRun).not.toHaveBeenCalledWith('ROLLBACK', [], expect.anything());
+    });
+
     it('rolls back the transaction when deleting table allocations fails', async () => {
         dbGet.mockResolvedValue({
             reservationId: 42,
@@ -220,31 +248,22 @@ describe('cancelReservation', () => {
         expect(dbRun).not.toHaveBeenCalledWith('COMMIT', [], expect.anything());
     });
 
-    /*
-     * Optional cancellation time restriction.
-     *
-     * Enable this test only if the cancellation time constraint
-     * is introduced in cancelReservation().
-     *
-     * Cancellation should be forbidden once the booked slot has started.
-     *
-     * it('rejects with ConflictError(RESERVATION_ALREADY_STARTED) when the slot has started', async () => {
-     *   dbRun.mockResolvedValue({ changes: 1 });
-     *   dbGet.mockResolvedValue({
-     *     reservationId: 42,
-     *     userId: 5,
-     *     status: 'confirmed',
-     *     startAt: new Date(Date.now() - 60000).toISOString()
-     *   });
-     *
-     *   await expect(cancelReservation(42, 5)).rejects.toSatisfy(
-     *     (err) => err instanceof ConflictError &&
-     *       err.message === 'RESERVATION_ALREADY_STARTED'
-     *   );
-     *
-     *   expect(dbRun).toHaveBeenCalledWith('ROLLBACK', [], expect.anything());
-     * }
-     */
+    it('rejects with ConflictError(RESERVATION_ALREADY_STARTED) when the slot has started', async () => {
+        dbRun.mockResolvedValue({ changes: 1 });
+        dbGet.mockResolvedValue({
+            reservationId: 42,
+            userId: 5,
+            status: 'confirmed',
+            startAt: new Date(Date.now() - 60000).toISOString()
+        });
+
+        await expect(cancelReservation(42, 5)).rejects.toSatisfy(
+            (err) => err instanceof ConflictError &&
+                err.message === 'RESERVATION_ALREADY_STARTED'
+        );
+
+        expect(dbRun).toHaveBeenCalledWith('ROLLBACK', [], expect.anything());
+    });
 });
 
 
@@ -299,7 +318,7 @@ describe('reservationRoutes', () => {
 
             await deleteReservation(req, res);
 
-            expect(cancelReservationMock).toHaveBeenCalledWith(42, 5);
+            expect(cancelReservationMock).toHaveBeenCalledWith(42, 5, false);
             expect(res.status).toHaveBeenCalledWith(200);
             expect(res.json).toHaveBeenCalledWith(cancelledReservation);
         });
@@ -319,8 +338,52 @@ describe('reservationRoutes', () => {
             await deleteReservation(req, res);
 
             // The email service is called with the cancelled reservation ID
-            expect(sendCancellationConfirmation).toHaveBeenCalledWith(42);
+            expect(sendCancellationConfirmation).toHaveBeenCalledWith(42, false, '');
             expect(sendCancellationConfirmation).toHaveBeenCalledTimes(1);
+        });
+
+        it('lets a warden cancel another hiker reservation and emails the optional reason', async () => {
+            cancelReservationMock.mockResolvedValue({
+                reservationId: 42,
+                status: 'cancelled'
+            });
+            const req = {
+                user: { user_id: 9, role: 'warden' },
+                params: { reservationId: '42' },
+                body: { reason: '  Hut closed for bad weather  ' }
+            };
+            const res = fakeRes();
+
+            await deleteReservation(req, res);
+
+            expect(cancelReservationMock).toHaveBeenCalledWith(42, 9, true);
+            expect(sendCancellationConfirmation).toHaveBeenCalledWith(
+                42,
+                true,
+                '  Hut closed for bad weather  '
+            );
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith({
+                reservationId: 42,
+                status: 'cancelled'
+            });
+        });
+
+        it('ignores a non-string cancellation reason from the warden', async () => {
+            cancelReservationMock.mockResolvedValue({
+                reservationId: 42,
+                status: 'cancelled'
+            });
+            const req = {
+                user: { user_id: 9, role: 'warden' },
+                params: { reservationId: '42' },
+                body: { reason: { text: 'not a string' } }
+            };
+            const res = fakeRes();
+
+            await deleteReservation(req, res);
+
+            expect(sendCancellationConfirmation).toHaveBeenCalledWith(42, true, '');
         });
 
         it('does not send a confirmation email when cancellation fails', async () => {
@@ -344,4 +407,3 @@ describe('reservationRoutes', () => {
         });
     });
 });
-
