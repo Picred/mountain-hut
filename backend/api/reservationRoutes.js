@@ -253,10 +253,20 @@ router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res)
     const isWarden = hasRole(req.user, 'warden');
     const reason = isWarden && typeof req.body?.reason === 'string' ? req.body.reason : '';
 
-    const reservation = await cancelReservation(reservationId, userId, isWarden);
+    const { previousStatus, ...reservation } = await cancelReservation(
+        reservationId,
+        userId,
+        isWarden
+    );
 
-    // Email failures are handled and logged by the confirmation service.
-    void sendCancellationConfirmation(reservation.reservationId, isWarden, reason);
+    // Send a cancellation confirmation only for confirmed reservations.
+    if (previousStatus === 'confirmed') {
+        void sendCancellationConfirmation(
+            reservation.reservationId,
+            isWarden,
+            reason
+        );
+    }
 
     return res.status(200).json(reservation);
 });

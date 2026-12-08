@@ -1,6 +1,7 @@
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { validateRequirementOperations, checkAvailability } from './reservationDAO.js';
+import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -508,6 +509,13 @@ export const employeeUpdateReservation = async (reservationId, { slotId, partySi
         }
 
         const overbookedTables = await checkCapacity(newSlotId, connection);
+
+        // Process the waiting list if the modification released seats
+        // in the original slot.
+        if (slotChanged || newPartySize < reservation.partySize) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         const detail = await getReservationDetail(reservationId, connection);
 
         return { ...detail, overbookedTables };

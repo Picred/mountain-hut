@@ -2,6 +2,7 @@ import db from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
+import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -722,6 +723,15 @@ export const updateReservation = async (reservationId, userId, changes) => {
                     WHERE reservation_id = ?
                 `, [newSlotId, newPartySize, reservationId], connection);
 
+        // Process the waiting list if the modification released seats
+        // in the original slot.
+        if (
+            newSlotId !== reservation.slotId ||
+            newPartySize < reservation.partySize
+        ) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         return getUpdatedReservation(reservationId, connection);
     });
 };
@@ -747,6 +757,7 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
         const reservation = await dbGet(`
             SELECT
                 r.reservation_id AS reservationId,
+                r.slot_id AS slotId,
                 r.user_id AS userId,
                 r.status,
                 s.start_at AS startAt
@@ -764,8 +775,8 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             throw new ForbiddenError('FORBIDDEN');
         }
 
-        // Only active reservations can be cancelled.
-        if (!['confirmed', 'waiting'].includes(reservation.status)) {
+        // Only active reservations and pending offers can be cancelled.
+        if (!['confirmed', 'waiting', 'offered'].includes(reservation.status)) {
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
         }
 
@@ -790,9 +801,15 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             WHERE reservation_id = ?
         `, [reservationId], connection);
 
+        // Process the waiting list if the cancellation released seats.
+        if (['confirmed', 'offered'].includes(reservation.status)) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         return {
             reservationId,
-            status: 'cancelled'
+            status: 'cancelled',
+            previousStatus: reservation.status
         };
     });
 };
