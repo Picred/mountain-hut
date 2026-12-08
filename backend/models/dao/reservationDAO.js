@@ -9,7 +9,7 @@ import ConflictError from '../errors/ConflictError.js';
 import ForbiddenError from '../errors/ForbiddenError.js';
 
 
-const validateRequirement = requirement => {
+export const validateRequirement = requirement => {
     if (
         !requirement ||
         !Number.isInteger(requirement.peopleCount) ||
@@ -43,7 +43,7 @@ export const checkAvailability = async (slotId, partySize, connection = db) => {
                 JOIN reservations r
                     ON r.reservation_id = rt.reservation_id
                 WHERE rt.slot_table_id = st.slot_table_id
-                    AND r.status = 'confirmed'
+                    AND r.status IN ('confirmed', 'offered')
             ) AS occupiedSeats
         FROM slot_tables st
         JOIN tables t ON t.table_id = st.table_id
@@ -288,7 +288,7 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
             FROM reservations
             WHERE user_id = ?
                 AND slot_id = ?
-                AND status IN ('confirmed', 'waiting')
+                AND status IN ('confirmed', 'waiting', 'offered')
             LIMIT 1
         `, [userId, slotId], connection);
 
@@ -547,7 +547,7 @@ export const updateReservation = async (reservationId, userId, changes) => {
             throw new ForbiddenError('FORBIDDEN');
         }
 
-        if (!['confirmed', 'waiting'].includes(reservation.status)) {
+        if (reservation.status !== 'confirmed') {
             throw new ConflictError('RESERVATION_NOT_EDITABLE');
         }
 
@@ -581,7 +581,7 @@ export const updateReservation = async (reservationId, userId, changes) => {
                     WHERE user_id = ?
                         AND slot_id = ?
                         AND reservation_id <> ?
-                        AND status IN ('confirmed', 'waiting')
+                        AND status IN ('confirmed', 'waiting', 'offered')
                     LIMIT 1
                 `, [userId, newSlotId, reservationId], connection);
 

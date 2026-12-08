@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { makeReservation, updateReservation, cancelReservation } from '../models/dao/reservationDAO.js';
+import { joinWaitingList } from '../models/dao/waitingListDAO.js';
 import { hashPassword } from '../models/dao/authenticationDAO.js';
 import { sendBookingConfirmation, sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
@@ -107,6 +108,26 @@ router.post('/', async (req, res) => {
     }
     // no await!!
     void sendBookingConfirmation(reservation.reservationId);
+
+    return res.status(201).json(reservation);
+});
+
+/**
+ * POST /api/reservations/waiting-list
+ *
+ * Allows an authenticated hiker to join the waiting list
+ * when the selected slot cannot accommodate their party.
+ */
+router.post('/waiting-list', ensureRole('hiker'), async (req, res) => {
+    const userId = req.user.user_id;
+    const { slotId, partySize, requirements } = req.body ?? {};
+
+    const reservation = await joinWaitingList(
+        slotId,
+        userId,
+        partySize,
+        requirements
+    );
 
     return res.status(201).json(reservation);
 });
