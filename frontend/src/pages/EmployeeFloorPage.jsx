@@ -256,7 +256,10 @@ export const EmployeeFloorPage = ({ user }) => {
         }
 
         const occupiedByTable = new Map(
-            floor.tables.map((table) => [table.tableId, table.bookedSeats])
+            floor.tables.map((table) => [
+                table.tableId,
+                table.bookedSeats + (table.temporarilyReservedSeats ?? 0)
+            ])
         );
         for (const reservation of changedSeating) {
             for (const allocation of reservation.allocation) {
@@ -415,7 +418,11 @@ export const EmployeeFloorPage = ({ user }) => {
                 const table = floor.tables.find((item) => item.tableId === entry.tableId);
                 const previouslyAssigned = selectedReservation.allocation
                     .find((item) => item.tableId === entry.tableId)?.seats ?? 0;
-                return !table || table.bookedSeats - previouslyAssigned + entry.seats > table.seats;
+                return !table ||
+                    table.bookedSeats +
+                    (table.temporarilyReservedSeats ?? 0) -
+                    previouslyAssigned +
+                    entry.seats > table.seats;
             });
             if (capacityError) {
                 const table = floor.tables.find((item) => item.tableId === capacityError.tableId);
@@ -682,9 +689,19 @@ export const EmployeeFloorPage = ({ user }) => {
                                     <h2 className="text-xl font-semibold text-white">Tables</h2>
                                     <p className="mt-1 text-sm text-slate-400">Guest names and party sizes are shown on each table. Select a reservation to highlight its tables.</p>
                                 </div>
-                                <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-slate-300">
-                                    {floor.tables.reduce((total, table) => total + table.bookedSeats, 0)} seats assigned
-                                </span>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-slate-300">
+                                        {floor.tables.reduce((total, table) => total + table.bookedSeats, 0)} seats assigned
+                                    </span>
+                                    {floor.tables.some((table) => table.temporarilyReservedSeats > 0) && (
+                                        <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1 text-xs text-amber-200">
+                                            {floor.tables.reduce(
+                                                (total, table) => total + (table.temporarilyReservedSeats ?? 0),
+                                                0
+                                            )} temporarily reserved
+                                        </span>
+                                    )}
+                                </div>
                             </div>
 
                             {floor.tables.length === 0 ? (
@@ -698,6 +715,14 @@ export const EmployeeFloorPage = ({ user }) => {
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {floor.tables.map((table) => {
                                         const isHighlighted = selectedReservation?.allocation.some((item) => item.tableId === table.tableId);
+                                        const temporarilyReserved = table.temporarilyReservedSeats ?? 0;
+                                        const bookedPercentage = table.seats > 0
+                                            ? Math.min(100, Math.max(0, table.bookedSeats / table.seats * 100))
+                                            : 0;
+                                        const reservedPercentage = table.seats > 0
+                                            ? Math.min(100 - bookedPercentage, Math.max(0, temporarilyReserved / table.seats * 100))
+                                            : 0;
+                                            
                                         return (
                                             <article
                                                 key={table.tableId}
@@ -720,20 +745,32 @@ export const EmployeeFloorPage = ({ user }) => {
                                                         {table.bookedSeats}/{table.seats}
                                                     </span>
                                                 </div>
-                                                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                                                <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                                                     <div
-                                                        className={`h-full rounded-full transition-all ${
-                                                            table.overbooked
-                                                                ? "bg-red-400"
-                                                                : table.bookedSeats >= table.seats
-                                                                    ? "bg-amber-400"
-                                                                    : "bg-emerald-400"
+                                                        className={`h-full transition-all ${
+                                                            table.overbooked ? "bg-red-400" : "bg-emerald-400"
                                                         }`}
-                                                        style={{
-                                                            width: `${table.seats > 0 ? Math.min(100, Math.max(0, (table.bookedSeats / table.seats) * 100)) : 0}%`
-                                                        }}
+                                                        style={{ width: `${bookedPercentage}%` }}
+                                                    />
+                                                    <div
+                                                        className="h-full bg-amber-400 transition-all"
+                                                        style={{ width: `${reservedPercentage}%` }}
                                                     />
                                                 </div>
+                                                
+                                                {temporarilyReserved > 0 && (
+                                                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                                                        <span className="text-emerald-300">
+                                                            {table.bookedSeats} confirmed
+                                                        </span>
+                                                        <span className="text-amber-200">
+                                                            {temporarilyReserved} temporarily reserved
+                                                        </span>
+                                                        <span className="text-slate-400">
+                                                            {table.remainingSeats} free
+                                                        </span>
+                                                    </div>
+                                                )}
                                                 <div className="mt-4 space-y-2">
                                                     {table.guests.length === 0 ? (
                                                         <p className="text-sm text-slate-500">No reservations</p>
@@ -741,6 +778,11 @@ export const EmployeeFloorPage = ({ user }) => {
                                                         <p key={guest.reservationId} className="text-sm text-slate-300">
                                                             <span className="font-medium text-white">{guest.displayName}</span>
                                                             <span> · {guest.allocatedSeats} {guest.allocatedSeats === 1 ? "guest" : "guests"}</span>
+                                                            {guest.status === "offered" && (
+                                                                <span className="ml-2 rounded-full bg-amber-300/10 px-2 py-0.5 text-xs text-amber-200">
+                                                                    Pending offer
+                                                                </span>
+                                                            )}
                                                             {guest.hasAllergy && <span className="ml-2 text-amber-200">Allergy</span>}
                                                         </p>
                                                     ))}
@@ -794,8 +836,15 @@ export const EmployeeFloorPage = ({ user }) => {
                                                         {reservation.partySize} {reservation.partySize === 1 ? "guest" : "guests"} · {tableNames || "Not seated"}
                                                     </span>
                                                     <span className="mt-2 flex flex-wrap gap-2">
-                                                        {reservation.status !== "confirmed" && (
-                                                            <span className="rounded-full bg-amber-300/10 px-2 py-1 text-xs text-amber-200">{reservation.status}</span>
+                                                        {reservation.status === "waiting" && (
+                                                            <span className="rounded-full bg-white/10 px-2 py-1 text-xs text-slate-300">
+                                                                Waiting list
+                                                            </span>
+                                                        )}
+                                                        {reservation.status === "offered" && (
+                                                            <span className="rounded-full bg-amber-300/10 px-2 py-1 text-xs text-amber-200">
+                                                                Pending offer
+                                                            </span>
                                                         )}
                                                         {reservation.hasRequirements && (
                                                             <span className="rounded-full bg-sky-300/10 px-2 py-1 text-xs text-sky-200">Dietary requirements</span>
@@ -1003,7 +1052,9 @@ export const EmployeeFloorPage = ({ user }) => {
                                                     .find((item) => item.tableId === table.tableId)?.seats ?? 0;
                                                 const maxSeats = Math.max(
                                                     0,
-                                                    table.seats - (table.bookedSeats - currentSeats)
+                                                    table.seats -
+                                                    (table.bookedSeats - currentSeats) -
+                                                    (table.temporarilyReservedSeats ?? 0)
                                                 );
                                                 return (
                                                     <label key={table.tableId} className="space-y-1">
