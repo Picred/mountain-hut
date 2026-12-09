@@ -459,7 +459,7 @@ export const validateRequirementOperations = operations => {
     return { add, update, remove };
 };
 
-const getUpdatedReservation = async (reservationId, connection) => {
+export const getUpdatedReservation = async (reservationId, connection) => {
     const reservation = await dbGet(`
         SELECT
             reservation_id AS reservationId,

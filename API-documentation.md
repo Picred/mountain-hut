@@ -615,6 +615,16 @@ When processing the waiting list, the system selects the largest compatible part
 
 An offer is valid for at most 6 hours and cannot remain valid beyond the beginning of the slot.
 
+#### Offers: notifications, acceptance and expiry
+
+- When an offer is created, an email is sent to the hiker after the transaction commits, with the slot, the party size, the temporarily reserved tables and the deadline (`expiresAt`). The time of the email is saved in `waiting_list_offers.email_sent_at`: an email that could not be sent is retried at the next run of the background job.
+- The hiker accepts the offer with `POST /api/reservations/:reservationId/accept-offer` (the seats are already allocated: the reservation becomes `confirmed`), or withdraws it with `DELETE /api/reservations/:reservationId`.
+- A background job runs every minute (more often with `WAITING_LIST_TIME_SCALE > 1`) and, in a single transaction:
+  1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
+  2. cancels the expired offers (status `cancelled`, seats released);
+  3. processes the waiting list of every future slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`).
+  After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
+
 ### GET `/api/reservations`
 
 Retrieves all the reservations of the authenticated user, to choose the one to change.
@@ -629,6 +639,7 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
   - `createdAt` (when the reservation was made)
   - `requirements` (an array of `id`, `peopleCount`, `description`, `isAllergy`). The `id` is used to update or remove the requirement
   - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`; empty for waiting and cancelled reservations, temporarily reserved for offered reservations)
+  - `offer` (only for `offered` reservations, otherwise `null`): `offeredAt` and `expiresAt` (ISO 8601, UTC), the deadline to accept the offer
 
 ```json
 [
@@ -646,7 +657,25 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
     ],
     "tableAllocation": [
       { "tableId": 2, "tableCode": "T2", "allocatedSeats": 4 }
-    ]
+    ],
+    "offer": null
+  },
+  {
+    "reservationId": 12,
+    "slotId": 3,
+    "startAt": "2026-11-04T17:30:00.000Z",
+    "endAt": "2026-11-04T19:00:00.000Z",
+    "partySize": 2,
+    "status": "offered",
+    "createdAt": "2026-11-02T09:00:00.000Z",
+    "requirements": [],
+    "tableAllocation": [
+      { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
+    ],
+    "offer": {
+      "offeredAt": "2026-11-03T08:00:00.000Z",
+      "expiresAt": "2026-11-03T14:00:00.000Z"
+    }
   }
 ]
 ```
@@ -834,6 +863,40 @@ No seats are allocated when joining the waiting list.
   - `409 Conflict` — `BOOKING_TOO_LATE` (the slot starts in less than 2 hours)
   - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation for the slot)
   - `409 Conflict` — `SEATS_AVAILABLE` (the requested party can be accommodated through a regular reservation)
+
+### POST `/api/reservations/:reservationId/accept-offer`
+
+Accepts a pending waiting list offer. The seats are already temporarily allocated to the reservation, so the allocation is not recalculated: the status changes from `offered` to `confirmed`.
+
+- **Authentication:** required (role `hiker`, owner of the reservation).
+- **Path parameter:** `reservationId` (positive integer).
+- **Request body:** empty.
+- **Response:** `200 OK` — the confirmed reservation:
+
+```json
+{
+  "reservationId": 12,
+  "slotId": 3,
+  "partySize": 2,
+  "status": "confirmed",
+  "requirements": [
+    { "id": 7, "peopleCount": 1, "description": "vegetarian", "isAllergy": false }
+  ],
+  "tableAllocation": [
+    { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
+  ]
+}
+```
+
+A booking confirmation email is sent to the hiker.
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT`
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker, or the reservation is not theirs)
+  - `404 Not Found` — `RESERVATION_NOT_FOUND`
+  - `409 Conflict` — `OFFER_NOT_PENDING` (the reservation is not `offered`: still waiting, already confirmed or cancelled)
+  - `409 Conflict` — `OFFER_EXPIRED` (the deadline has passed or the slot has started; the reservation is cancelled by the background job)
 
 ### POST `/api/reservations` (employee)
 
@@ -1099,7 +1162,9 @@ Hikers can only cancel or withdraw their own reservations, while wardens can can
 
 The cancellation is allowed only before the beginning of the slot.
 
-If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction.
+If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction, and the emails of the new offers are sent after the commit.
+
+When the slot starts, the `waiting` and `offered` reservations still pending are cancelled automatically by the background job, without any email.
 
 A cancellation email is sent only when the previous status of the reservation was `confirmed`.
 

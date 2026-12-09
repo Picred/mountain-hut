@@ -1,12 +1,13 @@
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
-import { getOfferExpiresAt } from '../../utils/waitingListRules.js';
+import { getOfferExpiresAt, isOfferExpired } from '../../utils/waitingListRules.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
-import { checkAvailability, validateRequirement } from './reservationDAO.js';
+import { checkAvailability, validateRequirement, getUpdatedReservation } from './reservationDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
+import ForbiddenError from '../errors/ForbiddenError.js';
 
 
 /**
@@ -247,3 +248,194 @@ export const processWaitingList = async (slotId, connection, now = new Date()) =
 
     return offers;
 };
+
+/**
+ * Accepts a pending waiting list offer.
+ *
+ * The seats are already allocated (temporarily) to the reservation, so the
+ * allocation is not recalculated: the status only changes from 'offered' to
+ * 'confirmed'. The row in waiting_list_offers is kept as history.
+ *
+ * The offer must belong to the user, be still 'offered' and not expired
+ * (an offer never lasts beyond the start of the slot).
+ */
+export const acceptOffer = async (reservationId, userId, now = new Date()) => {
+    if (!isId(reservationId) || !isId(userId)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    return inTransaction(async connection => {
+        const reservation = await dbGet(`
+            SELECT
+                r.reservation_id AS reservationId,
+                r.user_id AS userId,
+                r.status,
+                s.start_at AS startAt,
+                o.expires_at AS expiresAt
+            FROM reservations r
+            JOIN slots s ON s.slot_id = r.slot_id
+            LEFT JOIN waiting_list_offers o ON o.reservation_id = r.reservation_id
+            WHERE r.reservation_id = ?
+        `, [reservationId], connection);
+
+        if (!reservation) {
+            throw new NotFoundError('RESERVATION_NOT_FOUND');
+        }
+
+        if (reservation.userId !== userId) {
+            throw new ForbiddenError('FORBIDDEN');
+        }
+
+        if (reservation.status !== 'offered' || !reservation.expiresAt) {
+            throw new ConflictError('OFFER_NOT_PENDING');
+        }
+
+        // The job may not have cancelled the expired offer yet:
+        // the deadline is checked here as well.
+        if (
+            isOfferExpired(reservation.expiresAt, now) ||
+            new Date(reservation.startAt).getTime() <= now.getTime()
+        ) {
+            throw new ConflictError('OFFER_EXPIRED');
+        }
+
+        await dbRun(`
+            UPDATE reservations
+            SET status = 'confirmed'
+            WHERE reservation_id = ? AND status = 'offered'
+        `, [reservationId], connection);
+
+        return getUpdatedReservation(reservationId, connection);
+    });
+};
+
+// Cancels a waiting or offered reservation, releasing the seats of an offer.
+const cancelPendingReservation = async (reservationId, connection) => {
+    await dbRun(
+        'DELETE FROM reservation_table WHERE reservation_id = ?',
+        [reservationId],
+        connection
+    );
+    await dbRun(`
+        UPDATE reservations
+        SET status = 'cancelled'
+        WHERE reservation_id = ? AND status IN ('waiting', 'offered')
+    `, [reservationId], connection);
+};
+
+/**
+ * One run of the waiting list job, in a single transaction:
+ *
+ * 1. Slots already started: all their 'waiting' and 'offered' reservations are
+ *    cancelled (and the offered seats released), without new offers or emails.
+ * 2. Expired offers (of slots not started yet): the reservations are cancelled
+ *    and their seats released.
+ * 3. The waiting list of every future slot with 'waiting' reservations is
+ *    processed: this gives the seats of the expired offers to the next parties,
+ *    and also catches seats freed by operations that do not trigger the waiting
+ *    list (e.g. a rearrangement of the tables by an employee).
+ *
+ * Returns the ids of the cancelled reservations and the offers created.
+ * The emails of the new offers must be sent after the commit.
+ */
+export const runWaitingListMaintenance = async (now = new Date()) => {
+    const nowIso = now.toISOString();
+
+    return inTransaction(async connection => {
+        // 1. Slots already started
+        const startedRows = await dbAll(`
+            SELECT r.reservation_id AS reservationId
+            FROM reservations r
+            JOIN slots s ON s.slot_id = r.slot_id
+            WHERE r.status IN ('waiting', 'offered')
+                AND s.start_at <= ?
+            ORDER BY r.reservation_id
+        `, [nowIso], connection);
+
+        for (const row of startedRows) {
+            await cancelPendingReservation(row.reservationId, connection);
+        }
+
+        // 2. Expired offers (slots not started, those were handled in step 1)
+        const expiredRows = await dbAll(`
+            SELECT r.reservation_id AS reservationId
+            FROM reservations r
+            JOIN waiting_list_offers o ON o.reservation_id = r.reservation_id
+            WHERE r.status = 'offered'
+                AND o.expires_at <= ?
+            ORDER BY r.reservation_id
+        `, [nowIso], connection);
+
+        for (const row of expiredRows) {
+            await cancelPendingReservation(row.reservationId, connection);
+        }
+
+        // 3. Waiting lists of the future slots
+        const slotRows = await dbAll(`
+            SELECT DISTINCT r.slot_id AS slotId
+            FROM reservations r
+            JOIN slots s ON s.slot_id = r.slot_id
+            WHERE r.status = 'waiting'
+                AND s.start_at > ?
+            ORDER BY r.slot_id
+        `, [nowIso], connection);
+
+        const offers = [];
+        for (const { slotId } of slotRows) {
+            offers.push(...await processWaitingList(slotId, connection, now));
+        }
+
+        return {
+            closedReservationIds: startedRows.map(row => row.reservationId),
+            expiredReservationIds: expiredRows.map(row => row.reservationId),
+            offers
+        };
+    });
+};
+
+/**
+ * Offers still pending (status 'offered', not expired) whose email has not
+ * been sent yet, with the data needed for the email.
+ */
+export const getOffersToNotify = async (now = new Date()) => {
+    const offers = await dbAll(`
+        SELECT
+            r.reservation_id AS reservationId,
+            r.slot_id AS slotId,
+            r.party_size AS partySize,
+            o.offered_at AS offeredAt,
+            o.expires_at AS expiresAt,
+            s.start_at AS startAt,
+            s.end_at AS endAt,
+            u.name AS name,
+            u.email AS email
+        FROM waiting_list_offers o
+        JOIN reservations r ON r.reservation_id = o.reservation_id
+        JOIN slots s ON s.slot_id = r.slot_id
+        JOIN users u ON u.user_id = r.user_id
+        WHERE r.status = 'offered'
+            AND o.email_sent_at IS NULL
+            AND o.expires_at > ?
+        ORDER BY o.offered_at, o.reservation_id
+    `, [now.toISOString()]);
+
+    for (const offer of offers) {
+        offer.tableAllocation = await dbAll(`
+            SELECT t.table_id AS tableId, t.table_code AS tableCode, rt.allocated_seats AS allocatedSeats
+            FROM reservation_table rt
+            JOIN slot_tables st ON st.slot_table_id = rt.slot_table_id
+            JOIN tables t ON t.table_id = st.table_id
+            WHERE rt.reservation_id = ?
+            ORDER BY t.table_id
+        `, [offer.reservationId]);
+    }
+
+    return offers;
+};
+
+// Saves the time the email of the offer was sent (only the first time).
+export const markOfferNotified = (reservationId, sentAt = new Date()) => dbRun(`
+    UPDATE waiting_list_offers
+    SET email_sent_at = ?
+    WHERE reservation_id = ? AND email_sent_at IS NULL
+`, [sentAt.toISOString(), reservationId]);
