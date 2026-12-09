@@ -44,7 +44,7 @@ afterEach(() => {
 const setupUser = () => userEvent.setup({ delay: null });
 
 describe('Availability check', () => {
-  it('lets a visitor check a slot: no seats for a party, the seating for another one, and only login to reserve', async () => {
+  it('lets a visitor check a slot and requires login to reserve or join the waiting list', async () => {
     const user = setupUser();
     // the answer depends on the party size in the query string
     const AVAILABILITY = {
@@ -72,10 +72,11 @@ describe('Availability check', () => {
     await user.click(screen.getByRole('button', { name: 'Add one guest' }));
     await user.click(screen.getByRole('button', { name: 'Check availability' }));
 
-    // 2 guests do not fit: nothing to reserve
+    // 2 guests do not fit: the visitor can log in to join the waiting list
     expect(await screen.findByText('Not available')).toBeInTheDocument();
-    expect(screen.getByText('There are not enough free seats for 2 guests in this time slot.')).toBeInTheDocument();
+    expect(screen.getByText('There are not enough free seats for 2 guests in this time slot. You can join the waiting list below.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log in to reserve' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log in to join waiting list' })).toBeInTheDocument();
 
     for (let i = 2; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Add one guest' }));
     await user.click(screen.getByRole('button', { name: 'Check availability' }));
@@ -87,5 +88,6 @@ describe('Availability check', () => {
     // Only hikers can book: the visitor is asked to log in first
     expect(screen.getByRole('button', { name: 'Log in to reserve' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reserve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log in to join waiting list' })).not.toBeInTheDocument();
   });
 });

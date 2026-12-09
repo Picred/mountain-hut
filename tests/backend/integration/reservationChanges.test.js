@@ -338,6 +338,7 @@ describe('GET /api/reservations', () => {
       partySize: 3,
       status: 'confirmed',
       createdAt: saved.created_at,
+      offer: null,
       requirements: [
         { id: requirementIds(reservation.reservationId)[0], peopleCount: 1, description: 'peanuts', isAllergy: true },
       ],

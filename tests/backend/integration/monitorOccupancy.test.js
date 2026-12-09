@@ -233,10 +233,11 @@ afterAll(async () => {
     }
 });
 
-// Occupancy of a slot or a table, from its booked and total seats
-const occupancy = (seats, bookedSeats) => ({
+// Occupancy of a slot or a table, from its booked, temporarily reserved and total seats
+const occupancy = (seats, bookedSeats, temporarilyReservedSeats = 0) => ({
     bookedSeats,
-    remainingSeats: seats - bookedSeats,
+    temporarilyReservedSeats,
+    remainingSeats: seats - bookedSeats - temporarilyReservedSeats,
     occupancyPercentage: seats === 0 ? 0 : Math.round((bookedSeats / seats) * 100),
 });
 

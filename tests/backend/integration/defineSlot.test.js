@@ -170,7 +170,7 @@ describe('POST /api/slots', () => {
             status: 201,
             body: {
                 slotId: expect.any(Number), startAt, endAt, hasTables: false, tables: [], menu: null,
-                totalSeats: 0, bookedSeats: 0, remainingSeats: 0, occupancyPercentage: 0,
+                totalSeats: 0, bookedSeats: 0, temporarilyReservedSeats: 0, remainingSeats: 0, occupancyPercentage: 0,
             },
         });
         for (const res of [invalidStart, invalidEnd, noBody]) expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
