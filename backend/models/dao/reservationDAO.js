@@ -2,6 +2,7 @@ import db from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
+import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -9,7 +10,7 @@ import ConflictError from '../errors/ConflictError.js';
 import ForbiddenError from '../errors/ForbiddenError.js';
 
 
-const validateRequirement = requirement => {
+export const validateRequirement = requirement => {
     if (
         !requirement ||
         !Number.isInteger(requirement.peopleCount) ||
@@ -43,7 +44,7 @@ export const checkAvailability = async (slotId, partySize, connection = db) => {
                 JOIN reservations r
                     ON r.reservation_id = rt.reservation_id
                 WHERE rt.slot_table_id = st.slot_table_id
-                    AND r.status = 'confirmed'
+                    AND r.status IN ('confirmed', 'offered')
             ) AS occupiedSeats
         FROM slot_tables st
         JOIN tables t ON t.table_id = st.table_id
@@ -288,7 +289,7 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
             FROM reservations
             WHERE user_id = ?
                 AND slot_id = ?
-                AND status IN ('confirmed', 'waiting')
+                AND status IN ('confirmed', 'waiting', 'offered')
             LIMIT 1
         `, [userId, slotId], connection);
 
@@ -458,7 +459,7 @@ export const validateRequirementOperations = operations => {
     return { add, update, remove };
 };
 
-const getUpdatedReservation = async (reservationId, connection) => {
+export const getUpdatedReservation = async (reservationId, connection) => {
     const reservation = await dbGet(`
         SELECT
             reservation_id AS reservationId,
@@ -547,7 +548,7 @@ export const updateReservation = async (reservationId, userId, changes) => {
             throw new ForbiddenError('FORBIDDEN');
         }
 
-        if (!['confirmed', 'waiting'].includes(reservation.status)) {
+        if (reservation.status !== 'confirmed') {
             throw new ConflictError('RESERVATION_NOT_EDITABLE');
         }
 
@@ -581,7 +582,7 @@ export const updateReservation = async (reservationId, userId, changes) => {
                     WHERE user_id = ?
                         AND slot_id = ?
                         AND reservation_id <> ?
-                        AND status IN ('confirmed', 'waiting')
+                        AND status IN ('confirmed', 'waiting', 'offered')
                     LIMIT 1
                 `, [userId, newSlotId, reservationId], connection);
 
@@ -722,6 +723,15 @@ export const updateReservation = async (reservationId, userId, changes) => {
                     WHERE reservation_id = ?
                 `, [newSlotId, newPartySize, reservationId], connection);
 
+        // Process the waiting list if the modification released seats
+        // in the original slot.
+        if (
+            newSlotId !== reservation.slotId ||
+            newPartySize < reservation.partySize
+        ) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         return getUpdatedReservation(reservationId, connection);
     });
 };
@@ -747,6 +757,7 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
         const reservation = await dbGet(`
             SELECT
                 r.reservation_id AS reservationId,
+                r.slot_id AS slotId,
                 r.user_id AS userId,
                 r.status,
                 s.start_at AS startAt
@@ -764,8 +775,8 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             throw new ForbiddenError('FORBIDDEN');
         }
 
-        // Only active reservations can be cancelled.
-        if (!['confirmed', 'waiting'].includes(reservation.status)) {
+        // Only active reservations and pending offers can be cancelled.
+        if (!['confirmed', 'waiting', 'offered'].includes(reservation.status)) {
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
         }
 
@@ -790,9 +801,15 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             WHERE reservation_id = ?
         `, [reservationId], connection);
 
+        // Process the waiting list if the cancellation released seats.
+        if (['confirmed', 'offered'].includes(reservation.status)) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         return {
             reservationId,
-            status: 'cancelled'
+            status: 'cancelled',
+            previousStatus: reservation.status
         };
     });
 };

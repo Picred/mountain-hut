@@ -41,12 +41,21 @@ const errorMessage = (status, error) => {
         if (error === "RESERVATION_ALREADY_STARTED") {
             return "This reservation can no longer be cancelled because the booked time slot has already started.";
         }
+        if (error === "SEATS_AVAILABLE") {
+            return "There are available seats for this party size. Use a regular reservation instead.";
+        }
+        if (error === "OFFER_NOT_PENDING") {
+            return "This offer is no longer pending. It may have been accepted or cancelled.";
+        }
+        if (error === "OFFER_EXPIRED") {
+            return "This offer has expired. The deadline has passed or the slot has started.";
+        }
     }
 
     return "Something went wrong. Please try again.";
 };
 
-const readResponse = async (response) => {
+export const readResponse = async (response) => {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
         throw new Error(errorMessage(response.status, data.error));

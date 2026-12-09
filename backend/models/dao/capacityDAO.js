@@ -18,18 +18,20 @@ const SLOT_SELECT = `
         t.table_id,
         t.table_code,
         t.seats,
-        COALESCE(occupancy.booked_seats, 0) AS booked_seats
+        COALESCE(occupancy.booked_seats, 0) AS booked_seats,
+        COALESCE(occupancy.temporarily_reserved_seats, 0) AS temporarily_reserved_seats
     FROM slots s
     LEFT JOIN slot_tables st ON st.slot_id = s.slot_id
     LEFT JOIN tables t ON t.table_id = st.table_id
     LEFT JOIN (
         SELECT
             rt.slot_table_id,
-            SUM(rt.allocated_seats) AS booked_seats
+            SUM(CASE WHEN r.status = 'confirmed' THEN rt.allocated_seats ELSE 0 END) AS booked_seats,
+            SUM(CASE WHEN r.status = 'offered' THEN rt.allocated_seats ELSE 0 END) AS temporarily_reserved_seats
         FROM reservation_table rt
         JOIN reservations r
             ON r.reservation_id = rt.reservation_id
-        WHERE r.status = 'confirmed'
+        WHERE r.status IN ('confirmed', 'offered')
         GROUP BY rt.slot_table_id
     ) occupancy ON occupancy.slot_table_id = st.slot_table_id
 `;
@@ -50,6 +52,7 @@ const buildSlots = rows => {
                 hasTables: false,
                 totalSeats: 0,
                 bookedSeats: 0,
+                temporarilyReservedSeats: 0,
                 remainingSeats: 0,
                 occupancyPercentage: 0,
                 tables: []
@@ -61,13 +64,15 @@ const buildSlots = rows => {
 
             const seats = Number(row.seats);
             const bookedSeats = Number(row.booked_seats ?? 0);
-            const remainingSeats = seats - bookedSeats;
+            const temporarilyReservedSeats = Number(row.temporarily_reserved_seats ?? 0);
+            const remainingSeats = seats - bookedSeats - temporarilyReservedSeats;
 
             slot.tables.push({
                 tableId: row.table_id,
                 code: row.table_code,
                 seats,
                 bookedSeats,
+                temporarilyReservedSeats,
                 remainingSeats,
                 occupancyPercentage: seats > 0
                     ? Math.round((bookedSeats / seats) * 100)
@@ -76,12 +81,13 @@ const buildSlots = rows => {
 
             slot.totalSeats += seats;
             slot.bookedSeats += bookedSeats;
+            slot.temporarilyReservedSeats += temporarilyReservedSeats;
             slot.hasTables = true;
         }
     }
 
     for (const slot of slots.values()) {
-        slot.remainingSeats = slot.totalSeats - slot.bookedSeats;
+        slot.remainingSeats = slot.totalSeats - slot.bookedSeats - slot.temporarilyReservedSeats;
 
         slot.occupancyPercentage = slot.totalSeats > 0
             ? Math.round((slot.bookedSeats / slot.totalSeats) * 100)
@@ -94,10 +100,11 @@ const buildSlots = rows => {
 
 /**
  * Retrieves all slots, including slots without tables, with their
- * assigned tables, total capacity, booked seats, remaining seats,
- * and occupancy percentage.
+ * assigned tables, total capacity, booked seats, temporarily reserved
+ * seats, remaining seats, and occupancy percentage.
  *
  * Only confirmed reservations contribute to occupancy.
+ * Pending waiting list offers reduce the remaining available seats.
  * Optional date filters follow the same rules as getSlotsByDate.
  */
 export const listSlots = async ({ from, to } = {}) => {

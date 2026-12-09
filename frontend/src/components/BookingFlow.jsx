@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { listAvailableSlots, checkAvailability } from "../api/reservation_api";
+import { joinWaitingList } from "../api/waiting_list_api";
 import Calendar from "./Calendar";
 
 // Format a local date as YYYY-MM-DD without converting it to UTC.
@@ -368,6 +369,43 @@ export const BookingFlow = ({
     }
   };
 
+  const handleJoinWaitingList = async () => {
+    setSubmitError(null);
+
+    if (!date || !selectedSlotId || !partySize) {
+      setSubmitError("Please complete all booking details.");
+      return;
+    }
+
+    const selectedSlot = slots.find(
+      (slot) => String(slot.slotId) === String(selectedSlotId)
+    );
+
+    if (!selectedSlot || selectedSlot.bookingAllowed !== true) {
+      setSubmitError("This time slot is no longer available for waiting list.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const result = await joinWaitingList(
+        selectedSlotId,
+        partySize,
+        requirements
+      );
+
+      setReservationDetails(result);
+      setIsSubmitted(true);
+    } catch (err) {
+      setSubmitError(
+        err.message || "Unable to join the waiting list."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Seating of the checked party: "T1 (2 seats) + T3 (3 seats) + T5 (1 seat)".
   const seatingLabel = currentAvailability?.tableAllocation
     ?.map(
@@ -488,11 +526,15 @@ export const BookingFlow = ({
             </div>
 
             <h2 className="text-2xl font-bold text-white">
-              Reservation confirmed!
+              {reservationDetails.status === "waiting"
+                ? "Added to waiting list!"
+                : "Reservation confirmed!"}
             </h2>
 
             <p className="mt-2 text-sm text-slate-400">
-              {confirmation.message}
+              {reservationDetails.status === "waiting"
+                ? "You have been added to the waiting list. We will notify you by email if a table becomes available."
+                : confirmation.message}
             </p>
 
             {reservationDetails.temporaryPassword && (
@@ -912,6 +954,7 @@ export const BookingFlow = ({
                       <p className="mt-1 text-slate-300">
                         There are not enough free seats for {partySize}{" "}
                         {partySize === 1 ? "guest" : "guests"} in this time slot.
+                        {firstStep === 1 && " You can join the waiting list below."}
                       </p>
                     </div>
                   </div>
@@ -919,8 +962,8 @@ export const BookingFlow = ({
               )}
 
               {/* Party requirements are available only to authenticated hikers
-    after a successful availability check. */}
-              {loggedIn && currentAvailability?.available && (
+    after a successful availability check (or when joining the waiting list). */}
+              {loggedIn && currentAvailability && (currentAvailability.available || firstStep === 1) && (
                 <div>
                   <div className="mb-4 flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
@@ -1061,6 +1104,35 @@ export const BookingFlow = ({
                     )}
                   </section>
                 </div>
+              )}
+
+              {/* Waiting list action when slot is full (hiker flow only). */}
+              {currentAvailability && !currentAvailability.available && firstStep === 1 && (
+                loggedIn ? (
+                  <button
+                    type="button"
+                    onClick={handleJoinWaitingList}
+                    disabled={isSubmitting}
+                    className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {isSubmitting ? "Joining waiting list..." : "Join waiting list"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate("/login", {
+                        state: {
+                          from: "/reservations",
+                          reservation: { date, slotId: selectedSlotId, partySize, requirements },
+                        },
+                      })
+                    }
+                    className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300"
+                  >
+                    Log in to join waiting list
+                  </button>
+                )
               )}
 
               {/* Only hikers can reserve: the others are asked to log in first. */}

@@ -30,9 +30,16 @@ const formatTime = (value) =>
         minute: "2-digit",
     });
 
-// Occupancy bar: green while there are free seats, red when everything is booked.
-const OccupancyBar = ({ booked, total, label }) => {
-    const percentage = total > 0 ? Math.min(100, Math.round((booked / total) * 100)) : 0;
+// Occupancy bar: confirmed reservations and pending waiting list offers.
+const OccupancyBar = ({ booked, temporarilyReserved = 0, total, label }) => {
+    const percentage = total > 0
+        ? Math.min(100, Math.max(0, (booked / total) * 100))
+        : 0;
+
+    const reservedPercentage = total > 0
+        ? Math.min(100 - percentage, Math.max(0, (temporarilyReserved / total) * 100))
+        : 0;
+
     const full = total > 0 && booked >= total;
 
     return (
@@ -41,12 +48,17 @@ const OccupancyBar = ({ booked, total, label }) => {
             aria-label={label}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={percentage}
-            className="h-2.5 w-full overflow-hidden rounded-full bg-white/10"
+            aria-valuenow={Math.round(percentage)}
+            aria-valuetext={`${booked} confirmed, ${temporarilyReserved} temporarily reserved, ${Math.max(0, total - booked - temporarilyReserved)} free`}
+            className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10"
         >
             <div
-                className={`h-full rounded-full transition-all ${full ? "bg-red-400" : "bg-emerald-400"}`}
+                className={`h-full transition-all ${full ? "bg-red-400" : "bg-emerald-400"}`}
                 style={{ width: `${percentage}%` }}
+            />
+            <div
+                className="h-full bg-amber-400 transition-all"
+                style={{ width: `${reservedPercentage}%` }}
             />
         </div>
     );
@@ -137,7 +149,7 @@ export const OccupancyPage = () => {
                     <h1 className="text-3xl sm:text-4xl font-bold text-white">Occupancy</h1>
                 </div>
                 <p className="text-slate-300">
-                    Check how booked and free seats are distributed across the tables of every time slot.
+                    Check how booked, temporarily reserved and free seats are distributed across the tables of every time slot.
                 </p>
             </header>
 
@@ -166,7 +178,7 @@ export const OccupancyPage = () => {
                     minDate={today}
                     statusLegend={[
                         { status: "success", label: "Free seats available" },
-                        { status: "danger", label: "All seats booked" },
+                        { status: "danger", label: "No seats available" },
                     ]}
                 />
 
@@ -198,6 +210,7 @@ export const OccupancyPage = () => {
                                 const hasTables = tables.length > 0;
                                 const full = hasTables && slot.remainingSeats <= 0;
                                 const expanded = selectedSlotId === slot.slotId;
+                                const temporarilyReserved = slot.temporarilyReservedSeats ?? 0;
 
                                 return (
                                     <article
@@ -218,7 +231,11 @@ export const OccupancyPage = () => {
                                                             {slot.totalSeats} seats
                                                         </p>
                                                         <p className={`mt-2 text-xs font-medium ${full ? "text-red-300" : "text-emerald-300"}`}>
-                                                            {full ? "Full" : `${slot.remainingSeats} seats free`}
+                                                            {full
+                                                                ? temporarilyReserved > 0
+                                                                    ? "No seats available"
+                                                                    : "Full"
+                                                                : `${slot.remainingSeats} seats free`}
                                                         </p>
                                                     </>
                                                 ) : (
@@ -254,9 +271,27 @@ export const OccupancyPage = () => {
                                                 </div>
                                                 <OccupancyBar
                                                     booked={slot.bookedSeats}
+                                                    temporarilyReserved={temporarilyReserved}
                                                     total={slot.totalSeats}
                                                     label={`Total occupancy of the slot ${formatTime(slot.startAt)}`}
                                                 />
+
+                                                {temporarilyReserved > 0 && (
+                                                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+                                                        <span className="flex items-center gap-1.5 text-emerald-300">
+                                                            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                                                            {slot.bookedSeats} confirmed
+                                                        </span>
+                                                        <span className="flex items-center gap-1.5 text-amber-200">
+                                                            <span className="h-2 w-2 rounded-full bg-amber-400" />
+                                                            {temporarilyReserved} temporarily reserved
+                                                        </span>
+                                                        <span className="flex items-center gap-1.5 text-slate-400">
+                                                            <span className="h-2 w-2 rounded-full bg-white/20" />
+                                                            {slot.remainingSeats} free
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
 
@@ -267,11 +302,17 @@ export const OccupancyPage = () => {
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                     {tables.map((table) => {
                                                         const tableFull = table.remainingSeats <= 0;
+                                                        const temporarilyReserved = table.temporarilyReservedSeats ?? 0;
 
                                                         return (
                                                             <div
                                                                 key={table.tableId}
-                                                                className={`rounded-xl border p-4 ${tableFull ? "border-red-400/30 bg-red-400/10" : "border-white/10 bg-white/5"}`}
+                                                                className={`rounded-xl border p-4 ${temporarilyReserved > 0
+                                                                    ? "border-amber-400/30 bg-amber-400/5"
+                                                                    : tableFull
+                                                                        ? "border-red-400/30 bg-red-400/10"
+                                                                        : "border-white/10 bg-white/5"
+                                                                    }`}
                                                             >
                                                                 <div className="mb-3 flex items-center justify-between gap-2">
                                                                     <p className="text-sm font-semibold text-white">{table.code}</p>
@@ -280,18 +321,33 @@ export const OccupancyPage = () => {
 
                                                                 <OccupancyBar
                                                                     booked={table.bookedSeats}
+                                                                    temporarilyReserved={temporarilyReserved}
                                                                     total={table.seats}
                                                                     label={`Occupancy of table ${table.code}`}
                                                                 />
 
-                                                                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                                                <div className={`mt-3 grid ${temporarilyReserved > 0 ? "grid-cols-3" : "grid-cols-2"
+                                                                    } gap-2 text-xs`}>
                                                                     <div>
                                                                         <p className="text-slate-400">Occupied</p>
-                                                                        <p className="mt-0.5 text-sm font-semibold text-white">{table.bookedSeats}</p>
+                                                                        <p className="mt-0.5 text-sm font-semibold text-white">
+                                                                            {table.bookedSeats}
+                                                                        </p>
                                                                     </div>
+
+                                                                    {temporarilyReserved > 0 && (
+                                                                        <div>
+                                                                            <p className="text-slate-400">Reserved</p>
+                                                                            <p className="mt-0.5 text-sm font-semibold text-amber-200">
+                                                                                {temporarilyReserved}
+                                                                            </p>
+                                                                        </div>
+                                                                    )}
+
                                                                     <div>
                                                                         <p className="text-slate-400">Free</p>
-                                                                        <p className={`mt-0.5 text-sm font-semibold ${tableFull ? "text-red-300" : "text-emerald-300"}`}>
+                                                                        <p className={`mt-0.5 text-sm font-semibold ${tableFull ? "text-red-300" : "text-emerald-300"
+                                                                            }`}>
                                                                             {table.remainingSeats}
                                                                         </p>
                                                                     </div>

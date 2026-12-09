@@ -1,6 +1,7 @@
 import { dbAll } from '../../utils/dbHelpers.js';
 
 // Returns all the reservations made by a hiker, most recent time slot first.
+// A reservation with a pending waiting list offer (status 'offered') also has the offer deadline.
 export const getReservationsByUser = async (userId) => {
     const reservations = await dbAll(`
         SELECT
@@ -10,9 +11,12 @@ export const getReservationsByUser = async (userId) => {
             s.end_at AS endAt,
             r.party_size AS partySize,
             r.status AS status,
-            r.created_at AS createdAt
+            r.created_at AS createdAt,
+            o.offered_at AS offeredAt,
+            o.expires_at AS expiresAt
         FROM reservations r
         JOIN slots s ON s.slot_id = r.slot_id
+        LEFT JOIN waiting_list_offers o ON o.reservation_id = r.reservation_id
         WHERE r.user_id = ?
         ORDER BY s.start_at DESC, r.reservation_id DESC
     `, [userId]);
@@ -51,8 +55,10 @@ export const getReservationsByUser = async (userId) => {
         ORDER BY t.table_id
     `, ids);
 
-    return reservations.map(reservation => ({
+    return reservations.map(({ offeredAt, expiresAt, ...reservation }) => ({
         ...reservation,
+        // the offer rows are kept after the offer ends: the deadline is meaningful only while it is pending
+        offer: reservation.status === 'offered' ? { offeredAt, expiresAt } : null,
         requirements: requirementRows
             .filter(row => row.reservationId === reservation.reservationId)
             .map(row => ({

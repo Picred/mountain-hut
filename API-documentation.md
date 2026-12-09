@@ -164,7 +164,7 @@ Retrieves the booking slots for the specified date including just the slots with
   - `slotId`
   - `startTime`
   - `endTime`
-  - `availableSeats` (total seats from assigned tables minus seats allocated to confirmed reservations)
+  - `availableSeats` (total seats from assigned tables minus seats allocated to confirmed reservations and pending waiting list offers)
   - `bookingAllowed`
   - `restrictionReason`
 - **Errors:**
@@ -183,7 +183,13 @@ Retrieves all the slots ordered by start time.
   - `menu` (text, `null` if not defined, see MH-10)
   - `hasTables`
   - `totalSeats`
-  - `tables` (an array of `tableId`, `code`, `seats`)
+  - `bookedSeats` (seats allocated to confirmed reservations)
+  - `temporarilyReservedSeats` (seats temporarily allocated to pending waiting list offers)
+  - `remainingSeats` (`totalSeats - bookedSeats - temporarilyReservedSeats`)
+  - `occupancyPercentage` (percentage of seats allocated to confirmed reservations, rounded to the nearest integer)
+  - `tables` (an array of tables, each containing `tableId`, `code`, `seats`, `bookedSeats`, `temporarilyReservedSeats`, `remainingSeats` and `occupancyPercentage`)
+
+Only confirmed reservations contribute to the occupancy percentage. Pending waiting list offers reduce the available capacity but are not counted as confirmed occupancy.
 
 ```json
 [
@@ -194,9 +200,29 @@ Retrieves all the slots ordered by start time.
     "menu": "**Lunch menu**\n- Polenta\n- Apple strudel",
     "hasTables": true,
     "totalSeats": 8,
+    "bookedSeats": 3,
+    "temporarilyReservedSeats": 2,
+    "remainingSeats": 3,
+    "occupancyPercentage": 38,
     "tables": [
-      { "tableId": 1, "code": "T1", "seats": 4 },
-      { "tableId": 2, "code": "T2", "seats": 4 }
+      {
+        "tableId": 1,
+        "code": "T1",
+        "seats": 4,
+        "bookedSeats": 3,
+        "temporarilyReservedSeats": 0,
+        "remainingSeats": 1,
+        "occupancyPercentage": 75
+      },
+      {
+        "tableId": 2,
+        "code": "T2",
+        "seats": 4,
+        "bookedSeats": 0,
+        "temporarilyReservedSeats": 2,
+        "remainingSeats": 2,
+        "occupancyPercentage": 0
+      }
     ]
   },
   {
@@ -206,6 +232,10 @@ Retrieves all the slots ordered by start time.
     "menu": null,
     "hasTables": false,
     "totalSeats": 0,
+    "bookedSeats": 0,
+    "temporarilyReservedSeats": 0,
+    "remainingSeats": 0,
+    "occupancyPercentage": 0,
     "tables": []
   }
 ]
@@ -247,7 +277,7 @@ If the party does not fit, `available` is `false` and `tableAllocation` is empty
 
 ### GET `/api/slots/:slotId/floor`
 
-Retrieves, in a single call, everything needed to draw the floor map of a slot: who is seated at each table and where each reservation is seated.
+Retrieves, in a single call, everything needed to draw the floor map of a slot: confirmed reservations, pending waiting list offers, and their table allocations.
 
 - **Authentication:** required (role `employee`)
 - **Path parameter:** `slotId`
@@ -256,20 +286,24 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
   - `tables` (all the tables of the slot, ordered by `tableId`), each with:
     - `tableId`, `code`, `seats`
     - `bookedSeats` (seats allocated to confirmed reservations)
-    - `remainingSeats` (`seats - bookedSeats`)
+    - `temporarilyReservedSeats` (seats temporarily allocated to pending waiting list offers)
+    - `remainingSeats` (`seats - bookedSeats - temporarilyReservedSeats`)
     - `overbooked` (always `false`)
-    - `guests` (the reservations seated at the table: `reservationId`, `displayName`, `allocatedSeats`, `hasRequirements`, `hasAllergy`)
-  - `reservations` (the `confirmed` and `waiting` reservations of the slot, ordered by `reservationId`; the cancelled ones are not included), each with:
+    - `guests` (the reservations allocated to the table: `reservationId`, `displayName`, `allocatedSeats`, `status`, `hasRequirements`, `hasAllergy`)
+  - `reservations` (the `confirmed`, `waiting` and `offered` reservations of the slot, ordered by `reservationId`; the cancelled ones are not included), each with:
     - `reservationId`
     - `displayName` (the name of the hiker, or the name of the guest if the hiker is not registered)
     - `phone` (`null` if not available)
     - `isGuest` (boolean, `true` for a hiker not registered)
     - `partySize`
-    - `status` (`confirmed` or `waiting`)
+    - `status` (`confirmed`, `waiting` or `offered`)
     - `editable` (boolean, `true` only for `confirmed` reservations)
     - `hasRequirements`, `hasAllergy`
     - `requirements` (an array of `id`, `peopleCount`, `description`, `isAllergy`)
-    - `allocation` (the tables where the party is seated: `tableId`, `tableCode`, `seats`)
+    - `allocation` (the tables allocated to the party: `tableId`, `tableCode`, `seats`; empty for waiting reservations)
+
+Pending offers must be visually distinguished from confirmed reservations. Their seats are temporarily reserved and cannot be assigned to other reservations. Waiting and offered reservations cannot be edited by the employee.
+
 ```json
 {
   "slot": {
@@ -283,23 +317,27 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
       "tableId": 1,
       "code": "T1",
       "seats": 4,
-      "bookedSeats": 4,
+      "bookedSeats": 2,
+      "temporarilyReservedSeats": 2,
       "remainingSeats": 0,
       "overbooked": false,
       "guests": [
-        { "reservationId": 4, "displayName": "Edward Coles", "allocatedSeats": 4, "hasRequirements": true, "hasAllergy": false }
-      ]
-    },
-    {
-      "tableId": 3,
-      "code": "T3",
-      "seats": 6,
-      "bookedSeats": 5,
-      "remainingSeats": 1,
-      "overbooked": false,
-      "guests": [
-        { "reservationId": 5, "displayName": "Anna Winden", "allocatedSeats": 2, "hasRequirements": false, "hasAllergy": false },
-        { "reservationId": 6, "displayName": "Bruno Ryn", "allocatedSeats": 3, "hasRequirements": false, "hasAllergy": false }
+        {
+          "reservationId": 4,
+          "displayName": "Edward Coles",
+          "allocatedSeats": 2,
+          "status": "confirmed",
+          "hasRequirements": false,
+          "hasAllergy": false
+        },
+        {
+          "reservationId": 9,
+          "displayName": "Mario Rossi",
+          "allocatedSeats": 2,
+          "status": "offered",
+          "hasRequirements": false,
+          "hasAllergy": false
+        }
       ]
     }
   ],
@@ -309,17 +347,29 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
       "displayName": "Edward Coles",
       "phone": "+393451234567",
       "isGuest": false,
-      "partySize": 8,
+      "partySize": 2,
       "status": "confirmed",
       "editable": true,
-      "hasRequirements": true,
+      "hasRequirements": false,
       "hasAllergy": false,
-      "requirements": [
-        { "id": 3, "peopleCount": 1, "description": "lactose free", "isAllergy": false }
-      ],
+      "requirements": [],
       "allocation": [
-        { "tableId": 1, "tableCode": "T1", "seats": 4 },
-        { "tableId": 2, "tableCode": "T2", "seats": 4 }
+        { "tableId": 1, "tableCode": "T1", "seats": 2 }
+      ]
+    },
+    {
+      "reservationId": 9,
+      "displayName": "Mario Rossi",
+      "phone": "3331234567",
+      "isGuest": false,
+      "partySize": 2,
+      "status": "offered",
+      "editable": false,
+      "hasRequirements": false,
+      "hasAllergy": false,
+      "requirements": [],
+      "allocation": [
+        { "tableId": 1, "tableCode": "T1", "seats": 2 }
       ]
     }
   ]
@@ -378,6 +428,10 @@ Creates a slot without tables.
   "menu": null,
   "hasTables": false,
   "totalSeats": 0,
+  "bookedSeats": 0,
+  "temporarilyReservedSeats": 0,
+  "remainingSeats": 0,
+  "occupancyPercentage": 0,
   "tables": []
 }
 ```
@@ -471,6 +525,7 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
 ### PUT `/api/slots/:slotId/allocations`
 
 Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only until the slot starts. A table cannot have more people than seats.
+Only confirmed reservations can be rearranged. Seats temporarily reserved for pending waiting list offers must be preserved and are included in the table capacity checks.
 
 - **Authentication:** required (role `employee`)
 - **Path parameter:** `slotId`
@@ -525,7 +580,7 @@ An email with the updated details (including the tables) is sent to each registe
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `SLOT_ALREADY_STARTED`
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (a table would have more people than seats)
+  - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
 
 ### DELETE `/api/slots/:slotId/menu`
 
@@ -543,6 +598,33 @@ Removes the menu of a slot that has not started yet.
 
 ## Reservations
 
+### Reservation statuses
+
+A reservation can have one of the following statuses:
+
+- `confirmed`: the reservation is confirmed and its seats are allocated.
+- `waiting`: the hiker has joined the waiting list. No seats are allocated.
+- `offered`: seats have become available and are temporarily allocated to the reservation while the hiker's acceptance is pending.
+- `cancelled`: the reservation has been cancelled and no seats are allocated.
+
+Both confirmed reservations and pending waiting list offers reduce seat availability. Only confirmed reservations contribute to the occupancy percentage.
+
+Waiting list reservations and pending offers cannot be modified through the reservation update endpoint. They can be withdrawn by the hiker.
+
+When processing the waiting list, the system selects the largest compatible party first. For parties of the same size, older requests have priority. Multiple offers can be pending simultaneously if enough seats are available.
+
+An offer is valid for at most 6 hours and cannot remain valid beyond the beginning of the slot.
+
+#### Offers: notifications, acceptance and expiry
+
+- When an offer is created, an email is sent to the hiker after the transaction commits, with the slot, the party size, the temporarily reserved tables and the deadline (`expiresAt`). The time of the email is saved in `waiting_list_offers.email_sent_at`: an email that could not be sent is retried at the next run of the background job.
+- The hiker accepts the offer with `POST /api/reservations/:reservationId/accept-offer` (the seats are already allocated: the reservation becomes `confirmed`), or withdraws it with `DELETE /api/reservations/:reservationId`.
+- A background job runs every minute (more often with `WAITING_LIST_TIME_SCALE > 1`) and, in a single transaction:
+  1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
+  2. cancels the expired offers (status `cancelled`, seats released);
+  3. processes the waiting list of every future slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`).
+  After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
+
 ### GET `/api/reservations`
 
 Retrieves all the reservations of the authenticated user, to choose the one to change.
@@ -553,10 +635,11 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
   - `slotId`
   - `startAt` and `endAt` of the slot (ISO 8601, UTC)
   - `partySize`
-  - `status` (`confirmed`, `waiting` or `cancelled`)
+  - `status` (`confirmed`, `waiting`, `offered` or `cancelled`)
   - `createdAt` (when the reservation was made)
   - `requirements` (an array of `id`, `peopleCount`, `description`, `isAllergy`). The `id` is used to update or remove the requirement
-  - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`)
+  - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`; empty for waiting and cancelled reservations, temporarily reserved for offered reservations)
+  - `offer` (only for `offered` reservations, otherwise `null`): `offeredAt` and `expiresAt` (ISO 8601, UTC), the deadline to accept the offer
 
 ```json
 [
@@ -574,7 +657,25 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
     ],
     "tableAllocation": [
       { "tableId": 2, "tableCode": "T2", "allocatedSeats": 4 }
-    ]
+    ],
+    "offer": null
+  },
+  {
+    "reservationId": 12,
+    "slotId": 3,
+    "startAt": "2026-11-04T17:30:00.000Z",
+    "endAt": "2026-11-04T19:00:00.000Z",
+    "partySize": 2,
+    "status": "offered",
+    "createdAt": "2026-11-02T09:00:00.000Z",
+    "requirements": [],
+    "tableAllocation": [
+      { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
+    ],
+    "offer": {
+      "offeredAt": "2026-11-03T08:00:00.000Z",
+      "expiresAt": "2026-11-03T14:00:00.000Z"
+    }
   }
 ]
 ```
@@ -592,12 +693,12 @@ Retrieves the full detail of a reservation (also of a guest, or a cancelled one)
   - `reservationId`, `slotId`
   - `startAt` and `endAt` of the slot (ISO 8601, UTC)
   - `partySize`
-  - `status` (`confirmed`, `waiting` or `cancelled`)
+  - `status` (`confirmed`, `waiting`, `offered` or `cancelled`)
   - `createdAt`
   - `createdBy` (`userId`, `name`: who made the reservation, the hiker or an employee)
   - `hiker` (`userId`, `isGuest`, `name`, `email`, `phone`, `notes`, `emergencyContact`). For a guest `userId` is `null`, `isGuest` is `true`, and `email`, `notes` and `emergencyContact` are `null`
   - `requirements` (an array of `id`, `peopleCount`, `description`, `isAllergy`)
-  - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`; empty if the reservation is cancelled)
+  - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`; empty for waiting and cancelled reservations, temporarily reserved for offered reservations)
 ```json
 {
   "reservationId": 4,
@@ -704,7 +805,98 @@ If `requirements` is omitted, the response does not include that field.
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
-  - `409 Conflict` — `ALREADY_BOOKED`
+  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
+
+### POST `/api/reservations/waiting-list`
+
+Creates a waiting list reservation for the authenticated hiker when the selected slot cannot accommodate the requested party.
+
+The reservation is saved with status `waiting`, without allocating any seats. The party size may exceed the current total capacity of the slot, since the capacity may be increased later.
+
+- **Authentication:** required (role `hiker`).
+- **Request body:** `slotId` and `partySize` must be positive integers. The slot must start in at least 2 hours.
+
+`requirements` is optional and follows the same validation rules as `POST /api/reservations`.
+
+```json
+{
+  "slotId": 1,
+  "partySize": 8,
+  "requirements": [
+    {
+      "peopleCount": 1,
+      "description": "vegetarian",
+      "isAllergy": false
+    }
+  ]
+}
+```
+
+- **Response:** `201 Created`
+
+```json
+{
+  "reservationId": 9,
+  "slotId": 1,
+  "partySize": 8,
+  "status": "waiting",
+  "requirements": [
+    {
+      "peopleCount": 1,
+      "description": "vegetarian",
+      "isAllergy": false
+    }
+  ],
+  "tableAllocation": []
+}
+```
+
+If `requirements` is omitted, the response does not include that field.
+
+No seats are allocated when joining the waiting list.
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT`
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker)
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `BOOKING_TOO_LATE` (the slot starts in less than 2 hours)
+  - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation for the slot)
+  - `409 Conflict` — `SEATS_AVAILABLE` (the requested party can be accommodated through a regular reservation)
+
+### POST `/api/reservations/:reservationId/accept-offer`
+
+Accepts a pending waiting list offer. The seats are already temporarily allocated to the reservation, so the allocation is not recalculated: the status changes from `offered` to `confirmed`.
+
+- **Authentication:** required (role `hiker`, owner of the reservation).
+- **Path parameter:** `reservationId` (positive integer).
+- **Request body:** empty.
+- **Response:** `200 OK` — the confirmed reservation:
+
+```json
+{
+  "reservationId": 12,
+  "slotId": 3,
+  "partySize": 2,
+  "status": "confirmed",
+  "requirements": [
+    { "id": 7, "peopleCount": 1, "description": "vegetarian", "isAllergy": false }
+  ],
+  "tableAllocation": [
+    { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
+  ]
+}
+```
+
+A booking confirmation email is sent to the hiker.
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT`
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker, or the reservation is not theirs)
+  - `404 Not Found` — `RESERVATION_NOT_FOUND`
+  - `409 Conflict` — `OFFER_NOT_PENDING` (the reservation is not `offered`: still waiting, already confirmed or cancelled)
+  - `409 Conflict` — `OFFER_EXPIRED` (the deadline has passed or the slot has started; the reservation is cancelled by the background job)
 
 ### POST `/api/reservations` (employee)
 
@@ -790,12 +982,16 @@ A confirmation email is sent to the registered hiker (also to a new one, but the
   - `404 Not Found` — `HIKER_NOT_FOUND` (`userId` does not exist or is not a hiker)
   - `409 Conflict` — `BOOKING_TOO_LATE` (the slot has already started)
   - `409 Conflict` — `NO_AVAILABILITY`
-  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed` or `waiting` reservation for the slot)
+  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
   - `409 Conflict` — `EMAIL_ALREADY_USED` (new hiker with an email already registered)
 
 ### PATCH `/api/reservations/:reservationId` (hiker)
 
-Modifies an existing reservation owned by the authenticated user. Changing the slot or party size recalculates the table allocation atomically. If the new party does not fit, nothing is changed and the reservation keeps its slot, its party size and its tables. Changes are admitted until 48 hours before the start of the booked slot, otherwise `EDIT_WINDOW_EXPIRED`.
+Modifies an existing confirmed reservation owned by the authenticated user. Changing the slot or party size recalculates the table allocation atomically. If the new party does not fit, nothing is changed and the reservation keeps its slot, its party size and its tables. Changes are admitted until 48 hours before the start of the booked slot, otherwise `EDIT_WINDOW_EXPIRED`.
+
+Waiting list reservations and pending offers cannot be modified.
+
+If the modification releases seats by reducing the party size or moving the reservation to another slot, the waiting list of the original slot is automatically processed within the same transaction.
 
 - **Authentication:** required.
 - **Path parameter:** `reservationId` (positive integer).
@@ -859,15 +1055,19 @@ Modifies an existing reservation owned by the authenticated user. Changing the s
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `404 Not Found` — `REQUIREMENT_NOT_FOUND`
-  - `409 Conflict` — `RESERVATION_NOT_EDITABLE`
+  - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
   - `409 Conflict` — `EDIT_WINDOW_EXPIRED`
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
-  - `409 Conflict` — `ALREADY_BOOKED`
+  - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation in the target slot)
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
 The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies, choose the tables.
+
+If the modification releases seats by reducing the party size or moving the reservation to another slot, the waiting list of the original slot is automatically processed within the same transaction.
+
+Seats temporarily reserved for pending waiting list offers cannot be used when modifying the allocation of a confirmed reservation.
 
 - **Authentication:** required (role `employee`).
 - **Differences from the hiker:**
@@ -876,7 +1076,7 @@ The same endpoint described above for the hiker, with a different behavior when 
   - the optional `allocation` field is accepted;
   - the response is the full detail of the reservation (same as `GET /api/reservations/:reservationId`) plus `overbookedTables`.
 - **Request body:** at least one of `slotId`, `partySize`, `requirements`, `allocation`.
-  - `slotId` (positive integer): moves the reservation to another slot that has not started yet (the registered hiker must not already hae a `confirmed` or `waiting` reservation in the target slot).
+  - `slotId` (positive integer): moves the reservation to another slot that has not started yet (the registered hiker must not already have a `confirmed`, `waiting` or `offered` reservation in the target slot).
   - `partySize` (positive integer)
   - `requirements` (`add`, `update`, `remove`, same format and rules of the hiker). The people with requirements cannot exceed the new `partySize`.
   - `allocation` (optional): the final seating of the whole party, an array of `tableId` and `seats`. The sum of `seats` must be equal to the new `partySize`, and the tables must belong to the slot.
@@ -950,17 +1150,29 @@ An email with the updated details (including the tables) is sent to the register
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
   - `409 Conflict` — `SLOT_ALREADY_STARTED` (the current slot of the reservation has already started)
   - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
-  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed or waiting reservation in the target slot)
+  - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed, waiting or offered reservation in the target slot)
   - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (a table would have more people than seats)
+  - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
 
 ### DELETE `/api/reservations/:reservationId`
 
-Cancels a reservation owned by the authenticated hiker and releases its tables. The reservation is kept with status `cancelled`. A cancellation email is sent to the hiker.
+Cancels a confirmed reservation or withdraws a waiting list reservation or a pending offer. The reservation is kept in the database with status `cancelled` and any allocated seats are released.
 
-- **Authentication:** required.
-- **Path parameter:** `reservationId`
+Hikers can only cancel or withdraw their own reservations, while wardens can cancel any reservation.
+
+The cancellation is allowed only before the beginning of the slot.
+
+If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction, and the emails of the new offers are sent after the commit.
+
+When the slot starts, the `waiting` and `offered` reservations still pending are cancelled automatically by the background job, without any email.
+
+A cancellation email is sent only when the previous status of the reservation was `confirmed`.
+
+- **Authentication:** required (role `hiker` or `warden`).
+- **Path parameter:** `reservationId` (positive integer).
+- **Request body:** optional `reason` (string, used only when the authenticated user is a warden).
 - **Response:** `200 OK`
+
 ```json
 {
   "reservationId": 9,
@@ -971,63 +1183,10 @@ Cancels a reservation owned by the authenticated hiker and releases its tables. 
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT`
   - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs)
+  - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs, or an unauthorized role)
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (the reservation is already cancelled)
-
-## Tables
-
-### GET `/api/tables`
-
-Retrieves the catalog of table types.
-
-- **Authentication:** required (role `employee`).
-- **Response:** `200 OK` — an array of tables ordered by code and seats, containing:
-  - `tableId`
-  - `code`
-  - `seats`
-- **Errors:**
-  - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN`
-
-### POST `/api/tables`
-
-Adds a new table type to the catalog.
-
-- **Authentication:** required (role `employee`).
-- **Request body:** `code` is a non-empty string of at most 20 characters, `seats` an integer between 1 and 100.
-
-```json
-{
-  "code": "T1",
-  "seats": 6
-}
-```
-
-- **Response:** `201 Created`
-
-```json
-{
-  "tableId": 8,
-  "code": "T1",
-  "seats": 6
-}
-```
-
-- **Errors:**
-  - `400 Bad Request` — `INVALID_INPUT`
-  - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN`
-  - `409 Conflict` — `TABLE_ALREADY_EXISTS` (same code and seats already in the catalog)
-
-
-
-
-The menu of a slot is a free text with basic Markdown formatting, stored as it is and rendered by the frontend:
-- `**bold**` and `*italic*`
-- item lists with `- item`, sub-items indented by two spaces (`  - sub-item`)
-
-The menu is returned in `GET /api/slots/capacity`, it is `null` if not defined. `POST /api/slots/copy-week` copies the menus too when `copyMenu` is `true` (default).
+  - `409 Conflict` — `RESERVATION_ALREADY_STARTED` (the slot has already started)
 
 
 ## Hikes
