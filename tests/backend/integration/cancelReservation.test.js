@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, DAO, transactions and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3106;
+const PORT = 3203;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Demo data: Anna owns reservation 1 (slot 1, tables), Bruno's reservation 7 is already cancelled.

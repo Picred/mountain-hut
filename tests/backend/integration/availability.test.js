@@ -9,13 +9,14 @@ import { DatabaseSync } from 'node:sqlite';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3104;
+const PORT = 3202;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Demo data: slot 1 (tomorrow) has free seats on T2 (4), T3 (1, shared with Anna's party) and T5 (2);
 // slot 4 (in two days) is empty with T1 (4) and T3 (6).
 const ANNA = 'anna@mountainhut.test';
 const EMPLOYEE = 'employee@mountainhut.test';
+const WARDEN = 'warden@mountainhut.test';
 
 let tmpDir;
 let db;
@@ -72,6 +73,8 @@ beforeAll(async () => {
   execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
   db = new DatabaseSync(dbPath);
+  // waits for the writes of the backend instead of failing with "database is locked"
+  db.exec('PRAGMA busy_timeout = 5000');
   seed = db.prepare(`
     SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
            (SELECT MAX(slot_id) FROM slots) AS slotId,
@@ -81,7 +84,7 @@ beforeAll(async () => {
   server = await startServer(dbPath);
 
   // logged in once for the whole file: every login hashes the password (scrypt), which is slow
-  [cookies.anna, cookies.employee] = await Promise.all([login(ANNA), login(EMPLOYEE)]);
+  [cookies.anna, cookies.employee, cookies.warden] = await Promise.all([login(ANNA), login(EMPLOYEE), login(WARDEN)]);
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -157,18 +160,20 @@ describe('GET /api/slots/:slotId/availability', () => {
     ]);
   });
 
-  it('closes the slot to hikers 2 hours before it starts, but not to employees', async () => {
+  it('closes the slot to hikers 2 hours before it starts, but not to employees and wardens', async () => {
     const slotId = createSlot(1, [1]);
 
-    const [asHiker, asEmployee] = await Promise.all([
+    const [asHiker, asEmployee, asWarden] = await Promise.all([
       checkAvailability(slotId, 2),
       checkAvailability(slotId, 2, cookies.employee),
+      checkAvailability(slotId, 2, cookies.warden),
     ]);
 
     expect(asHiker).toMatchObject({ status: 200, body: { available: false, tableAllocation: [] } });
     expect(asEmployee.body).toMatchObject({
       available: true, tableAllocation: [{ tableId: 1, tableCode: 'T1', allocatedSeats: 2 }],
     });
+    expect(asWarden).toEqual(asEmployee);
   });
 
   it('proposes the same seating the booking then assigns, and updates after the booking', async () => {

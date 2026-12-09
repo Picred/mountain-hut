@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, passport, session, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3102;
+const PORT = 3201;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Demo user (password "password")
@@ -60,6 +60,8 @@ beforeAll(async () => {
   execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
   db = new DatabaseSync(dbPath);
+  // waits for the writes of the backend instead of failing with "database is locked"
+  db.exec('PRAGMA busy_timeout = 5000');
   seedUserId = db.prepare('SELECT MAX(user_id) AS id FROM users').get().id;
 
   server = await startServer(dbPath);
@@ -145,7 +147,7 @@ describe('/api/sessions', () => {
     expect(logout.status).toBe(401);
   });
 
-  it('logs in, keeps the user in the session and invalidates it at logout', async () => {
+  it('logs in every role, keeps the user in the session and invalidates it at logout', async () => {
     const res = await login(ANNA.email, 'password');
 
     expect(res.status).toBe(201);
@@ -154,6 +156,13 @@ describe('/api/sessions', () => {
 
     expect((await request('DELETE', '/api/sessions/current', { cookie: res.cookie })).status).toBe(204);
     expect((await currentUser(res.cookie)).status).toBe(401);
+
+    // every role logs in the same way, with its own role in the session
+    const staff = await Promise.all(['employee@mountainhut.test', 'warden@mountainhut.test'].map((email) => login(email, 'password')));
+    expect(staff.map(({ status, body }) => ({ status, role: body.role }))).toEqual([
+      { status: 201, role: 'employee' },
+      { status: 201, role: 'warden' },
+    ]);
   });
 });
 

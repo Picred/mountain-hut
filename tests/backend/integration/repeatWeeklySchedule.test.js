@@ -10,23 +10,27 @@ import { once } from 'node:events';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, passport, session, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3107;
+const PORT = 3210;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Demo users (password "password")
 const EMPLOYEE = 'employee@mountainhut.test';
+const WARDEN = 'warden@mountainhut.test';
 const HIKER = { userId: 3, email: 'anna@mountainhut.test' };
 
 let tmpDir;
 let db;
 let server;
 let seed;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
         const proc = spawn('node', ['index.js'], {
             cwd: BACKEND_DIR,
-            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
+            // real hours for the alerts job, whatever backend/.env sets for demos:
+            // scaled, the job writes to the database every second while the tests run
+            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MISSING_HIKE_TIME_SCALE: '1' },
         });
         proc.stdout.on('data', (chunk) => {
             if (chunk.toString().includes('backend running')) resolve(proc);
@@ -142,12 +146,16 @@ beforeAll(async () => {
 
     db = new DatabaseSync(dbPath);
     db.exec('PRAGMA foreign_keys = ON'); // needed for the CASCADE on slot_tables
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare(`
         SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
                (SELECT MAX(slot_id) FROM slots) AS slotId
     `).get();
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.employee, cookies.hiker, cookies.warden] = await Promise.all([loginAs(EMPLOYEE), loginAs(HIKER.email), loginAs(WARDEN)]);
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -165,201 +173,120 @@ afterAll(async () => {
     rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
+// Body of a copy from the source week to the week `weeksFromNow`
+const weeks = (to, from = SOURCE) => ({ fromDate: localDate(weekDay(from, 0)), toDate: localDate(weekDay(to, 0)) });
+
 describe('POST /api/slots/copy-week', () => {
-    describe('201 Created', () => {
-        it('copies the slots and the tables, not the menu (example of the documentation)', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            const { lunch, dinner, empty } = createSourceWeek();
+    it('copies the slots of a week into another one, before or after, with or without tables and menu', async () => {
+        const { lunch, dinner, empty } = createSourceWeek();
+        const source = [lunch, dinner, empty];
+        const PAST = -5;
 
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(TARGET, 0)),
-                copyTables: true,
-                copyMenu: false,
-            }, cookie);
+        // every copy goes to a different week; copies are transactions, run one at a time by the backend
+        const [docExample, defaults, slotsOnly, anyDay, earlier, past] = await Promise.all([
+            copyWeek({ ...weeks(TARGET), copyTables: true, copyMenu: false }, cookies.employee),
+            // the warden can copy a week too
+            copyWeek(weeks(TARGET + 1), cookies.warden),
+            copyWeek({ ...weeks(TARGET + 2), copyTables: false, copyMenu: false }, cookies.employee),
+            // any day of the two weeks: a Sunday and a Thursday
+            copyWeek({ fromDate: localDate(weekDay(SOURCE, 6)), toDate: localDate(weekDay(TARGET + 3, 3)) }, cookies.employee),
+            copyWeek(weeks(SOURCE - 3), cookies.employee),
+            copyWeek(weeks(PAST), cookies.employee),
+        ]);
 
-            expect(res.status).toBe(201);
-            expect(res.body).toMatchObject({
-                fromWeek: localDate(weekDay(SOURCE, 0)),
-                toWeek: localDate(weekDay(TARGET, 0)),
-                copyTables: true,
-                copyMenu: false,
-                skipped: [],
-            });
-
-            // Same local day of the week and time, one week later; the slot without tables is copied too
-            expect(res.body.created).toHaveLength(3);
-            expect(res.body.created.map(({ startAt, endAt }) => ({ startAt, endAt }))).toEqual(
-                [lunch, dinner, empty].map((s) => ({ startAt: shiftWeeks(s.startAt, 1), endAt: shiftWeeks(s.endAt, 1) })),
-            );
-
-            const [newLunch, newDinner, newEmpty] = res.body.created;
-            expect(newLunch).toMatchObject({ hasTables: true, totalSeats: 8 });
-            expect(newLunch.tables.map((t) => t.tableId)).toEqual([1, 2]);
-            expect(newDinner).toMatchObject({ hasTables: true, totalSeats: 6 });
-            expect(newEmpty).toMatchObject({ hasTables: false, totalSeats: 0, tables: [] });
-
-            // DB: new slots in the target week, with the tables and without the menu
-            expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual(res.body.created.map((s) => s.slotId));
-            expect(tablesOf(newLunch.slotId)).toEqual([1, 2]);
-            expect(tablesOf(newDinner.slotId)).toEqual([3]);
-            expect(menuOf(newLunch.slotId)).toBeNull();
-
-            // The source week is unchanged
-            expect(slotsOfWeek(SOURCE).map((s) => s.slotId)).toEqual([lunch.slotId, dinner.slotId, empty.slotId]);
-            expect(menuOf(lunch.slotId)).toBe('**Lunch menu**\n- Soup');
+        // Example of the documentation: slots and tables, not the menu
+        expect(docExample.status).toBe(201);
+        expect(docExample.body).toMatchObject({
+            fromWeek: localDate(weekDay(SOURCE, 0)),
+            toWeek: localDate(weekDay(TARGET, 0)),
+            copyTables: true,
+            copyMenu: false,
+            skipped: [],
         });
+        // Same local day of the week and time, one week later; the slot without tables is copied too
+        expect(docExample.body.created.map(({ startAt, endAt }) => ({ startAt, endAt }))).toEqual(
+            source.map((s) => ({ startAt: shiftWeeks(s.startAt, 1), endAt: shiftWeeks(s.endAt, 1) })),
+        );
+        const [newLunch, newDinner, newEmpty] = docExample.body.created;
+        expect(newLunch).toMatchObject({ hasTables: true, totalSeats: 8 });
+        expect(newLunch.tables.map((t) => t.tableId)).toEqual([1, 2]);
+        expect(newDinner).toMatchObject({ hasTables: true, totalSeats: 6 });
+        expect(newEmpty).toMatchObject({ hasTables: false, totalSeats: 0, tables: [] });
+        expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual(docExample.body.created.map((s) => s.slotId));
+        expect(tablesOf(newLunch.slotId)).toEqual([1, 2]);
+        expect(tablesOf(newDinner.slotId)).toEqual([3]);
+        expect(menuOf(newLunch.slotId)).toBeNull();
 
-        it('copies tables and menu by default when copyTables and copyMenu are omitted', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
+        // By default tables and menu are copied too
+        expect(defaults.status).toBe(201);
+        expect(defaults.body).toMatchObject({ copyTables: true, copyMenu: true });
+        const [defLunch, defDinner, defEmpty] = defaults.body.created;
+        expect(tablesOf(defLunch.slotId)).toEqual([1, 2]);
+        expect(menuOf(defLunch.slotId)).toBe('**Lunch menu**\n- Soup');
+        expect(menuOf(defDinner.slotId)).toBeNull();
+        expect(menuOf(defEmpty.slotId)).toBeNull();
 
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(TARGET, 0)),
-            }, cookie);
+        // Only the slots
+        expect(slotsOnly.status).toBe(201);
+        expect(slotsOnly.body.created).toHaveLength(3);
+        for (const slot of slotsOnly.body.created) {
+            expect(slot).toMatchObject({ hasTables: false, totalSeats: 0, tables: [] });
+            expect(tablesOf(slot.slotId)).toEqual([]);
+            expect(menuOf(slot.slotId)).toBeNull();
+        }
 
-            expect(res.status).toBe(201);
-            expect(res.body).toMatchObject({ copyTables: true, copyMenu: true });
+        // Any day of the weeks identifies the whole week
+        expect(anyDay.status).toBe(201);
+        expect(anyDay.body).toMatchObject({ fromWeek: localDate(weekDay(SOURCE, 0)), toWeek: localDate(weekDay(TARGET + 3, 0)) });
+        expect(anyDay.body.created).toHaveLength(3);
 
-            const [newLunch, newDinner, newEmpty] = res.body.created;
-            expect(tablesOf(newLunch.slotId)).toEqual([1, 2]);
-            expect(menuOf(newLunch.slotId)).toBe('**Lunch menu**\n- Soup');
-            expect(menuOf(newDinner.slotId)).toBeNull();
-            expect(menuOf(newEmpty.slotId)).toBeNull();
-        });
+        // A week before the source one
+        expect(earlier.status).toBe(201);
+        expect(earlier.body.toWeek).toBe(localDate(weekDay(SOURCE - 3, 0)));
+        expect(earlier.body.created[0].startAt).toBe(shiftWeeks(lunch.startAt, -3));
+        expect(slotsOfWeek(SOURCE - 3)).toHaveLength(3);
 
-        it('copies only the slots when copyTables and copyMenu are false', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
+        // A week in the past: nothing is created (200), every slot is skipped
+        expect(past.status).toBe(200);
+        expect(past.body).toMatchObject({ fromWeek: localDate(weekDay(SOURCE, 0)), toWeek: localDate(weekDay(PAST, 0)), created: [] });
+        expect(past.body.skipped).toEqual(source.map((s) => ({
+            startAt: shiftWeeks(s.startAt, PAST - SOURCE),
+            endAt: shiftWeeks(s.endAt, PAST - SOURCE),
+            reason: 'SLOT_IN_THE_PAST',
+        })));
+        expect(slotsOfWeek(PAST)).toEqual([]);
 
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(TARGET, 0)),
-                copyTables: false,
-                copyMenu: false,
-            }, cookie);
-
-            expect(res.status).toBe(201);
-            expect(res.body.created).toHaveLength(3);
-            for (const slot of res.body.created) {
-                expect(slot).toMatchObject({ hasTables: false, totalSeats: 0, tables: [] });
-                expect(tablesOf(slot.slotId)).toEqual([]);
-                expect(menuOf(slot.slotId)).toBeNull();
-            }
-        });
-
-        it('accepts any day of the source and target weeks', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
-
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 6)), // Sunday
-                toDate: localDate(weekDay(TARGET, 3)),   // Thursday
-            }, cookie);
-
-            expect(res.status).toBe(201);
-            expect(res.body.fromWeek).toBe(localDate(weekDay(SOURCE, 0)));
-            expect(res.body.toWeek).toBe(localDate(weekDay(TARGET, 0)));
-            expect(res.body.created).toHaveLength(3);
-        });
-
-        it('copies into a week before the source week', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            const { lunch } = createSourceWeek();
-            const before = SOURCE - 3;
-
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(before, 0)),
-            }, cookie);
-
-            expect(res.status).toBe(201);
-            expect(res.body.toWeek).toBe(localDate(weekDay(before, 0)));
-            expect(res.body.created[0].startAt).toBe(shiftWeeks(lunch.startAt, -3));
-            expect(slotsOfWeek(before)).toHaveLength(3);
-        });
-
-        it('replaces all the slots of the target week when none has active reservations', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
-
-            // Old target slots: one not overlapping any copied slot, one with only a cancelled reservation
-            const oldMonday = insertSlot(at(weekDay(TARGET, 0), 8), at(weekDay(TARGET, 0), 9), { tableIds: [1], menu: '**Old menu**' });
-            const oldFriday = insertSlot(at(weekDay(TARGET, 4), 15), at(weekDay(TARGET, 4), 16), { tableIds: [2] });
-            const cancelled = insertReservation(oldFriday, 'cancelled');
-
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(TARGET, 0)),
-            }, cookie);
-
-            expect(res.status).toBe(201);
-
-            // Only the copied slots are left in the target week
-            expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual(res.body.created.map((s) => s.slotId));
-            expect(slotExists(oldMonday)).toBe(false);
-            expect(slotExists(oldFriday)).toBe(false);
-            // Tables, menu and the cancelled reservation of the old slots are gone too
-            expect(tablesOf(oldMonday)).toEqual([]);
-            expect(menuOf(oldMonday)).toBeNull();
-            expect(db.prepare('SELECT 1 FROM reservations WHERE reservation_id = ?').get(cancelled)).toBeUndefined();
-        });
+        // The source week is unchanged
+        expect(slotsOfWeek(SOURCE).map((s) => s.slotId)).toEqual(source.map((s) => s.slotId));
+        expect(menuOf(lunch.slotId)).toBe('**Lunch menu**\n- Soup');
     });
 
-    describe('200 OK', () => {
-        it('creates nothing when every slot would fall in the past (SLOT_IN_THE_PAST)', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            const { lunch, dinner, empty } = createSourceWeek();
-            const past = -5;
+    it('replaces all the slots of the target week when none has active reservations', async () => {
+        createSourceWeek();
+        // Old target slots: one not overlapping any copied slot, one with only a cancelled reservation
+        const oldMonday = insertSlot(at(weekDay(TARGET, 0), 8), at(weekDay(TARGET, 0), 9), { tableIds: [1], menu: '**Old menu**' });
+        const oldFriday = insertSlot(at(weekDay(TARGET, 4), 15), at(weekDay(TARGET, 4), 16), { tableIds: [2] });
+        const cancelled = insertReservation(oldFriday, 'cancelled');
 
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 0)),
-                toDate: localDate(weekDay(past, 0)),
-            }, cookie);
+        const res = await copyWeek(weeks(TARGET), cookies.employee);
 
-            expect(res.status).toBe(200);
-            expect(res.body).toMatchObject({
-                fromWeek: localDate(weekDay(SOURCE, 0)),
-                toWeek: localDate(weekDay(past, 0)),
-                created: [],
-            });
-            const weeks = past - SOURCE;
-            expect(res.body.skipped).toEqual([lunch, dinner, empty].map((s) => ({
-                startAt: shiftWeeks(s.startAt, weeks),
-                endAt: shiftWeeks(s.endAt, weeks),
-                reason: 'SLOT_IN_THE_PAST',
-            })));
-            expect(slotsOfWeek(past)).toEqual([]);
-        });
+        expect(res.status).toBe(201);
+        // Only the copied slots are left in the target week
+        expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual(res.body.created.map((s) => s.slotId));
+        expect(slotExists(oldMonday)).toBe(false);
+        expect(slotExists(oldFriday)).toBe(false);
+        // Tables, menu and the cancelled reservation of the old slots are gone too
+        expect(tablesOf(oldMonday)).toEqual([]);
+        expect(menuOf(oldMonday)).toBeNull();
+        expect(db.prepare('SELECT 1 FROM reservations WHERE reservation_id = ?').get(cancelled)).toBeUndefined();
     });
 
-    describe('errors', () => {
-        const body = () => ({
-            fromDate: localDate(weekDay(SOURCE, 0)),
-            toDate: localDate(weekDay(TARGET, 0)),
-        });
-
-        it('returns 401 if the user is not logged in', async () => {
-            createSourceWeek();
-
-            const res = await copyWeek(body());
-
-            expect(res.status).toBe(401);
-            expect(slotsOfWeek(TARGET)).toEqual([]);
-        });
-
-        it('returns 403 if the user is a hiker', async () => {
-            const cookie = await loginAs(HIKER.email);
-            createSourceWeek();
-
-            const res = await copyWeek(body(), cookie);
-
-            expect(res.status).toBe(403);
-            expect(slotsOfWeek(TARGET)).toEqual([]);
-        });
-
-        it.each([
+    it('rejects anonymous users, hikers and invalid requests, changing nothing', async () => {
+        createSourceWeek();
+        const EMPTY_SOURCE = 20;
+        // The target week of the copy from an empty week has a slot: it must not be deleted
+        const old = insertSlot(at(weekDay(EMPTY_SOURCE + 1, 2), 12), at(weekDay(EMPTY_SOURCE + 1, 2), 13));
+        const invalid = [
             ['fromDate is missing', { fromDate: undefined }],
             ['toDate is missing', { toDate: undefined }],
             ['fromDate is not YYYY-MM-DD', { fromDate: '16/11/2026' }],
@@ -367,66 +294,52 @@ describe('POST /api/slots/copy-week', () => {
             ['fromDate is a date-time', { fromDate: '2026-11-16T10:00:00Z' }],
             ['copyTables is not a boolean', { copyTables: 'false' }],
             ['copyMenu is not a boolean', { copyMenu: 1 }],
-        ])('returns 400 INVALID_INPUT if %s', async (_, override) => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
+        ];
 
-            const res = await copyWeek({ ...body(), ...override }, cookie);
+        const [anonymous, hiker, sameWeek, emptySource, ...results] = await Promise.all([
+            copyWeek(weeks(TARGET)),
+            copyWeek(weeks(TARGET), cookies.hiker),
+            copyWeek({ fromDate: localDate(weekDay(SOURCE, 1)), toDate: localDate(weekDay(SOURCE, 5)) }, cookies.employee),
+            copyWeek(weeks(EMPTY_SOURCE + 1, EMPTY_SOURCE), cookies.employee),
+            ...invalid.map(([, override]) => copyWeek({ ...weeks(TARGET), ...override }, cookies.employee)),
+        ]);
 
-            expect(res.status).toBe(400);
-            expect(res.body).toEqual({ error: 'INVALID_INPUT' });
-            expect(slotsOfWeek(TARGET)).toEqual([]);
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        expect(sameWeek).toMatchObject({ status: 400, body: { error: 'SOURCE_WEEK_IN_TARGET_WEEKS' } });
+        expect(emptySource).toMatchObject({ status: 400, body: { error: 'NO_SLOTS_TO_COPY' } });
+        invalid.forEach(([label], i) => {
+            expect({ label, status: results[i].status, body: results[i].body }).toEqual({ label, status: 400, body: { error: 'INVALID_INPUT' } });
         });
 
-        it('returns 400 SOURCE_WEEK_IN_TARGET_WEEKS if both dates are in the same week', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            createSourceWeek();
+        expect(slotsOfWeek(TARGET)).toEqual([]);
+        expect(slotsOfWeek(SOURCE)).toHaveLength(3);
+        expect(slotsOfWeek(EMPTY_SOURCE + 1).map((s) => s.slotId)).toEqual([old]);
+    });
 
-            const res = await copyWeek({
-                fromDate: localDate(weekDay(SOURCE, 1)),
-                toDate: localDate(weekDay(SOURCE, 5)),
-            }, cookie);
-
-            expect(res.status).toBe(400);
-            expect(res.body).toEqual({ error: 'SOURCE_WEEK_IN_TARGET_WEEKS' });
-            expect(slotsOfWeek(SOURCE)).toHaveLength(3);
+    it('returns 409 SLOT_HAS_RESERVATIONS and changes nothing if a target slot has a confirmed or waiting reservation', async () => {
+        createSourceWeek();
+        const targets = ['confirmed', 'waiting'].map((status, i) => {
+            const week = TARGET + i;
+            const free = insertSlot(at(weekDay(week, 0), 8), at(weekDay(week, 0), 9), { tableIds: [1] });
+            const reserved = insertSlot(at(weekDay(week, 5), 12), at(weekDay(week, 5), 13), { tableIds: [2], menu: '**Reserved menu**' });
+            insertReservation(reserved, status);
+            return { status, week, free, reserved };
         });
 
-        it('returns 400 NO_SLOTS_TO_COPY if the source week has no slots', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            // The target week has a slot: it must not be deleted
-            const old = insertSlot(at(weekDay(TARGET, 2), 12), at(weekDay(TARGET, 2), 13));
+        const results = await Promise.all(targets.map(({ week }) => copyWeek(weeks(week), cookies.employee)));
 
-            const res = await copyWeek(body(), cookie);
-
-            expect(res.status).toBe(400);
-            expect(res.body).toEqual({ error: 'NO_SLOTS_TO_COPY' });
-            expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual([old]);
+        targets.forEach(({ status, week, free, reserved }, i) => {
+            const res = results[i];
+            expect({ status, code: res.status }).toEqual({ status, code: 409 });
+            expect(res.body.error).toMatch(/^SLOT_HAS_RESERVATIONS/);
+            expect(res.body.error).toContain(`slotId: ${reserved}`);
+            expect(res.body.error).not.toContain(`slotId: ${free}`);
+            // Rolled back: the target week is exactly as before, the free slot was not deleted either
+            expect(slotsOfWeek(week).map((s) => s.slotId)).toEqual([free, reserved]);
+            expect(tablesOf(free)).toEqual([1]);
+            expect(tablesOf(reserved)).toEqual([2]);
+            expect(menuOf(reserved)).toBe('**Reserved menu**');
         });
-
-        it.each(['confirmed', 'waiting'])(
-            'returns 409 SLOT_HAS_RESERVATIONS and changes nothing if a target slot has a %s reservation',
-            async (status) => {
-                const cookie = await loginAs(EMPLOYEE);
-                createSourceWeek();
-
-                const free = insertSlot(at(weekDay(TARGET, 0), 8), at(weekDay(TARGET, 0), 9), { tableIds: [1] });
-                const reserved = insertSlot(at(weekDay(TARGET, 5), 12), at(weekDay(TARGET, 5), 13), { tableIds: [2], menu: '**Reserved menu**' });
-                insertReservation(reserved, status);
-
-                const res = await copyWeek(body(), cookie);
-
-                expect(res.status).toBe(409);
-                expect(res.body.error).toMatch(/^SLOT_HAS_RESERVATIONS/);
-                expect(res.body.error).toContain(`slotId: ${reserved}`);
-                expect(res.body.error).not.toContain(`slotId: ${free}`);
-
-                // Rolled back: the target week is exactly as before, the free slot was not deleted either
-                expect(slotsOfWeek(TARGET).map((s) => s.slotId)).toEqual([free, reserved]);
-                expect(tablesOf(free)).toEqual([1]);
-                expect(tablesOf(reserved)).toEqual([2]);
-                expect(menuOf(reserved)).toBe('**Reserved menu**');
-            },
-        );
     });
 });

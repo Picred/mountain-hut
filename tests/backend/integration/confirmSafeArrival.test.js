@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3110;
+const PORT = 3204;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const ANNA = 'anna@mountainhut.test';
@@ -84,6 +84,8 @@ beforeAll(async () => {
     execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
     db = new DatabaseSync(dbPath);
+    // waits for the writes of the backend instead of failing with "database is locked"
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
 
     server = await startServer(dbPath);

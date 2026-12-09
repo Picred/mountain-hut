@@ -10,11 +10,12 @@ import { once } from 'node:events';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, passport, session, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3103;
+const PORT = 3206;
 const BASE_URL = `http://localhost:${PORT}`;
 
 
 const CARL_empl = "employee@mountainhut.test"
+const WARDEN = 'warden@mountainhut.test';
 const ANNA_hiker = "anna@mountainhut.test"
 
 let tmpDir;
@@ -60,6 +61,8 @@ beforeAll(async () => {
     execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
     db = new DatabaseSync(dbPath);
+    // waits for the writes of the backend instead of failing with "database is locked"
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare(`
     SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
            (SELECT MAX(slot_id) FROM slots) AS slotId,
@@ -70,7 +73,7 @@ beforeAll(async () => {
     server = await startServer(dbPath);
 
     // logged in once for the whole file: every login hashes the password (scrypt), which is slow
-    [cookies.carl, cookies.anna] = await Promise.all([loginAs(CARL_empl), loginAs(ANNA_hiker)]);
+    [cookies.carl, cookies.anna, cookies.warden] = await Promise.all([loginAs(CARL_empl), loginAs(ANNA_hiker), loginAs(WARDEN)]);
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -280,9 +283,10 @@ describe('POST /api/slots/:id/copy-tables', () => {
 });
 
 describe('/api/tables', () => {
-    it('lists the catalogue of table types to employees only', async () => {
-        const [list, anonymous, hiker] = await Promise.all([
+    it('lists the catalogue of table types to employees and wardens only', async () => {
+        const [list, warden, anonymous, hiker] = await Promise.all([
             request('GET', '/api/tables', cookies.carl),
+            request('GET', '/api/tables', cookies.warden),
             request('GET', '/api/tables'),
             request('GET', '/api/tables', cookies.anna),
         ]);
@@ -292,6 +296,7 @@ describe('/api/tables', () => {
         for (const table of list.body) {
             expect(table).toEqual({ tableId: expect.any(Number), code: expect.any(String), seats: expect.any(Number) });
         }
+        expect(warden).toEqual(list);
         expect(anonymous.status).toBe(401);
         expect(hiker.status).toBe(403);
     });
