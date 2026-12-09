@@ -20,6 +20,7 @@ let tmpDir;
 let db;
 let server;
 let seed;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
@@ -86,6 +87,9 @@ beforeAll(async () => {
     seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.anna, cookies.bruno, cookies.carl, cookies.julia] = await Promise.all([ANNA, BRUNO, CARL, JULIA].map(loginAs));
 }, 20000);
 
 afterEach(() => {
@@ -103,140 +107,64 @@ afterAll(async () => {
 });
 
 describe('Confirm Safe Arrival (Backend Integration)', () => {
-    describe('Authentication and role authorization', () => {
-        it('rejects unauthenticated requests with 401', async () => {
-            const listRes = await request('GET', '/api/hikes');
-            expect(listRes.status).toBe(401);
+    const createHike = (cookie, overrides) => request('POST', '/api/hikes', cookie, { ...createHikePayload(), ...overrides });
+    const confirm = (cookie, hikeId) => request('PUT', `/api/hikes/${hikeId}/confirm-arrival`, cookie);
+    const savedStatus = (hikeId) => db.prepare('SELECT status FROM hikes WHERE hike_id = ?').get(hikeId).status;
 
-            const confirmRes = await request('PUT', '/api/hikes/1/confirm-arrival');
-            expect(confirmRes.status).toBe(401);
-        });
+    it('rejects anonymous users, other roles, invalid and unknown hikes', async () => {
+        const [anonymousList, anonymousConfirm, forbidden, invalid, unknown] = await Promise.all([
+            request('GET', '/api/hikes'),
+            confirm(null, 1),
+            Promise.all([cookies.carl, cookies.julia].flatMap((cookie) => [
+                request('GET', '/api/hikes', cookie),
+                confirm(cookie, 1),
+            ])),
+            Promise.all(['0', '-3', 'abc', '2.5'].map((id) => confirm(cookies.anna, id))),
+            confirm(cookies.anna, 999999),
+        ]);
 
-        it.each([
-            ['employee', CARL],
-            ['warden', JULIA],
-        ])('forbids %s from accessing hiker endpoints with 403', async (_role, email) => {
-            const cookie = await loginAs(email);
-
-            const listRes = await request('GET', '/api/hikes', cookie);
-            expect(listRes.status).toBe(403);
-
-            const confirmRes = await request('PUT', '/api/hikes/1/confirm-arrival', cookie);
-            expect(confirmRes.status).toBe(403);
-        });
+        expect(anonymousList.status).toBe(401);
+        expect(anonymousConfirm.status).toBe(401);
+        for (const res of forbidden) expect(res.status).toBe(403);
+        for (const res of invalid) expect(res.status).toBe(400);
+        expect(unknown).toMatchObject({ status: 404, body: { error: 'HIKE_NOT_FOUND' } });
     });
 
-    describe('GET /api/hikes', () => {
-        it('returns only the authenticated hiker hikes, sorted by departure', async () => {
-            const cookieAnna = await loginAs(ANNA);
-            const cookieBruno = await loginAs(BRUNO);
+    it('lists only the hikes of the hiker, sorted by departure, with their ordered passages', async () => {
+        const passages = ['Point 1', 'Point 2', 'Point 3'];
+        // creations are transactions: the backend runs them one at a time
+        const [later, earlier, ofBruno] = await Promise.all([
+            createHike(cookies.anna, { ...createHikePayload(32), destination: 'Later Destination' }),
+            createHike(cookies.anna, { ...createHikePayload(31), destination: 'Earlier Destination', passages }),
+            createHike(cookies.bruno, createHikePayload(33)),
+        ]);
+        for (const res of [later, earlier, ofBruno]) expect(res.status).toBe(201);
 
-            const hikeLater = await request('POST', '/api/hikes', cookieAnna, {
-                ...createHikePayload(32),
-                destination: 'Later Destination',
-            });
-            const hikeEarlier = await request('POST', '/api/hikes', cookieAnna, {
-                ...createHikePayload(31),
-                destination: 'Earlier Destination',
-            });
-            const hikeBruno = await request('POST', '/api/hikes', cookieBruno, {
-                ...createHikePayload(33),
-                destination: 'Bruno Destination',
-            });
+        const res = await request('GET', '/api/hikes', cookies.anna);
 
-            expect(hikeLater.status).toBe(201);
-            expect(hikeEarlier.status).toBe(201);
-            expect(hikeBruno.status).toBe(201);
-
-            const resAnna = await request('GET', '/api/hikes', cookieAnna);
-            expect(resAnna.status).toBe(200);
-
-            const annaHikeIds = resAnna.body.map((h) => h.hikeId);
-            expect(annaHikeIds).toContain(hikeEarlier.body.hikeId);
-            expect(annaHikeIds).toContain(hikeLater.body.hikeId);
-            expect(annaHikeIds).not.toContain(hikeBruno.body.hikeId);
-
-            const earlierIndex = resAnna.body.findIndex((h) => h.hikeId === hikeEarlier.body.hikeId);
-            const laterIndex = resAnna.body.findIndex((h) => h.hikeId === hikeLater.body.hikeId);
-            expect(earlierIndex).toBeLessThan(laterIndex);
-        });
-
-        it('includes ordered passage points for each hike', async () => {
-            const cookie = await loginAs(ANNA);
-            const passages = ['Point 1', 'Point 2', 'Point 3'];
-            const created = await request('POST', '/api/hikes', cookie, {
-                ...createHikePayload(35),
-                passages,
-            });
-            expect(created.status).toBe(201);
-
-            const res = await request('GET', '/api/hikes', cookie);
-            expect(res.status).toBe(200);
-
-            const hike = res.body.find((h) => h.hikeId === created.body.hikeId);
-            expect(hike).toBeDefined();
-            expect(hike.passages).toEqual(passages);
-        });
+        expect(res.status).toBe(200);
+        const ids = res.body.map((h) => h.hikeId);
+        expect(ids).not.toContain(ofBruno.body.hikeId);
+        expect(ids.indexOf(earlier.body.hikeId)).toBeGreaterThanOrEqual(0);
+        expect(ids.indexOf(earlier.body.hikeId)).toBeLessThan(ids.indexOf(later.body.hikeId));
+        expect(res.body.find((h) => h.hikeId === earlier.body.hikeId).passages).toEqual(passages);
     });
 
-    describe('PUT /api/hikes/:hikeId/confirm-arrival', () => {
-        it('transitions a scheduled hike to returned status and persists it', async () => {
-            const cookie = await loginAs(ANNA);
-            const created = await request('POST', '/api/hikes', cookie, createHikePayload(36));
-            expect(created.status).toBe(201);
-            const hikeId = created.body.hikeId;
+    it('confirms the arrival of a scheduled hike only once, and only for its hiker', async () => {
+        const created = await createHike(cookies.anna, createHikePayload(36));
+        expect(created.status).toBe(201);
+        const { hikeId } = created.body;
 
-            const confirmRes = await request('PUT', `/api/hikes/${hikeId}/confirm-arrival`, cookie);
-            expect(confirmRes.status).toBe(200);
+        // another hiker does not even see it
+        expect((await confirm(cookies.bruno, hikeId)).status).toBe(404);
+        expect(savedStatus(hikeId)).toBe('scheduled');
 
-            const dbRow = db.prepare('SELECT status FROM hikes WHERE hike_id = ?').get(hikeId);
-            expect(dbRow.status).toBe('returned');
+        const res = await confirm(cookies.anna, hikeId);
+        expect(res).toMatchObject({ status: 200, body: { hikeId, status: 'returned' } });
+        expect(savedStatus(hikeId)).toBe('returned');
 
-            const listRes = await request('GET', '/api/hikes', cookie);
-            const updatedHike = listRes.body.find((h) => h.hikeId === hikeId);
-            expect(updatedHike.status).toBe('returned');
-        });
-
-        it('returns 409 when the hike has already been confirmed as returned', async () => {
-            const cookie = await loginAs(ANNA);
-            const created = await request('POST', '/api/hikes', cookie, createHikePayload(37));
-            expect(created.status).toBe(201);
-            const hikeId = created.body.hikeId;
-
-            const firstConfirm = await request('PUT', `/api/hikes/${hikeId}/confirm-arrival`, cookie);
-            expect(firstConfirm.status).toBe(200);
-
-            const secondConfirm = await request('PUT', `/api/hikes/${hikeId}/confirm-arrival`, cookie);
-            expect(secondConfirm.status).toBe(409);
-        });
-
-        it('returns 404 when trying to confirm a hike belonging to a different hiker', async () => {
-            const cookieAnna = await loginAs(ANNA);
-            const cookieBruno = await loginAs(BRUNO);
-
-            const annaHike = await request('POST', '/api/hikes', cookieAnna, createHikePayload(38));
-            expect(annaHike.status).toBe(201);
-            const hikeId = annaHike.body.hikeId;
-
-            const brunoConfirm = await request('PUT', `/api/hikes/${hikeId}/confirm-arrival`, cookieBruno);
-            expect(brunoConfirm.status).toBe(404);
-
-            const dbRow = db.prepare('SELECT status FROM hikes WHERE hike_id = ?').get(hikeId);
-            expect(dbRow.status).toBe('scheduled');
-        });
-
-        it('returns 404 if the hike does not exist', async () => {
-            const cookie = await loginAs(ANNA);
-            const res = await request('PUT', '/api/hikes/999999/confirm-arrival', cookie);
-
-            expect(res.status).toBe(404);
-        });
-
-        it.each(['0', '-3', 'abc', '2.5'])('returns 400 for invalid hikeId parameter %s', async (invalidId) => {
-            const cookie = await loginAs(ANNA);
-            const res = await request('PUT', `/api/hikes/${invalidId}/confirm-arrival`, cookie);
-
-            expect(res.status).toBe(400);
-        });
+        const [list, again] = await Promise.all([request('GET', '/api/hikes', cookies.anna), confirm(cookies.anna, hikeId)]);
+        expect(list.body.find((h) => h.hikeId === hikeId).status).toBe('returned');
+        expect(again).toMatchObject({ status: 409, body: { error: 'HIKE_ALREADY_CONFIRMED' } });
     });
 });

@@ -82,13 +82,15 @@ function createSlot(hours, tableIds) {
   return Number(slotId);
 }
 
-// As Anna, books a new slot starting in 72 hours with T1 (4 seats), returns her cookie, the slot and the reservation
+// Session cookies, logged in once for the whole file: every login hashes the password (scrypt), which is slow
+const cookies = {};
+
+// As Anna, books a new slot starting in 72 hours with T1 (4 seats), returns the slot and the reservation
 async function annaBooks(body = { partySize: 2 }) {
   const slotId = createSlot(72, [1]);
-  const cookie = await loginAs(ANNA);
-  const res = await book(cookie, { slotId, ...body });
+  const res = await book(cookies.anna, { slotId, ...body });
   expect(res.status).toBe(201);
-  return { cookie, slotId, reservation: res.body };
+  return { slotId, reservation: res.body };
 }
 
 const savedStatus = (reservationId) =>
@@ -110,6 +112,9 @@ beforeAll(async () => {
   `).get();
 
   server = await startServer(dbPath);
+
+  const users = { anna: ANNA, bruno: BRUNO, edward: EDWARD, employee: EMPLOYEE, warden: WARDEN };
+  await Promise.all(Object.entries(users).map(async ([name, email]) => { cookies[name] = await loginAs(email); }));
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -130,123 +135,113 @@ afterAll(async () => {
   if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 });
 
+// Moves the slot so that it starts in the given minutes (negative: already started)
+const moveSlot = (slotId, minutes) => db.prepare('UPDATE slots SET start_at = ?, end_at = ? WHERE slot_id = ?').run(
+  new Date(Date.now() + minutes * 60 * 1000).toISOString(),
+  new Date(Date.now() + (minutes + 60) * 60 * 1000).toISOString(),
+  slotId
+);
+
 describe('DELETE /api/reservations/:reservationId', () => {
-  it('returns 401 when the user is not logged in', async () => {
-    const res = await cancel(null, 1);
-
-    expect(res.status).toBe(401);
-    expect(savedStatus(1)).toBe('confirmed');
-  });
-
-  it('returns 400 INVALID_INPUT for an invalid reservation id', async () => {
-    const cookie = await loginAs(ANNA);
-
-    for (const reservationId of ['abc', '0', '-1', '1.5']) {
-      const res = await cancel(cookie, reservationId);
-      expect(res.status).toBe(400);
-      expect(res.body.error).toBe('INVALID_INPUT');
-    }
-  });
-
-  it('returns 404 RESERVATION_NOT_FOUND when the reservation does not exist', async () => {
-    const cookie = await loginAs(ANNA);
-
-    const res = await cancel(cookie, 99999);
-
-    expect(res.status).toBe(404);
-    expect(res.body.error).toBe('RESERVATION_NOT_FOUND');
-  });
-
-  it('returns 403 and changes nothing when the reservation belongs to another hiker', async () => {
-    const cookie = await loginAs(BRUNO);
+  it('rejects anonymous users, invalid or unknown ids, other hikers and inactive reservations, changing nothing', async () => {
     const seatsBefore = allocatedSeats(1);
 
-    const res = await cancel(cookie, 1);
+    const [anonymous, invalid, unknown, ofAnother, inactive] = await Promise.all([
+      cancel(null, 1),
+      Promise.all(['abc', '0', '-1', '1.5'].map((id) => cancel(cookies.anna, id))),
+      cancel(cookies.anna, 99999),
+      // reservation 1 belongs to Anna
+      cancel(cookies.bruno, 1),
+      // the demo reservation 7 was already cancelled by Bruno
+      cancel(cookies.bruno, 7),
+    ]);
 
-    expect(res.status).toBe(403);
-    expect(res.body.error).toBe('FORBIDDEN');
+    expect(anonymous.status).toBe(401);
+    for (const res of invalid) expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+    expect(unknown).toMatchObject({ status: 404, body: { error: 'RESERVATION_NOT_FOUND' } });
+    expect(ofAnother).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
+    expect(inactive).toMatchObject({ status: 409, body: { error: 'RESERVATION_NOT_CANCELLABLE' } });
+
     expect(savedStatus(1)).toBe('confirmed');
     expect(allocatedSeats(1)).toBe(seatsBefore);
   });
 
-  it('cancels the reservation, keeps it as cancelled and releases its tables', async () => {
-    const { cookie, reservation } = await annaBooks({
-      partySize: 3,
+  it('cancels the reservation, releases its seats for other hikers and emails the hiker without a reason', async () => {
+    // T1 has 4 seats: Anna takes all of them, so Edward cannot book
+    const { slotId, reservation } = await annaBooks({
+      partySize: 4,
       requirements: [{ peopleCount: 1, description: 'vegan', isAllergy: false }],
     });
-    expect(allocatedSeats(reservation.reservationId)).toBe(3);
+    const cookie = cookies.anna;
+    const edward = cookies.edward;
+    expect((await book(edward, { slotId, partySize: 2 })).body.error).toBe('NO_AVAILABILITY');
+    const from = serverOutput.length;
 
-    const res = await cancel(cookie, reservation.reservationId);
+    // a reason sent by a hiker is ignored
+    const res = await cancel(cookie, reservation.reservationId, { reason: 'Changed plans' });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ reservationId: reservation.reservationId, status: 'cancelled' });
     expect(savedStatus(reservation.reservationId)).toBe('cancelled');
     expect(allocatedSeats(reservation.reservationId)).toBe(0);
 
+    const email = await cancellationEmail(from);
+    expect(email).toContain('has been successfully cancelled');
+    expect(email).not.toContain('Reason:');
+
     // The hiker still sees it among their reservations, as cancelled and without tables
     const mine = await request('GET', '/api/reservations', cookie);
     expect(mine.body.find((r) => r.reservationId === reservation.reservationId))
       .toMatchObject({ status: 'cancelled', tableAllocation: [] });
+
+    // it cannot be cancelled twice, and its seats are free again
+    // (both are transactions: the backend runs them one at a time)
+    const [again, edwardBooks] = await Promise.all([
+      cancel(cookie, reservation.reservationId),
+      book(edward, { slotId, partySize: 2 }),
+    ]);
+    expect(again).toMatchObject({ status: 409, body: { error: 'RESERVATION_NOT_CANCELLABLE' } });
+    expect(edwardBooks.status).toBe(201);
   });
 
-  it('frees the seats for other hikers', async () => {
-    // T1 has 4 seats: Anna takes all of them, so Edward cannot book
-    const { cookie, slotId, reservation } = await annaBooks({ partySize: 4 });
-    const edward = await loginAs(EDWARD);
-    expect((await book(edward, { slotId, partySize: 2 })).body.error).toBe('NO_AVAILABILITY');
+  it('lets the hiker cancel shortly before the slot starts, but not once it has started', async () => {
+    const soon = await annaBooks();
+    const started = await annaBooks();
+    // too late to book or change, not to cancel
+    moveSlot(soon.slotId, 30);
+    moveSlot(started.slotId, -10);
 
-    await cancel(cookie, reservation.reservationId);
+    const [cancelledSoon, cancelledStarted] = await Promise.all([
+      cancel(cookies.anna, soon.reservation.reservationId),
+      cancel(cookies.anna, started.reservation.reservationId),
+    ]);
 
-    expect((await book(edward, { slotId, partySize: 2 })).status).toBe(201);
-  });
-
-  it('returns 409 RESERVATION_NOT_CANCELLABLE for a reservation already cancelled', async () => {
-    const { cookie, reservation } = await annaBooks();
-    expect((await cancel(cookie, reservation.reservationId)).status).toBe(200);
-
-    const again = await cancel(cookie, reservation.reservationId);
-
-    expect(again.status).toBe(409);
-    expect(again.body.error).toBe('RESERVATION_NOT_CANCELLABLE');
-
-    // the same for the demo reservation 7, cancelled by Bruno
-    const bruno = await loginAs(BRUNO);
-    expect((await cancel(bruno, 7)).body.error).toBe('RESERVATION_NOT_CANCELLABLE');
-  });
-
-  it('lets the hiker cancel at any time, also shortly before the slot starts', async () => {
-    const { cookie, slotId, reservation } = await annaBooks();
-    // the slot now starts in 30 minutes: too late to book or change, not to cancel
-    db.prepare('UPDATE slots SET start_at = ?, end_at = ? WHERE slot_id = ?').run(
-      new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-      new Date(Date.now() + 90 * 60 * 1000).toISOString(),
-      slotId
-    );
-
-    const res = await cancel(cookie, reservation.reservationId);
-
-    expect(res.status).toBe(200);
-    expect(savedStatus(reservation.reservationId)).toBe('cancelled');
+    expect(cancelledSoon.status).toBe(200);
+    expect(savedStatus(soon.reservation.reservationId)).toBe('cancelled');
+    expect(cancelledStarted).toMatchObject({ status: 409, body: { error: 'RESERVATION_ALREADY_STARTED' } });
+    expect(savedStatus(started.reservation.reservationId)).toBe('confirmed');
   });
 
   it('lets the hiker cancel a reservation made for them by an employee, but not the employee', async () => {
     const slotId = createSlot(72, [1]);
-    const employee = await loginAs(EMPLOYEE);
-    const booked = await book(employee, { slotId, partySize: 2, hiker: { userId: 5 } });
+    const booked = await book(cookies.employee, { slotId, partySize: 2, hiker: { userId: 5 } });
     expect(booked.status).toBe(201);
 
     // the reservation belongs to the hiker, not to the employee who entered it
-    expect((await cancel(employee, booked.body.reservationId)).status).toBe(403);
-
-    const edward = await loginAs(EDWARD);
-    expect((await cancel(edward, booked.body.reservationId)).status).toBe(200);
+    expect((await cancel(cookies.employee, booked.body.reservationId)).status).toBe(403);
+    expect((await cancel(cookies.edward, booked.body.reservationId)).status).toBe(200);
   });
 });
 
 describe('DELETE /api/reservations/:reservationId (warden)', () => {
-  it("cancels a hiker's reservation, releases its tables and emails the hiker with the reason", async () => {
-    const { reservation } = await annaBooks({ partySize: 3 });
-    const warden = await loginAs(WARDEN);
+  it("cancels any active reservation, also of a guest, and emails the hiker with the reason", async () => {
+    const slotId = createSlot(72, [2]);
+    const [{ reservation }, guest] = await Promise.all([
+      annaBooks({ partySize: 3 }),
+      book(cookies.employee, { slotId, partySize: 2, hiker: { name: 'Guest', phone: '3331234567' } }),
+    ]);
+    expect(guest.status).toBe(201);
+    const warden = cookies.warden;
     const from = serverOutput.length;
 
     const res = await cancel(warden, reservation.reservationId, { reason: 'Hut closed for bad weather' });
@@ -260,35 +255,12 @@ describe('DELETE /api/reservations/:reservationId (warden)', () => {
     expect(email).toContain(`To: ${ANNA}`);
     expect(email).toContain('has been cancelled by our staff');
     expect(email).toContain('Reason: Hut closed for bad weather');
-  });
 
-  it('cancels the reservation of a guest without an account', async () => {
-    const slotId = createSlot(72, [1]);
-    const employee = await loginAs(EMPLOYEE);
-    const guest = await book(employee, { slotId, partySize: 2, hiker: { name: 'Guest', phone: '3331234567' } });
-    expect(guest.status).toBe(201);
-
-    const res = await cancel(await loginAs(WARDEN), guest.body.reservationId);
-
-    expect(res.status).toBe(200);
+    // a guest without an account has nobody to email
+    expect((await cancel(warden, guest.body.reservationId)).status).toBe(200);
     expect(savedStatus(guest.body.reservationId)).toBe('cancelled');
-  });
 
-  it('returns 409 RESERVATION_NOT_CANCELLABLE for a reservation already cancelled', async () => {
-    const res = await cancel(await loginAs(WARDEN), 7);
-
-    expect(res.status).toBe(409);
-    expect(res.body.error).toBe('RESERVATION_NOT_CANCELLABLE');
-  });
-
-  it('ignores a reason sent by the hiker', async () => {
-    const { cookie, reservation } = await annaBooks();
-    const from = serverOutput.length;
-
-    expect((await cancel(cookie, reservation.reservationId, { reason: 'Changed plans' })).status).toBe(200);
-
-    const email = await cancellationEmail(from);
-    expect(email).toContain('has been successfully cancelled');
-    expect(email).not.toContain('Reason:');
+    // a reservation already cancelled stays as it is, also for the warden
+    expect(await cancel(warden, 7)).toMatchObject({ status: 409, body: { error: 'RESERVATION_NOT_CANCELLABLE' } });
   });
 });
