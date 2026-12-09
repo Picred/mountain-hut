@@ -1,15 +1,5 @@
 import { describe, it, expect } from 'vitest';
-
-// isValidEmail function from HikerPicker.jsx
-const isValidEmail = (email) => {
-  const atIndex = email.indexOf("@");
-  if (atIndex <= 0 || atIndex !== email.lastIndexOf("@") || /\s/.test(email)) {
-    return false;
-  }
-
-  const dotIndex = email.indexOf(".", atIndex + 2);
-  return dotIndex !== -1 && dotIndex < email.length - 1;
-};
+import { isValidEmail } from '../../../frontend/src/utils/utils.js';
 
 describe('isValidEmail', () => {
     describe('valid emails', () => {

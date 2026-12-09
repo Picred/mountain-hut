@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-
-// isEmployee and isWarden functions from utils/roles.js
-export const isEmployee = (user) => user?.role === "employee" || user?.role === "warden";
-export const isWarden = (user) => user?.role === "warden";
+import { isEmployee, isWarden } from '../../../frontend/src/utils/roles.js';
 
 describe('roles', () => {
     describe('isEmployee', () => {
