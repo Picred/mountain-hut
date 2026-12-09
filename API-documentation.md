@@ -461,6 +461,7 @@ Adds tables of the catalog to a slot.
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid slot id, or `tableIds` is not a non-empty array of positive integers)
   - `400 Bad Request` — `DUPLICATE_TABLE_CODE` (two selected tables have the same code)
+  - `400 Bad Request` — `SLOT_NOT_SAME_DAY` (slot starts and ends in two different days)
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`

@@ -8,6 +8,14 @@ import ConflictError from '../errors/ConflictError.js';
 
 const toUtcIso = value => new Date(value).toISOString();
 
+// Calendar day (YYYY-MM-DD) of an instant in the hut's local time (the server's timezone,
+// the same used by the 'localtime' modifier of the queries)
+const localDay = iso => {
+    const date = new Date(iso);
+    const pad = number => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 
 const SLOT_SELECT = `
     SELECT
@@ -142,7 +150,7 @@ export const getSlot = async slotId => {
 /**
  * creates a slot (no tables, 0 seats) that:
  * - start in the future
- * - end after its start
+ * - end after its start, on the same day (in the hut's local time)
  * - not overlap another slot (which also rules out identical duplicates)
  */
 export const createSlot = async (startAt, endAt) => {
@@ -151,6 +159,9 @@ export const createSlot = async (startAt, endAt) => {
 
     if (end <= start) {
         throw new BadRequestError('INVALID_TIME_RANGE');
+    }
+    if (localDay(start) !== localDay(end)) {
+        throw new BadRequestError('SLOT_NOT_SAME_DAY');
     }
     if (start <= new Date().toISOString()) {
         throw new BadRequestError('SLOT_IN_THE_PAST');
