@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import db from '../../db/db.js'; 
+import { normalizeEmail } from '../../utils/validator.js';
 
 // Look for user for login
 export const getUser = (email, password) => {
@@ -7,10 +8,10 @@ export const getUser = (email, password) => {
         const sql = `
             SELECT *
             FROM USERS
-            WHERE email = ?
+            WHERE lower(email) = ?
         `;
 
-        db.get(sql, [email], (err, row) => {
+        db.get(sql, [normalizeEmail(email)], (err, row) => {
             if (err) return reject(err);
             if (!row) return resolve(false);
 
@@ -58,6 +59,7 @@ export const hashPassword = (password) => {
 // Crea un nuovo utente nel database
 export const createUser = (name, email, phone, password, emergency_contact, notes, role = 'hiker') => {
     return new Promise((resolve, reject) => {
+        email = normalizeEmail(email);
         const salt = crypto.randomBytes(16).toString('hex');
 
 
@@ -124,10 +126,10 @@ export const getHikerByEmail = (email) => {
         const sql = `
         SELECT user_id, name, email, role
         FROM users
-        WHERE email = ? AND role = 'hiker'
+        WHERE lower(email) = ? AND role = 'hiker'
         `
 
-        db.get(sql, [email], (err,row) => {
+        db.get(sql, [normalizeEmail(email)], (err,row) => {
             if(err) return reject(err);
             if(!row) return resolve(null);
             return resolve({

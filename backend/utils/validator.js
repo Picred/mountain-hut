@@ -7,6 +7,8 @@ export const isString = value => typeof value === 'string';
 
 export const isNonEmptyString = value => isString(value) && value.trim().length > 0;
 
+export const normalizeEmail = email => email.trim().toLowerCase();
+
 export const isValidDate = date => isString(date) && dayjs(date, 'YYYY-MM-DD', true).isValid();
 
 export const isId = value => Number.isInteger(value) && value > 0;
