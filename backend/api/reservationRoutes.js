@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { makeReservation, updateReservation, cancelReservation } from '../models/dao/reservationDAO.js';
+import { joinWaitingList, acceptOffer } from '../models/dao/waitingListDAO.js';
+import { notifyPendingOffers } from '../services/waitingListNotification.js';
 import { hashPassword } from '../models/dao/authenticationDAO.js';
 import { sendBookingConfirmation, sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
@@ -112,6 +114,47 @@ router.post('/', async (req, res) => {
 });
 
 /**
+ * POST /api/reservations/waiting-list
+ *
+ * Allows an authenticated hiker to join the waiting list
+ * when the selected slot cannot accommodate their party.
+ */
+router.post('/waiting-list', ensureRole('hiker'), async (req, res) => {
+    const userId = req.user.user_id;
+    const { slotId, partySize, requirements } = req.body ?? {};
+
+    const reservation = await joinWaitingList(
+        slotId,
+        userId,
+        partySize,
+        requirements
+    );
+
+    return res.status(201).json(reservation);
+});
+
+/**
+ * POST /api/reservations/:reservationId/accept-offer
+ *
+ * The hiker accepts a pending waiting list offer: the temporarily reserved
+ * seats become a confirmed reservation.
+ */
+router.post('/:reservationId/accept-offer', ensureRole('hiker'), async (req, res) => {
+    const reservationId = Number(req.params.reservationId);
+
+    if (!Number.isInteger(reservationId) || reservationId <= 0) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const reservation = await acceptOffer(reservationId, req.user.user_id);
+
+    // no await: the reservation is already committed
+    void sendBookingConfirmation(reservation.reservationId);
+
+    return res.status(200).json(reservation);
+});
+
+/**
  * GET /api/reservations/:reservationId
  *
  * Employee only: full detail of a reservation (hiker, contacts, requirements, tables).
@@ -208,6 +251,9 @@ router.patch('/:reservationId', async (req, res) => {
         isEmployee
     );
 
+    // Offers created by the waiting list (seats released in the original slot).
+    void notifyPendingOffers();
+
     return res.status(200).json(reservation);
 });
 
@@ -232,10 +278,23 @@ router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res)
     const isWarden = hasRole(req.user, 'warden');
     const reason = isWarden && typeof req.body?.reason === 'string' ? req.body.reason : '';
 
-    const reservation = await cancelReservation(reservationId, userId, isWarden);
+    const { previousStatus, ...reservation } = await cancelReservation(
+        reservationId,
+        userId,
+        isWarden
+    );
 
-    // Email failures are handled and logged by the confirmation service.
-    void sendCancellationConfirmation(reservation.reservationId, isWarden, reason);
+    // Send a cancellation confirmation only for confirmed reservations.
+    if (previousStatus === 'confirmed') {
+        void sendCancellationConfirmation(
+            reservation.reservationId,
+            isWarden,
+            reason
+        );
+    }
+
+    // Offers created by the waiting list (seats released by the cancellation).
+    void notifyPendingOffers();
 
     return res.status(200).json(reservation);
 });

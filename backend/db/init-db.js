@@ -240,7 +240,7 @@ CREATE TABLE reservations (
   created_by     INTEGER NOT NULL REFERENCES users (user_id) ON DELETE RESTRICT,
   party_size     INTEGER NOT NULL CHECK (party_size > 0),
   status         TEXT    NOT NULL DEFAULT 'confirmed'
-                 CHECK (status IN ('confirmed', 'cancelled', 'waiting')),
+                 CHECK (status IN ('confirmed', 'cancelled', 'waiting', 'offered')),
   created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   CHECK (user_id IS NOT NULL OR guest_name IS NOT NULL)
 );
@@ -266,6 +266,16 @@ CREATE TABLE reservation_requirements (
 );
 
 CREATE INDEX idx_requirements_reservation ON reservation_requirements (reservation_id);
+
+CREATE TABLE waiting_list_offers (
+  reservation_id INTEGER PRIMARY KEY REFERENCES reservations (reservation_id) ON DELETE CASCADE,
+  offered_at      TEXT NOT NULL,
+  expires_at      TEXT NOT NULL,
+  email_sent_at   TEXT,
+  CHECK (expires_at > offered_at)
+);
+
+CREATE INDEX idx_waiting_list_offers_expires_at ON waiting_list_offers (expires_at);
 
 CREATE TABLE hikes (
   hike_id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -341,7 +351,7 @@ async function verify(db) {
     SELECT r.reservation_id
     FROM reservations r
     LEFT JOIN reservation_table rt ON rt.reservation_id = r.reservation_id
-    WHERE r.status = 'confirmed'
+    WHERE r.status IN ('confirmed', 'offered')
     GROUP BY r.reservation_id
     HAVING COALESCE(SUM(rt.allocated_seats), 0) <> r.party_size`);
   if (badSum.length)

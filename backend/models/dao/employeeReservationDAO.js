@@ -1,6 +1,7 @@
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { validateRequirementOperations, checkAvailability } from './reservationDAO.js';
+import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -13,7 +14,7 @@ export const ALLOW_OVERBOOKING = false;
 
 /* ---------- shared helpers ---------- */
 
-// Tables of a slot with the seats occupied by the confirmed reservations.
+// Tables of a slot with confirmed and temporarily reserved seats.
 const loadSlotTables = (slotId, connection) => dbAll(`
     SELECT
         st.slot_table_id AS slotTableId,
@@ -25,7 +26,13 @@ const loadSlotTables = (slotId, connection) => dbAll(`
             FROM reservation_table rt
             JOIN reservations r ON r.reservation_id = rt.reservation_id
             WHERE rt.slot_table_id = st.slot_table_id AND r.status = 'confirmed'
-        ), 0) AS occupied
+        ), 0) AS occupied,
+        COALESCE((
+            SELECT SUM(rt.allocated_seats)
+            FROM reservation_table rt
+            JOIN reservations r ON r.reservation_id = rt.reservation_id
+            WHERE rt.slot_table_id = st.slot_table_id AND r.status = 'offered'
+        ), 0) AS temporarilyReserved
     FROM slot_tables st
     JOIN tables t ON t.table_id = st.table_id
     WHERE st.slot_id = ?
@@ -89,12 +96,12 @@ const replaceAllocation = async (reservationId, allocation, connection) => {
 const checkCapacity = async (slotId, connection) => {
     const tables = await loadSlotTables(slotId, connection);
     const overbooked = tables
-        .filter(table => table.occupied > table.seats)
+        .filter(table => table.occupied + table.temporarilyReserved > table.seats)
         .map(table => ({
             tableId: table.tableId,
             code: table.code,
             seats: table.seats,
-            occupiedSeats: table.occupied
+            occupiedSeats: table.occupied + table.temporarilyReserved
         }));
 
     if (overbooked.length > 0 && !ALLOW_OVERBOOKING) {
@@ -117,7 +124,7 @@ const extendAllocation = (current, slotTables, extra) => {
     for (const table of ordered) {
         if (remaining === 0) break;
 
-        const free = table.seats - table.occupied;
+        const free = table.seats - table.occupied - table.temporarilyReserved;
         if (free <= 0) continue;
 
         const added = Math.min(free, remaining);
@@ -184,7 +191,7 @@ const checkTargetSlot = async (reservation, newSlotId, connection) => {
             SELECT reservation_id
             FROM reservations
             WHERE user_id = ? AND slot_id = ? AND reservation_id <> ?
-                AND status IN ('confirmed', 'waiting')
+                AND status IN ('confirmed', 'waiting', 'offered')
             LIMIT 1
         `, [reservation.userId, newSlotId, reservation.reservationId], connection);
 
@@ -353,7 +360,7 @@ export const getSlotFloor = async slotId => {
             COALESCE(u.phone, r.guest_phone) AS phone
         FROM reservations r
         LEFT JOIN users u ON u.user_id = r.user_id
-        WHERE r.slot_id = ? AND r.status IN ('confirmed', 'waiting')
+        WHERE r.slot_id = ? AND r.status IN ('confirmed', 'waiting', 'offered')
         ORDER BY r.reservation_id
     `, [slotId]);
 
@@ -366,7 +373,7 @@ export const getSlotFloor = async slotId => {
             rr.is_allergy AS isAllergy
         FROM reservation_requirements rr
         JOIN reservations r ON r.reservation_id = rr.reservation_id
-        WHERE r.slot_id = ? AND r.status IN ('confirmed', 'waiting')
+        WHERE r.slot_id = ? AND r.status IN ('confirmed', 'waiting', 'offered')
         ORDER BY rr.id
     `, [slotId]);
 
@@ -379,7 +386,8 @@ export const getSlotFloor = async slotId => {
         FROM reservation_table rt
         JOIN slot_tables st ON st.slot_table_id = rt.slot_table_id
         JOIN tables t ON t.table_id = st.table_id
-        WHERE st.slot_id = ?
+        JOIN reservations r ON r.reservation_id = rt.reservation_id
+        WHERE st.slot_id = ? AND r.status IN ('confirmed', 'offered')
         ORDER BY t.table_id
     `, [slotId]);
 
@@ -412,8 +420,9 @@ export const getSlotFloor = async slotId => {
         code: table.code,
         seats: table.seats,
         bookedSeats: table.occupied,
-        remainingSeats: table.seats - table.occupied,
-        overbooked: table.occupied > table.seats,
+        temporarilyReservedSeats: table.temporarilyReserved,
+        remainingSeats: table.seats - table.occupied - table.temporarilyReserved,
+        overbooked: table.occupied + table.temporarilyReserved > table.seats,
         guests: allocationRows
             .filter(entry => entry.tableId === table.tableId)
             .map(entry => {
@@ -422,6 +431,7 @@ export const getSlotFloor = async slotId => {
                     reservationId: entry.reservationId,
                     displayName: reservation?.displayName ?? null,
                     allocatedSeats: entry.seats,
+                    status: reservation?.status ?? null,
                     hasRequirements: reservation?.hasRequirements ?? false,
                     hasAllergy: reservation?.hasAllergy ?? false
                 };
@@ -499,6 +509,13 @@ export const employeeUpdateReservation = async (reservationId, { slotId, partySi
         }
 
         const overbookedTables = await checkCapacity(newSlotId, connection);
+
+        // Process the waiting list if the modification released seats
+        // in the original slot.
+        if (slotChanged || newPartySize < reservation.partySize) {
+            await processWaitingList(reservation.slotId, connection);
+        }
+
         const detail = await getReservationDetail(reservationId, connection);
 
         return { ...detail, overbookedTables };
