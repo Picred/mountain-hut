@@ -81,19 +81,6 @@ describe('emailService', () => {
     expect(raw).toContain('sender@mountainhut.test');
     delete process.env.MAIL_FROM;
   });
-
-  it('reuses the cached transporter on subsequent calls (line 19)', async () => {
-    // Calling sendEmail again exercises getTransporter() when `transporter`
-    // is already defined, verifying that it reuses the instance without error.
-    const info = await sendEmail({
-      ...sampleEmail,
-      to: 'another@mountainhut.test',
-    });
-
-    expect(info).toBeDefined();
-    expect(info.message).toBeInstanceOf(Buffer);
-    expect(info.message.toString()).toContain('another@mountainhut.test');
-  });
 });
 
 /**

@@ -82,7 +82,12 @@ export const checkAvailability = async (slotId, partySize, connection = db) => {
  * Returns the selected tables with their allocated seats,
  * or null if there are not enough available seats.
  */
-const findBestAllocation = (tables, partySize) => {
+export const findBestAllocation = (tables, partySize) => {
+    // Guard clause: party size must be positive
+    if (!Number.isInteger(partySize) || partySize <= 0) {
+        return null;
+    }
+
     // Store the best valid combination found so far.
     let bestCombination = null;
 
