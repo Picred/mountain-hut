@@ -59,7 +59,7 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     await expect(page).toHaveURL('/occupancy');
     await expect(page.getByRole('heading', { name: 'Occupancy' })).toBeVisible();
     await expect(
-      page.getByText('Check how booked and free seats are distributed across the tables of every time slot.')
+      page.getByText('Check how booked, temporarily reserved and free seats are distributed across the tables of every time slot.')
     ).toBeVisible();
   });
 
