@@ -241,24 +241,76 @@ export const confirmSafeArrival = async (userId, hikeId) => {
 };
 
 
+// Columns of a hike without its hiker, in the format read by buildBaseHikes
+const BASE_HIKE_COLUMNS = `
+    hike_id AS hikeId,
+    destination,
+    route,
+    scheduled_departure AS scheduledDeparture,
+    expected_arrival AS expectedArrival,
+    party_size AS partySize,
+    status,
+    created_at AS createdAt
+`;
+
 export const getHikersHikes = async (userId) => {
 
     const hikeRows = await dbAll(`
-        SELECT
-            hike_id AS hikeId,
-            destination,
-            route,
-            scheduled_departure AS scheduledDeparture,
-            expected_arrival AS expectedArrival,
-            party_size AS partySize,
-            status,
-            created_at AS createdAt
+        SELECT ${BASE_HIKE_COLUMNS}
         FROM hikes
         WHERE user_id = ?
         ORDER BY scheduled_departure ASC
     `, [userId]);
 
     return buildBaseHikes(hikeRows);
+};
+
+
+// Notices for the late hikers (see utils/missingHikeRules.js)
+
+/**
+ * Scheduled hikes of the given hiker whose expected return time is before the cutoff
+ * (ISO 8601, UTC): the hiker is late and has not confirmed the safe arrival yet.
+ * They are shown to the hiker in a pop-up, the latest return first.
+ */
+export const getLateHikesOfHiker = async (userId, cutoffIso) => {
+    const hikeRows = await dbAll(`
+        SELECT ${BASE_HIKE_COLUMNS}
+        FROM hikes
+        WHERE user_id = ?
+          AND status = 'scheduled'
+          AND expected_arrival < ?
+        ORDER BY expected_arrival DESC
+    `, [userId, cutoffIso]);
+
+    return buildBaseHikes(hikeRows);
+};
+
+// Scheduled hikes late with respect to the cutoff whose hiker has not been emailed yet
+export const getLateHikesToNotify = async (cutoffIso) => {
+    return dbAll(`
+        SELECT
+            h.hike_id AS hikeId,
+            h.destination,
+            h.route,
+            h.expected_arrival AS expectedArrival,
+            u.name AS hikerName,
+            u.email AS hikerEmail
+        FROM hikes h
+        JOIN users u ON u.user_id = h.user_id
+        WHERE h.status = 'scheduled'
+          AND h.expected_arrival < ?
+          AND h.late_email_sent_at IS NULL
+        ORDER BY h.expected_arrival ASC
+    `, [cutoffIso]);
+};
+
+export const markLateEmailSent = async (hikeId, sentAtIso) => {
+    await dbRun(`
+        UPDATE hikes
+        SET late_email_sent_at = ?
+        WHERE hike_id = ?
+    `, [sentAtIso, hikeId]);
 };
 
 
