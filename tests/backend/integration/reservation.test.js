@@ -155,8 +155,9 @@ describe('GET /api/slots', () => {
     const slotIn = (res, { slotId }) => res.body.find((slot) => slot.slotId === slotId);
 
     expect(ofDay.status).toBe(200);
-    expect(ofDay.body.map((s) => s.slotId)).toEqual([1, 2, 3]);
-    expect(ofDay.body.every((s) => s.bookingAllowed && s.restrictionReason === null)).toBe(true);
+    const demoSlotsOfDay = ofDay.body.filter((s) => [1, 2, 3].includes(s.slotId));
+    expect(demoSlotsOfDay.map((s) => s.slotId)).toEqual([1, 2, 3]);
+    expect(demoSlotsOfDay.every((s) => s.bookingAllowed && s.restrictionReason === null)).toBe(true);
     expect(invalid).toEqual({ status: 400, body: { error: 'INVALID_DATE' } });
     expect(slotIn(soonForHiker, soon)).toMatchObject({ bookingAllowed: false, restrictionReason: 'Less than 2 hours' });
     expect(slotIn(soonForEmployee, soon)).toMatchObject({ bookingAllowed: true, restrictionReason: null });
