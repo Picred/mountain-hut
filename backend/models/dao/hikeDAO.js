@@ -210,9 +210,10 @@ export const getActiveHikes = async () => {
 };
 
 
+// A hike declared completed before its departure is cancelled (MH-22 clarification)
 export const confirmSafeArrival = async (userId, hikeId) => {
     const hike = await dbGet(`
-        SELECT status
+        SELECT scheduled_departure AS scheduledDeparture
         FROM hikes
         WHERE hike_id = ? AND user_id = ?
     `, [hikeId, userId]);
@@ -221,13 +222,15 @@ export const confirmSafeArrival = async (userId, hikeId) => {
         throw new NotFoundError('HIKE_NOT_FOUND');
     }
 
+    const status = hike.scheduledDeparture > new Date().toISOString() ? 'cancelled' : 'returned';
+
     const result = await dbRun(`
         UPDATE hikes
-        SET status = 'returned'
+        SET status = ?
         WHERE hike_id = ?
           AND user_id = ?
           AND status = 'scheduled'
-    `, [hikeId, userId]);
+    `, [status, hikeId, userId]);
 
     if (result.changes !== 1) {
         throw new ConflictError('HIKE_ALREADY_CONFIRMED');
@@ -236,7 +239,7 @@ export const confirmSafeArrival = async (userId, hikeId) => {
     return {
         hikeId,
         userId,
-        status: 'returned'
+        status
     };
 };
 

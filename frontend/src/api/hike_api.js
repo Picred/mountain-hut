@@ -133,7 +133,7 @@ async function confirmHikeArrival(hikeId) {
             throw new Error("This hike could not be found.");
         }
         if (errorData.error === "HIKE_ALREADY_CONFIRMED") {
-            throw new Error("This hike has already been marked as returned.");
+            throw new Error("This hike has already been completed or cancelled.");
         }
 
         throw new Error(

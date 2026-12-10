@@ -59,15 +59,17 @@ export const MyHikesPage = () => {
         setNotice("");
 
         try {
-            await hikeAPI.confirmHikeArrival(hikeId);
+            const { status } = await hikeAPI.confirmHikeArrival(hikeId);
             setHikes((current) =>
                 current.map((hike) =>
                     hike.hikeId === hikeId
-                        ? { ...hike, status: "returned" }
+                        ? { ...hike, status }
                         : hike
                 )
             );
-            setNotice(`Hike #${hikeId} has been marked as safely returned.`);
+            setNotice(status === "cancelled"
+                ? `Hike #${hikeId} has been cancelled.`
+                : `Hike #${hikeId} has been marked as safely returned.`);
         } catch (error) {
             setConfirmError(error.message);
         } finally {
@@ -85,7 +87,7 @@ export const MyHikesPage = () => {
                     <h1 className="text-3xl font-bold text-white sm:text-4xl">My hikes</h1>
                 </div>
                 <p className="mt-3 text-sm text-slate-400">
-                    View your registered hikes and confirm when you have arrived safely.
+                    View your registered hikes, confirm when you have arrived safely, or cancel a hike before it starts.
                 </p>
             </div>
 
@@ -122,7 +124,7 @@ export const MyHikesPage = () => {
                     {hikes.map((hike) => {
                         const departureTime = new Date(hike.scheduledDeparture).getTime();
                         const hasStarted = !Number.isNaN(departureTime) && departureTime <= Date.now();
-                        const canConfirm = hike.status === "scheduled" && hasStarted;
+                        const canConfirm = hike.status === "scheduled";
 
                         return (
                             <article
@@ -151,8 +153,8 @@ export const MyHikesPage = () => {
                                             className="btn btn-sm shrink-0 border-emerald-400 bg-emerald-400 text-slate-950 hover:border-emerald-300 hover:bg-emerald-300 disabled:opacity-60"
                                         >
                                             {confirmingHikeId === hike.hikeId
-                                                ? "Confirming..."
-                                                : "Confirm safe arrival"}
+                                                ? "Saving..."
+                                                : hasStarted ? "Confirm safe arrival" : "Cancel hike"}
                                         </button>
                                     )}
                                 </div>

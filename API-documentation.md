@@ -1539,3 +1539,55 @@ Registers a planned hike for the authenticated hiker.
   - `401 Unauthorized` - `UNAUTHORIZED`.
   - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
   - `409 Conflict` - `HIKE_TIME_CONFLICT` (the hiker already has a `scheduled` hike overlapping the requested time interval).
+
+### GET `/api/hikes`
+
+Lists the hikes registered by the authenticated hiker, ordered by `scheduledDeparture` ascending.
+
+- **Authentication:** required (role `hiker`).
+- **Response:** `200 OK` — an array of hikes (empty if none), each containing `hikeId`, `destination`, `route`, `passages`, `scheduledDeparture`, `expectedArrival`, `partySize`, `members`, `status` (`scheduled`, `returned` or `cancelled`) and `createdAt`, with the same format of `GET /api/hikes/active`.
+
+```json
+[
+  {
+    "hikeId": 7,
+    "destination": "Monte Viso",
+    "route": "Pian del Re - Colle delle Traversette - Monte Viso",
+    "passages": ["Pian del Re", "Colle delle Traversette"],
+    "scheduledDeparture": "2026-11-26T08:00:00.000Z",
+    "expectedArrival": "2026-11-26T17:00:00.000Z",
+    "partySize": 3,
+    "members": [{ "name": "Marco Rossi", "phone": "+393331111111" }],
+    "status": "scheduled",
+    "createdAt": "2026-11-20T10:15:00.000Z"
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+
+### PUT `/api/hikes/:hikeId/confirm-arrival`
+
+Declares a `scheduled` hike of the authenticated hiker as completed, so the hut knows that no follow-up action is required. If the hike has already started its status becomes `returned` (safe arrival); if it has not started yet it becomes `cancelled`. In both cases the hike is no longer monitored: only `scheduled` hikes appear in the active, late and missing hikes.
+
+- **Authentication:** required (role `hiker`).
+- **Path parameter:** `hikeId` (positive integer).
+- **Request body:** none.
+- **Response:** `200 OK`
+
+```json
+{
+  "hikeId": 7,
+  "userId": 3,
+  "status": "returned"
+}
+```
+
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (invalid `hikeId`).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `404 Not Found` - `HIKE_NOT_FOUND` (no hike with this id belongs to the hiker).
+  - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).
