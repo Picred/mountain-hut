@@ -124,4 +124,38 @@ test.describe('Reservation Flow (E2E)', () => {
     await page.getByRole('button', { name: 'Return to homepage' }).click();
     await expect(page).toHaveURL('/');
   });
+
+  test('visitor selects slot, logs in when prompted, and completes reservation with preserved selection', async ({ page, request }) => {
+    const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const user = { name: 'Visitor Hiker', email: `visitor.${unique}@example.com`, phone: '3331112233', password: 'password123' };
+    await request.post(`${API}/api/users`, { data: user });
+    
+    await page.goto('/reservations');
+    await expect(page.getByRole('heading', { name: 'Reserve your table' })).toBeVisible();
+
+    const tomorrowKey = getLocalDateKey(1);
+    const dateButton = page.locator(`button[aria-label^="${tomorrowKey}"]`);
+    if (!(await dateButton.isVisible())) {
+      await page.getByRole('button', { name: 'Next month' }).click();
+    }
+    await expect(dateButton).toBeVisible();
+    await dateButton.click();
+
+    await page.getByRole('button', { name: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ }).and(page.locator('button:not([disabled])')).first().click();
+    await page.getByRole('button', { name: 'Check availability' }).click();
+    await expect(page.getByText('Table available for 1 guest')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log in to reserve' }).click();
+    await expect(page).toHaveURL('/login');
+
+    await page.getByPlaceholder('mario@example.com').fill(user.email);
+    await page.getByPlaceholder('••••••••').fill(user.password);
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+
+    // Torna su /reservations con disponibilità già verificata
+    await expect(page).toHaveURL('/reservations');
+    await expect(page.getByText('Table available for 1 guest')).toBeVisible();
+    await page.getByRole('button', { name: 'Reserve', exact: true }).click();
+    await expect(page.getByText(/Reservation confirmed!/i)).toBeVisible();
+  });
 });
