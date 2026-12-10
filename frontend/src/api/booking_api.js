@@ -38,9 +38,6 @@ const errorMessage = (status, error) => {
         if (error === "RESERVATION_NOT_CANCELLABLE") {
             return "This reservation has already been cancelled or can no longer be cancelled.";
         }
-        if (error === "RESERVATION_ALREADY_STARTED") {
-            return "This reservation can no longer be cancelled because the booked time slot has already started.";
-        }
         if (error === "SEATS_AVAILABLE") {
             return "There are available seats for this party size. Use a regular reservation instead.";
         }

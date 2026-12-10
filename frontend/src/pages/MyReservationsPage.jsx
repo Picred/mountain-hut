@@ -37,19 +37,8 @@ const isEditable = (reservation) => {
 };
 
 const isCancellable = (reservation) => {
-    if (!["confirmed", "waiting", "offered"].includes(reservation.status)) {
-        return false;
-    }
-
-    // Cancellation is forbidden from the exact start time
-    // of the reservation onwards.
-    const startAt = new Date(reservation.startAt).getTime();
-
-    if (!Number.isFinite(startAt) || Date.now() >= startAt) {
-        return false;
-    }
-
-    return true;
+    // A reservation can be cancelled at any time, also after the slot has started.
+    return ["confirmed", "waiting", "offered"].includes(reservation.status);
 };
 
 const sameRequirement = (left, right) =>
@@ -491,13 +480,7 @@ export const MyReservationsPage = () => {
 
                                             {!isCancellable(reservation) && (
                                                 <p className="text-sm text-slate-400">
-                                                    {reservation.status === "cancelled"
-                                                        ? "This reservation has been cancelled."
-                                                        : "This reservation cannot be cancelled."}
-
-                                                    {reservation.status !== "cancelled" &&
-                                                        new Date(reservation.startAt).getTime() <= Date.now() &&
-                                                        " The booked time slot has already started."}
+                                                    This reservation has been cancelled.
                                                 </p>
                                             )}
 

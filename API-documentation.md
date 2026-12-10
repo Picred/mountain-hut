@@ -1161,8 +1161,6 @@ Cancels a confirmed reservation or withdraws a waiting list reservation or a pen
 
 Hikers can only cancel or withdraw their own reservations, while wardens can cancel any reservation.
 
-The cancellation is allowed only before the beginning of the slot.
-
 If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction, and the emails of the new offers are sent after the commit.
 
 When the slot starts, the `waiting` and `offered` reservations still pending are cancelled automatically by the background job, without any email.
@@ -1187,8 +1185,7 @@ A cancellation email is sent only when the previous status of the reservation wa
   - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs, or an unauthorized role)
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (the reservation is already cancelled)
-  - `409 Conflict` — `RESERVATION_ALREADY_STARTED` (the slot has already started)
-
+  
 
 ## Hikes
 

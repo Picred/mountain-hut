@@ -781,14 +781,6 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
         }
 
-        // Cancellation is forbidden from the exact start time
-        // of the reservation onwards.
-        const reservationStart = new Date(reservation.startAt);
-
-        if (Date.now() >= reservationStart.getTime()) {
-            throw new ConflictError('RESERVATION_ALREADY_STARTED');
-        }
-
         // Release all tables allocated to the reservation.
         await dbRun(`
             DELETE FROM reservation_table
