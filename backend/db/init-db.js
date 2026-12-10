@@ -290,6 +290,8 @@ CREATE TABLE hikes (
   status              TEXT    NOT NULL DEFAULT 'scheduled'
                       CHECK (status IN ('scheduled', 'returned', 'cancelled')),
   created_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  -- NULL until the hiker has been emailed for being late (see utils/missingHikeRules.js)
+  late_email_sent_at  TEXT,
   CHECK (expected_arrival > scheduled_departure)
 );
 
