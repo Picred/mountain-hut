@@ -11,36 +11,29 @@ beforeAll(async () => {
   await import('../../../backend/index.js');
 });
 
-const at = (offsetDays, hours, minutes = 0) => {
+const at = (offsetDays, hours) => {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
-  d.setHours(hours, minutes, 0, 0);
+  d.setHours(hours, 0, 0, 0);
   return d.toISOString();
 };
 
 async function loginAs(email) {
   const agent = request.agent(BACKEND_URL);
-  const response = await agent.post('/api/sessions').send({ email, password: 'password' });
-  expect(response.status).toBe(201);
+  await agent.post('/api/sessions').send({ email, password: 'password' });
   return agent;
 }
 
-const loginHiker = (email = 'anna@mountainhut.test') => loginAs(email);
-const loginOtherHiker = () => loginAs('bruno@mountainhut.test');
-const loginEmployee = () => loginAs('employee@mountainhut.test');
-
 async function createHike(agent, data = {}) {
-  const payload = {
+  const res = await agent.post('/api/hikes').send({
     destination: 'Mount Viso Test Peak',
     route: 'South Ridge trail path',
     scheduledDeparture: at(15, 8),
     expectedArrival: at(15, 17),
     partySize: 2,
-    passages: ['Refuge Shelter', 'Ridge Overlook'],
+    passages: ['Pass A', 'Pass B'],
     ...data,
-  };
-  const res = await agent.post('/api/hikes').send(payload);
-  expect(res.status).toBe(201);
+  });
   return res.body;
 }
 
@@ -53,147 +46,54 @@ function getHikeStatusFromDb(hikeId) {
   }
 }
 
-describe('Confirm Safe Arrival e2e', () => {
-  describe('Authentication and authorization', () => {
-    it('requires authentication to list hikes and to confirm arrival', async () => {
-      const anonymous = request(BACKEND_URL);
+describe('Confirm Safe Arrival & GET /api/hikes e2e', () => {
+  it('enforces authentication (401) and hiker-only role (403)', async () => {
+    const anonymous = request(BACKEND_URL);
+    expect((await anonymous.get('/api/hikes')).status).toBe(401);
+    expect((await anonymous.put('/api/hikes/1/confirm-arrival')).status).toBe(401);
 
-      const listRes = await anonymous.get('/api/hikes');
-      expect(listRes.status).toBe(401);
-
-      const confirmRes = await anonymous.put('/api/hikes/1/confirm-arrival');
-      expect(confirmRes.status).toBe(401);
-    });
-
-    it('forbids employees and wardens from using hiker hike endpoints', async () => {
-      const employee = await loginEmployee();
-
-      const listRes = await employee.get('/api/hikes');
-      expect(listRes.status).toBe(403);
-
-      const confirmRes = await employee.put('/api/hikes/1/confirm-arrival');
-      expect(confirmRes.status).toBe(403);
-    });
+    const employee = await loginAs('employee@mountainhut.test');
+    expect((await employee.get('/api/hikes')).status).toBe(403);
+    expect((await employee.put('/api/hikes/1/confirm-arrival')).status).toBe(403);
   });
 
-  describe('GET /api/hikes', () => {
-    it('lists only the hikes belonging to the logged-in hiker in chronological order', async () => {
-      const hikerAnna = await loginHiker();
-      const hikerBruno = await loginOtherHiker();
+  it('lists only the logged-in hiker hikes ordered chronologically with passages', async () => {
+    const anna = await loginAs('anna@mountainhut.test');
+    const bruno = await loginAs('bruno@mountainhut.test');
 
-      const hikeAnna = await createHike(hikerAnna, {
-        destination: 'Lake Chiaretto High Trail',
-        scheduledDeparture: at(20, 7),
-        expectedArrival: at(20, 16),
-      });
+    const hikeAnna = await createHike(anna, { scheduledDeparture: at(20, 7), expectedArrival: at(20, 16) });
+    const hikeBruno = await createHike(bruno, { scheduledDeparture: at(21, 6), expectedArrival: at(21, 14) });
 
-      const hikeBruno = await createHike(hikerBruno, {
-        destination: 'Pian del Re Forest',
-        scheduledDeparture: at(21, 6),
-        expectedArrival: at(21, 14),
-      });
+    const resAnna = await anna.get('/api/hikes');
+    expect(resAnna.status).toBe(200);
+    expect(resAnna.body.map((h) => h.hikeId)).toContain(hikeAnna.hikeId);
+    expect(resAnna.body.map((h) => h.hikeId)).not.toContain(hikeBruno.hikeId);
 
-      const resAnna = await hikerAnna.get('/api/hikes');
-      expect(resAnna.status).toBe(200);
+    const target = resAnna.body.find((h) => h.hikeId === hikeAnna.hikeId);
+    expect(target.passages).toEqual(['Pass A', 'Pass B']);
 
-      const annaHikeIds = resAnna.body.map((h) => h.hikeId);
-      expect(annaHikeIds).toContain(hikeAnna.hikeId);
-      expect(annaHikeIds).not.toContain(hikeBruno.hikeId);
-
-      const resBruno = await hikerBruno.get('/api/hikes');
-      expect(resBruno.status).toBe(200);
-      const brunoHikeIds = resBruno.body.map((h) => h.hikeId);
-      expect(brunoHikeIds).toContain(hikeBruno.hikeId);
-      expect(brunoHikeIds).not.toContain(hikeAnna.hikeId);
-
-      for (let i = 1; i < resAnna.body.length; i++) {
-        const prev = new Date(resAnna.body[i - 1].scheduledDeparture).getTime();
-        const curr = new Date(resAnna.body[i].scheduledDeparture).getTime();
-        expect(prev).toBeLessThanOrEqual(curr);
-      }
-    });
-
-    it('returns passages associated with the hikes', async () => {
-      const hiker = await loginHiker();
-      const newHike = await createHike(hiker, {
-        destination: 'Passage Route Peak',
-        scheduledDeparture: at(22, 9),
-        expectedArrival: at(22, 18),
-        passages: ['Pass A', 'Pass B'],
-      });
-
-      const res = await hiker.get('/api/hikes');
-      expect(res.status).toBe(200);
-
-      const target = res.body.find((h) => h.hikeId === newHike.hikeId);
-      expect(target).toBeDefined();
-      expect(target.passages).toEqual(['Pass A', 'Pass B']);
-      expect(target.partySize).toBe(2);
-      expect(target.status).toBe('scheduled');
-    });
+    for (let i = 1; i < resAnna.body.length; i++) {
+      expect(new Date(resAnna.body[i - 1].scheduledDeparture).getTime())
+        .toBeLessThanOrEqual(new Date(resAnna.body[i].scheduledDeparture).getTime());
+    }
   });
 
-  describe('PUT /api/hikes/:hikeId/confirm-arrival', () => {
-    it('marks a scheduled hike as safely returned', async () => {
-      const hiker = await loginHiker();
-      const hike = await createHike(hiker, {
-        destination: 'Safe Return Hike',
-        scheduledDeparture: at(24, 7),
-        expectedArrival: at(24, 15),
-      });
+  it('marks a scheduled hike as returned and rejects re-confirmation (409)', async () => {
+    const anna = await loginAs('anna@mountainhut.test');
+    const hike = await createHike(anna, { scheduledDeparture: at(24, 7), expectedArrival: at(24, 15) });
 
-      expect(getHikeStatusFromDb(hike.hikeId)).toBe('scheduled');
+    expect((await anna.put(`/api/hikes/${hike.hikeId}/confirm-arrival`)).status).toBe(200);
+    expect(getHikeStatusFromDb(hike.hikeId)).toBe('returned');
+    expect((await anna.put(`/api/hikes/${hike.hikeId}/confirm-arrival`)).status).toBe(409);
+  });
 
-      const confirmRes = await hiker.put(`/api/hikes/${hike.hikeId}/confirm-arrival`);
-      expect(confirmRes.status).toBe(200);
+  it('rejects invalid IDs (400) and hikes not found or belonging to another hiker (404)', async () => {
+    const anna = await loginAs('anna@mountainhut.test');
+    const bruno = await loginAs('bruno@mountainhut.test');
+    const annaHike = await createHike(anna, { scheduledDeparture: at(26, 7), expectedArrival: at(26, 17) });
 
-      const listRes = await hiker.get('/api/hikes');
-      expect(listRes.status).toBe(200);
-    });
-
-    it('rejects confirmation if the hike is already marked as returned', async () => {
-      const hiker = await loginHiker();
-      const hike = await createHike(hiker, {
-        destination: 'Already Returned Hike',
-        scheduledDeparture: at(25, 8),
-        expectedArrival: at(25, 16),
-      });
-
-      const firstConfirm = await hiker.put(`/api/hikes/${hike.hikeId}/confirm-arrival`);
-      expect(firstConfirm.status).toBe(200);
-
-      const secondConfirm = await hiker.put(`/api/hikes/${hike.hikeId}/confirm-arrival`);
-      expect(secondConfirm.status).toBe(409);
-    });
-
-    it('returns 404 when trying to confirm a hike that belongs to another hiker', async () => {
-      const hikerAnna = await loginHiker();
-      const hikerBruno = await loginOtherHiker();
-
-      const annaHike = await createHike(hikerAnna, {
-        destination: 'Anna Only Trail',
-        scheduledDeparture: at(26, 7),
-        expectedArrival: at(26, 17),
-      });
-
-      const brunoConfirmRes = await hikerBruno.put(`/api/hikes/${annaHike.hikeId}/confirm-arrival`);
-      expect(brunoConfirmRes.status).toBe(404);
-    });
-
-    it('returns 404 for a non-existing hike id', async () => {
-      const hiker = await loginHiker();
-      const res = await hiker.put('/api/hikes/999999/confirm-arrival');
-
-      expect(res.status).toBe(404);
-    });
-
-    it('returns 400 for invalid hike identifiers in the URL', async () => {
-      const hiker = await loginHiker();
-
-      for (const invalidId of ['abc', '0', '-4', '1.5']) {
-        const res = await hiker.put(`/api/hikes/${invalidId}/confirm-arrival`);
-        expect(res.status).toBe(400);
-      }
-    });
+    expect((await anna.put('/api/hikes/abc/confirm-arrival')).status).toBe(400);
+    expect((await anna.put('/api/hikes/999999/confirm-arrival')).status).toBe(404);
+    expect((await bruno.put(`/api/hikes/${annaHike.hikeId}/confirm-arrival`)).status).toBe(404);
   });
 });

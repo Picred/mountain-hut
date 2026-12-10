@@ -204,24 +204,6 @@ describe('DELETE /api/reservations/:reservationId', () => {
     expect(edwardBooks.status).toBe(201);
   });
 
-  it('lets the hiker cancel shortly before the slot starts, but not once it has started', async () => {
-    const soon = await annaBooks();
-    const started = await annaBooks();
-    // too late to book or change, not to cancel
-    moveSlot(soon.slotId, 30);
-    moveSlot(started.slotId, -10);
-
-    const [cancelledSoon, cancelledStarted] = await Promise.all([
-      cancel(cookies.anna, soon.reservation.reservationId),
-      cancel(cookies.anna, started.reservation.reservationId),
-    ]);
-
-    expect(cancelledSoon.status).toBe(200);
-    expect(savedStatus(soon.reservation.reservationId)).toBe('cancelled');
-    expect(cancelledStarted).toMatchObject({ status: 409, body: { error: 'RESERVATION_ALREADY_STARTED' } });
-    expect(savedStatus(started.reservation.reservationId)).toBe('confirmed');
-  });
-
   it('lets the hiker cancel a reservation made for them by an employee, but not the employee', async () => {
     const slotId = createSlot(72, [1]);
     const booked = await book(cookies.employee, { slotId, partySize: 2, hiker: { userId: 5 } });

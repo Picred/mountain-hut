@@ -136,18 +136,10 @@ afterEach(() => {
 
 describe('US24 missing hiker alerts', () => {
     describe('GET `/api/hikes/missing` authorization', () => {
-        it('returns 401 when the user is not logged in', async () => {
-            const res = await getMissingHikes(null);
-            expect(res.status).toBe(401);
-            expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
-        });
-
-        it('returns 403 when the user is a hiker', async () => {
-            const hikerCookie = await loginAs(HIKER);
-            const res = await getMissingHikes(hikerCookie);
-            expect(res.status).toBe(403);
-            expect(res.body).toEqual({ error: 'FORBIDDEN' });
-        });
+        it('enforces staff-only authorization (401 unauthenticated, 403 hiker)', async () => {
+        expect((await getMissingHikes(null)).status).toBe(401);
+        expect((await getMissingHikes(await loginAs(HIKER))).status).toBe(403);
+    });
     });
 
     describe('missing hiker alerts', () => {

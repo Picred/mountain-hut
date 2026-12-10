@@ -20,8 +20,12 @@ function at(dayOffset, hours, minutes = 0) {
 }
 
 // Relative ISO timestamp in hours from now
-function hoursFromNow(hours) {
-  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+function soonSlot(startOffsetMin = 5, durationMin = 10) {
+  const start = new Date(Date.now() + startOffsetMin * 60 * 1000);
+  const endOfDay = new Date(start);
+  endOfDay.setHours(23, 59, 0, 0);
+  const end = new Date(Math.min(start.getTime() + durationMin * 60 * 1000, endOfDay.getTime()));
+  return { startAt: start.toISOString(), endAt: end.toISOString() };
 }
 
 async function loginAs(email) {
@@ -188,10 +192,7 @@ describe('Availability e2e', () => {
       const employee = await loginEmployee();
 
       // Slot starting in 1 hour and ending in 2 hours
-      const slotRes = await employee.post('/api/slots').send({
-        startAt: hoursFromNow(1),
-        endAt: hoursFromNow(2),
-      });
+      const slotRes = await employee.post('/api/slots').send(soonSlot(5, 10));
       expect(slotRes.status).toBe(201);
       const { slotId } = slotRes.body;
 
