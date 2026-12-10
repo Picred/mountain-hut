@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import hikeAPI from "../api/hike_api";
 
@@ -11,6 +11,9 @@ const initialForm = {
     passages: [],
     members: [],
 };
+
+// value of the list when the hike is entered manually
+const CUSTOM_HIKE = "";
 
 const toISOString = (value) => new Date(value).toISOString();
 
@@ -44,6 +47,43 @@ export const HikeRegistrationPage = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
     const [registeredHike, setRegisteredHike] = useState(null);
+    const [templates, setTemplates] = useState([]);
+    const [templatesError, setTemplatesError] = useState("");
+    const [selectedTemplate, setSelectedTemplate] = useState(CUSTOM_HIKE);
+
+    // The predefined hikes are optional: if they cannot be loaded, the hike can still be entered manually.
+    useEffect(() => {
+        let cancelled = false;
+
+        hikeAPI.getHikeTemplates()
+            .then((data) => {
+                if (!cancelled) setTemplates(Array.isArray(data) ? data : []);
+            })
+            .catch((loadError) => {
+                if (!cancelled) {
+                    setTemplatesError(loadError.message || "Unable to load the predefined hikes.");
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // A predefined hike fills in destination, route and passages (still editable);
+    // departure and arrival are always entered by the hiker. The manual option clears those fields.
+    const selectTemplate = (value) => {
+        setSelectedTemplate(value);
+
+        const template = templates.find((item) => String(item.templateId) === value);
+
+        setFormData((current) => ({
+            ...current,
+            destination: template ? template.destination : "",
+            route: template ? template.route : "",
+            passages: template ? [...template.passages] : [],
+        }));
+    };
 
     const updateField = (field, value) => {
         setFormData((current) => ({ ...current, [field]: value }));
@@ -314,6 +354,29 @@ export const HikeRegistrationPage = () => {
                         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">1</span>
                         <h2 className="text-lg font-semibold text-white">Hike details</h2>
                     </div>
+                    <label className="block">
+                        <span className="mb-2 block text-sm font-medium text-slate-200">
+                            Hike
+                        </span>
+                        <select
+                            value={selectedTemplate}
+                            onChange={(event) => selectTemplate(event.target.value)}
+                            className="scheme-dark w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
+                        >
+                            <option value={CUSTOM_HIKE}>Other hike (enter the details manually)</option>
+                            {templates.map((template) => (
+                                <option key={template.templateId} value={String(template.templateId)}>
+                                    {template.name}
+                                </option>
+                            ))}
+                        </select>
+                        <span className="mt-2 block text-xs text-slate-400">
+                            {templatesError
+                                ? `${templatesError} You can enter the hike manually.`
+                                : "Choose a predefined hike to fill in destination, route and passages, or enter your own."}
+                        </span>
+                    </label>
+
                     <div className="grid gap-5 sm:grid-cols-2">
                         <label className="block">
                             <span className="mb-2 block text-sm font-medium text-slate-200">

@@ -1322,6 +1322,43 @@ Lists the hikes whose expected return time has passed and whose hiker has not co
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
 
+### GET `/api/hikes/templates`
+
+Retrieves the predefined hikes, that a hiker can choose to fill in the destination, the route and the passage points of a new hike (see `POST /api/hikes`). The data are defined by the hut.
+
+- **Authentication:** required (role `hiker`).
+- **Response:** `200 OK` — an array ordered by `name` (case insensitive, empty if no hike is defined), each containing:
+  - `templateId`
+  - `name` (the label to show in the list, unique)
+  - `destination`
+  - `route`
+  - `passages` (array of intermediate passage point names in route order, empty if none)
+
+`destination`, `route` and `passages` have the same format as the fields with the same names in the body of `POST /api/hikes`, so they can be sent as they are, or after the hiker has changed them.
+
+```json
+[
+  {
+    "templateId": 1,
+    "name": "Lake Chiaretto",
+    "destination": "Lake Chiaretto",
+    "route": "Via the Chiaretto lake, return by the same path",
+    "passages": ["Viso Mozzo", "Chiaretto saddle"]
+  },
+  {
+    "templateId": 2,
+    "name": "Mount Viso - normal route",
+    "destination": "Mount Viso",
+    "route": "Normal route from the hut, descent by the south ridge",
+    "passages": []
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker)
+
 ### GET `/api/hikes/:hikeId`
 Gives the warden all the information of an overdue hike (route, party, emergency information, alert history) to pass on to the rescue services.
 

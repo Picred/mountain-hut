@@ -44,6 +44,27 @@ async function registerHike(hike) {
     return await response.json();
 }
 
+// Predefined hikes to choose from: [{ templateId, name, destination, route, passages: [name] }]
+async function getHikeTemplates() {
+    const response = await fetch(`${SERVER_URL}/api/hikes/templates`, {
+        method: "GET",
+        credentials: "include",
+    });
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error("Please log in to see the predefined hikes.");
+        }
+
+        if (response.status === 403) {
+            throw new Error("Only hikers can see the predefined hikes.");
+        }
+
+        throw new Error("Unable to load the predefined hikes.");
+    }
+
+    return await response.json();
+}
 
 async function getActiveHikes() {
     const response = await fetch(`${SERVER_URL}/api/hikes/active`, {
@@ -210,6 +231,6 @@ async function getOverdueHikeDetail(hikeId) {
     return await response.json();
 }
 
-const hikeAPI = { registerHike, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail };
+const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail };
 
 export default hikeAPI;
