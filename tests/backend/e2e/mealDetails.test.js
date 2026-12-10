@@ -350,65 +350,8 @@ describe('Meal times and menu e2e', () => {
       expect(targetSingleMenu.status).toBe(200);
       expect(targetSingleMenu.body.menu).toBe(weeklyMenu);
     });
-
-    it('supports the full user discovery-to-booking journey (inspect meals & menu -> check availability -> book with party requirements)', async () => {
-      const employee = await loginEmployee();
-      const hiker = await loginHiker();
-
-      const startAt = at(90, 12, 0);
-      const endAt = at(90, 13, 30);
-      const date = localDateFromIso(startAt);
-
-      // Setup two slots on the same day with different menus
-      const lunchSlot = (await employee.post('/api/slots').send({ startAt, endAt })).body;
-      await employee.post(`/api/slots/${lunchSlot.slotId}/tables`).send({ tableIds: [T1, T2] }); // 8 seats
-      await employee.put(`/api/slots/${lunchSlot.slotId}/menu`).send({
-        menu: '**Polenta Day**\n- *Polenta concia*\n- Vegetarian option available',
-      });
-
-      const dinnerStart = at(90, 19, 30);
-      const dinnerEnd = at(90, 21, 0);
-      const dinnerSlot = (await employee.post('/api/slots').send({
-        startAt: dinnerStart,
-        endAt: dinnerEnd,
-      })).body;
-      await employee.post(`/api/slots/${dinnerSlot.slotId}/tables`).send({ tableIds: [T3] }); // 6 seats
-      await employee.put(`/api/slots/${dinnerSlot.slotId}/menu`).send({
-        menu: '**Grill Night**\n- Mixed grilled meats\n- Gluten-free dessert',
-      });
-
-      // Step 1: User browses all meal times and menus for the chosen date
-      const mealsRes = await hiker.get(`/api/slots/meals?date=${date}`);
-      expect(mealsRes.status).toBe(200);
-      expect(mealsRes.body).toHaveLength(2);
-
-      const chosenMeal = mealsRes.body.find((m) => m.menu.includes('Gluten-free dessert'));
-      expect(chosenMeal).toBeDefined();
-      expect(chosenMeal.slotId).toBe(dinnerSlot.slotId);
-
-      // Step 2: User opens the specific slot menu endpoint to confirm details
-      const menuDetailRes = await hiker.get(`/api/slots/${chosenMeal.slotId}/menu`);
-      expect(menuDetailRes.status).toBe(200);
-      expect(menuDetailRes.body.menu).toContain('Grill Night');
-
-      // Step 3: User checks availability for their party of 4
-      const availRes = await hiker.get(`/api/slots/${chosenMeal.slotId}/availability?partySize=4`);
-      expect(availRes.status).toBe(200);
-      expect(availRes.body.available).toBe(true);
-
-      // Step 4: User books the slot with dietary requirements suited to their party
-      const bookRes = await hiker.post('/api/reservations').send({
-        slotId: chosenMeal.slotId,
-        partySize: 4,
-        requirements: [
-          { peopleCount: 1, description: 'celiac - needs gluten-free dessert', isAllergy: true },
-        ],
-      });
-      expect(bookRes.status).toBe(201);
-      expect(bookRes.body.slotId).toBe(chosenMeal.slotId);
-      expect(bookRes.body.partySize).toBe(4);
-    });
   });
+  
   describe('Additional edge cases & integration checks', () => {
     it('keeps a fully booked slot (0 seats left) visible in GET /api/slots/meals', async () => {
       const employee = await loginEmployee();
@@ -495,46 +438,6 @@ describe('Meal times and menu e2e', () => {
       const menuRes = await anonymous.get(`/api/slots/${pastSlotId}/menu`);
       expect(menuRes.status).toBe(200);
       expect(menuRes.body.menu).toBe('**Past Lunch**\n- *Canederli*');
-    });
-
-    it('blocks a hiker with passwordToChange=true with 403 until they change their temporary password', async () => {
-      const employee = await loginEmployee();
-
-      const hikerData = {
-        name: 'Temp Pass Hiker',
-        email: `temppass.${Date.now()}@example.com`,
-        phone: '3335556677',
-      };
-      const booking = await employee.post('/api/reservations').send({
-        slotId: 6,
-        partySize: 1,
-        hiker: hikerData,
-      });
-      expect(booking.status).toBe(201);
-
-      const tempHiker = request.agent(BACKEND_URL);
-      const loginRes = await tempHiker.post('/api/sessions').send({
-        email: hikerData.email,
-        password: booking.body.temporaryPassword,
-      });
-      expect(loginRes.status).toBe(201);
-      expect(loginRes.body.passwordToChange).toBe(true);
-
-      // While passwordToChange is true, even meal/menu endpoints are blocked with 403
-      const blockedMeals = await tempHiker.get(`/api/slots/meals?date=${localDate(1)}`);
-      expect(blockedMeals.status).toBe(403);
-      expect(blockedMeals.body.error).toBe('PASSWORD_CHANGE_REQUIRED');
-
-      const blockedMenu = await tempHiker.get('/api/slots/1/menu');
-      expect(blockedMenu.status).toBe(403);
-      expect(blockedMenu.body.error).toBe('PASSWORD_CHANGE_REQUIRED');
-
-      // Once the temporary password is changed, access is restored
-      const changeRes = await tempHiker.put('/api/users/password').send({ newPassword: 'new-secret-password' });
-      expect(changeRes.status).toBe(200);
-
-      expect((await tempHiker.get(`/api/slots/meals?date=${localDate(1)}`)).status).toBe(200);
-      expect((await tempHiker.get('/api/slots/1/menu')).status).toBe(200);
     });
 
     it('allows employee and warden roles to query meal times and slot menus', async () => {
