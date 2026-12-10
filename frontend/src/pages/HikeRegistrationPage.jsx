@@ -294,16 +294,13 @@ export const HikeRegistrationPage = () => {
     return (
         <div className="mx-auto w-full max-w-6xl self-start px-4 py-10 text-slate-100 sm:px-6 sm:py-12">
             <header className="mb-8">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="m7 13 2 2 3-4" /></svg>
                         </span>
                         <h1 className="text-3xl font-bold text-white sm:text-4xl">Register a hike</h1>
                     </div>
-                    <button type="button" onClick={() => navigate("/")} aria-label="Back to homepage" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 text-slate-300 transition-colors hover:bg-white/10 hover:text-sky-300">
-                        <span aria-hidden="true">←</span>
-                    </button>
                 </div>
                 <p className="mt-3 text-sm text-slate-400">Tell us about your planned mountain hike before you leave.</p>
             </header>

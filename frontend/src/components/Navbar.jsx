@@ -1,9 +1,40 @@
-import { useNavigate } from "react-router"
+import { useNavigate, useLocation } from "react-router"
 import LogoutButton from "./AuthComponents/LogoutButton";
 import { isEmployee, isWarden } from "../utils/roles";
 
 export const Navbar = ({ user, loggedIn, onLogout }) => {
-  const navigate = useNavigate()
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  const navItemClass = (path) => `
+  relative inline-flex items-center justify-center gap-2
+  h-11 px-3 rounded-lg text-sm font-medium whitespace-nowrap
+  transition-colors duration-200
+  hover:bg-sky-300/5 hover:text-sky-300
+  after:absolute after:bottom-0 after:left-3 after:right-3
+  after:h-0.5 after:rounded-full after:transition-colors
+  ${pathname === path
+      ? "text-sky-300 after:bg-sky-300"
+      : "text-slate-300 after:bg-transparent"}
+  `;
+
+  const profileMenuItemClass = (path) => `
+  rounded-lg transition-colors duration-200
+  hover:bg-sky-300/10 hover:text-sky-300
+  ${pathname === path
+      ? "bg-sky-300/10 text-sky-300 font-medium"
+      : "text-slate-200"}
+  `;
+
+  const isProfilePage = [
+    "/capacity",
+    "/occupancy",
+    "/employee/seating-reservations",
+    "/employee/hikes",
+    "/warden/emergency-details",
+    "/my-reservations",
+    "/my-hikes"
+  ].includes(pathname);
 
   return (
     /* Header fisso in alto con sfocatura dello sfondo (Glassmorphism) */
@@ -26,27 +57,34 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
           {/* Sezione Azioni e Profilo */}
           <div className="flex items-center gap-2 sm:gap-3">
 
-            {/* Public page with meal times and menus.
-                Hidden on small screens, where the navbar has no room left:
-                there the page is reached from the Services page. */}
             {!user?.passwordToChange && (
               <button
-                className="btn btn-ghost btn-sm hidden text-neutral-300 hover:text-white hover:bg-neutral-800 md:inline-flex"
+                type="button"
+                className={`${navItemClass("/meals")} hidden md:inline-flex`}
                 onClick={() => navigate("/meals")}
+                aria-current={pathname === "/meals" ? "page" : undefined}
               >
-                Menu
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 3v7a3 3 0 0 0 6 0V3" /><path d="M7 3v19" /><path d="M20 22V3a5 5 0 0 0-5 5v6h5" /></svg>
+                <span>Menu</span>
               </button>
             )}
 
             {/* CTA Principale: Prenota un tavolo */}
             {!user?.passwordToChange && (
               <button
-                className="btn btn-sm bg-sky-300 hover:bg-sky-400 border-sky-300 hover:border-sky-400 text-slate-950 font-semibold shadow-md hover:shadow-lg transition-all gap-1.5"
+                className={navItemClass(
+                  isEmployee(user) ? "/employee/reservations" : "/reservations"
+                )}
+                aria-current={
+                  pathname === (isEmployee(user) ? "/employee/reservations" : "/reservations")
+                    ? "page"
+                    : undefined
+                }
                 onClick={() =>
                   navigate(isEmployee(user) ? "/employee/reservations" : "/reservations")
                 }
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-calendar-plus-2 preview-icon"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M10 15h4" /><path d="M12 13v4" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-calendar-plus-2 preview-icon"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M10 15h4" /><path d="M12 13v4" /></svg>
                 <span className="hidden sm:inline">
                   {isEmployee(user) ? "New reservation" : "Reserve a table"}
                 </span>
@@ -58,22 +96,36 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
 
             {user?.role === "hiker" && !user?.passwordToChange && (
               <button
-                className="btn btn-sm bg-sky-300 hover:bg-sky-400 border-sky-300 hover:border-sky-400 text-slate-950 font-semibold shadow-md hover:shadow-lg transition-all gap-1.5"
+                className={navItemClass("/hike-registration")}
+                aria-current={pathname === "/hike-registration" ? "page" : undefined}
                 onClick={() => navigate("/hike-registration")}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                 <span className="hidden sm:inline">Register a hike</span>
                 <span className="sm:hidden">Hike</span>
               </button>
             )}
 
-            {/* Pulsante Login secondario */}
+            {!user?.passwordToChange && (
+              <div
+                className="hidden sm:block h-7 w-px bg-white/15 mx-1"
+                aria-hidden="true"
+              />
+            )}
+
             {!loggedIn && (
               <button
-                className="btn btn-ghost btn-sm text-neutral-300 hover:text-white hover:bg-neutral-800"
+                type="button"
                 onClick={() => navigate("/login")}
+                aria-current={pathname === "/login" ? "page" : undefined}
+                className={`inline-flex items-center justify-center h-11 px-3 gap-2 rounded-full border bg-sky-300/5 text-sm font-medium transition-colors duration-200 hover:border-sky-300/60 hover:bg-sky-300/10 hover:text-sky-300
+                    ${pathname === "/login"
+                    ? "border-sky-300 text-sky-300"
+                    : "border-sky-300/30 text-slate-200"}
+                `}
               >
-                Login
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300" aria-hidden="true"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></svg>
+                <span>Login</span>
               </button>
             )}
 
@@ -83,7 +135,11 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                 <div
                   tabIndex={0}
                   role="button"
-                  className="btn btn-ghost h-11 w-auto min-w-11 px-3 gap-2 rounded-full border border-sky-300/30 bg-sky-300/5 hover:border-sky-300/60 hover:bg-sky-300/10 transition-all cursor-pointer"
+                  className={`btn btn-ghost h-11 w-auto min-w-11 px-3 gap-2 rounded-full border bg-sky-300/5 hover:border-sky-300/60 hover:bg-sky-300/10 transition-all cursor-pointer
+                    ${isProfilePage
+                      ? "border-sky-300"
+                      : "border-sky-300/30"}
+                  `}
                 >
                   {isEmployee(user) ? (
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><path d="M12 12h.01" /><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><path d="M22 13a18.15 18.15 0 0 1-20 0" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
@@ -119,7 +175,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/capacity")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/capacity")}
+                        aria-current={pathname === "/capacity" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="M17.5 15.5 16 17l1.5 1.5" /><path d="M20 17h-4" /></svg>
                         <span>Capacity Management</span>
@@ -132,7 +189,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/occupancy")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/occupancy")}
+                        aria-current={pathname === "/occupancy" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
                         <span>Monitor occupancy</span>
@@ -145,7 +203,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/employee/seating-reservations")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/employee/seating-reservations")}
+                        aria-current={pathname === "/employee/seating-reservations" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>
                         <span>Seating &amp; reservations</span>
@@ -158,7 +217,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/employee/hikes")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/employee/hikes")}
+                        aria-current={pathname === "/employee/hikes" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                         <span>Active Hikes</span>
@@ -171,24 +231,15 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/warden/emergency-details")}
-                        className="text-slate-200 hover:text-red-300"
+                        className={`rounded-lg transition-colors duration-200
+                          hover:bg-red-300/10 hover:text-red-300
+                          ${pathname === "/warden/emergency-details"
+                            ? "bg-red-300/10 text-red-300 font-medium"
+                            : "text-slate-200"}
+                        `}
+                        aria-current={pathname === "/warden/emergency-details" ? "page" : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                          <path d="M12 9v4M12 17h.01" />
-                        </svg>
-
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></svg>
                         <span>Emergency details</span>
                       </button>
                     </li>
@@ -199,7 +250,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/my-reservations")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/my-reservations")}
+                        aria-current={pathname === "/my-reservations" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></svg>
                         <span>My reservations</span>
@@ -212,7 +264,8 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       <button
                         type="button"
                         onClick={() => navigate("/my-hikes")}
-                        className="rounded-lg text-slate-200 hover:bg-sky-300/10 hover:text-sky-300 transition-colors"
+                        className={profileMenuItemClass("/my-hikes")}
+                        aria-current={pathname === "/my-hikes" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
                         <span>My hikes</span>
@@ -220,7 +273,7 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                     </li>
                   )}
 
-                  <li>
+                  <li className="border-t border-white/10 pt-2">
                     <LogoutButton onLogout={onLogout} />
                   </li>
                 </ul>
