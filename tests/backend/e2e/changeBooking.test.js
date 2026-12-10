@@ -23,19 +23,21 @@ function soonSlot(startOffsetMin = 5, durationMin = 10) {
 
 async function loginAs(email, password = 'password') {
   const agent = request.agent(BACKEND_URL);
-  await agent.post('/api/sessions').send({ email, password });
+  const res = await agent.post('/api/sessions').send({ email, password });
+  expect(res.status).toBe(201);
   return agent;
 }
 
 async function newHiker() {
   counter += 1;
   const agent = request.agent(BACKEND_URL);
-  await agent.post('/api/users').send({
+  const res = await agent.post('/api/users').send({
     name: `Hiker MH06 ${counter}`,
     email: `hiker.mh06.${Date.now()}.${counter}@example.com`,
     phone: '3331112233',
     password: 'password123',
   });
+  expect(res.status).toBe(201);
   return agent;
 }
 
@@ -104,135 +106,49 @@ describe('Change a booking e2e', () => {
       expect((await hiker.patch('/api/reservations/99999').send({ partySize: 3 })).body.error).toBe('RESERVATION_NOT_FOUND');
       expect((await hiker.patch(`/api/reservations/${reservationId}`).send({ slotId: 99999 })).body.error).toBe('SLOT_NOT_FOUND');
       expect((await hiker.patch(`/api/reservations/${reservationId}`).send({ requirements: { remove: [99999] } })).body.error).toBe('REQUIREMENT_NOT_FOUND');
+      expect((await hiker.patch(`/api/reservations/${reservationId}`).send({
+        requirements: { update: [{ id: 99999, peopleCount: 1, description: 'vegan', isAllergy: false }] },
+      })).body.error).toBe('REQUIREMENT_NOT_FOUND');
     });
   });
 
   describe('Business Rules & Conflicts (409)', () => {
     it('enforces editability, edit window, cutoff, capacity, and duplicate rules', async () => {
+      // Cancelled reservation -> 409 RESERVATION_NOT_EDITABLE
       const bruno = await loginAs('bruno@mountainhut.test');
-      expect((await bruno.patch('/api/reservations/7').send({ partySize: 3 })).body.error).toBe('RESERVATION_NOT_EDITABLE');
+      const cancelledRes = await bruno.patch('/api/reservations/7').send({ partySize: 3 });
+      expect(cancelledRes.status).toBe(409);
+      expect(cancelledRes.body.error).toBe('RESERVATION_NOT_EDITABLE');
 
+      // Slot starting in < 48h -> 409 EDIT_WINDOW_EXPIRED
       const anna = await loginAs('anna@mountainhut.test');
-      expect((await anna.patch('/api/reservations/1').send({ partySize: 3 })).body.error).toBe('EDIT_WINDOW_EXPIRED');
+      const windowRes = await anna.patch('/api/reservations/1').send({ partySize: 3 });
+      expect(windowRes.status).toBe(409);
+      expect(windowRes.body.error).toBe('EDIT_WINDOW_EXPIRED');
 
       const employee = await loginAs('employee@mountainhut.test');
       const hiker = await newHiker();
-      const slotId = await newSlot();
-      const booking = (await hiker.post('/api/reservations').send({ slotId, partySize: 2 })).body;
-
-      const res = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({
-        slotId: 99999,
-      });
-
-      expect(res.status).toBe(404);
-      expect(res.body.error).toBe('SLOT_NOT_FOUND');
-    });
-
-    it('returns 404 REQUIREMENT_NOT_FOUND when requirement ID does not belong to reservation', async () => {
-      const hiker = await newHiker();
-      const slotId = await newSlot();
-      const booking = (await hiker.post('/api/reservations').send({ slotId, partySize: 2 })).body;
-
-      // Non-existent requirement id in update
-      const res1 = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({
-        requirements: {
-          update: [{ id: 99999, peopleCount: 1, description: 'vegan', isAllergy: false }],
-        },
-      });
-      expect(res1.status).toBe(404);
-      expect(res1.body.error).toBe('REQUIREMENT_NOT_FOUND');
-
-      // Non-existent requirement id in remove
-      const res2 = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({
-        requirements: { remove: [99999] },
-      });
-      expect(res2.status).toBe(404);
-      expect(res2.body.error).toBe('REQUIREMENT_NOT_FOUND');
-    });
-  });
-
-  describe('Business Rules and Conflicts (409)', () => {
-    it('returns 409 RESERVATION_NOT_EDITABLE when reservation is cancelled', async () => {
-      // Demo reservation 7 belongs to Bruno (userId: 4) and has status 'cancelled'
-      const bruno = await loginBruno();
-      const res = await bruno.patch('/api/reservations/7').send({ partySize: 3 });
-
-      expect(res.status).toBe(409);
-      expect(res.body.error).toBe('RESERVATION_NOT_EDITABLE');
-    });
-
-    it('returns 409 EDIT_WINDOW_EXPIRED when the booked slot starts in less than 48 hours', async () => {
-      // Demo reservation 1 belongs to Anna (userId: 3) and is for slot 1, which starts tomorrow
-      const anna = await loginAnna();
-      const res = await anna.patch('/api/reservations/1').send({ partySize: 3 });
-
-      expect(res.status).toBe(409);
-      expect(res.body.error).toBe('EDIT_WINDOW_EXPIRED');
-    });
-
-    it('returns 409 BOOKING_TOO_LATE when changing to a slot that starts in less than 2 hours', async () => {
-      const employee = await loginEmployee();
-      const hiker = await newHiker();
-
-      // Create a valid initial booking far in the future
-      const futureSlot = await newSlot([T1, T2]);
-      const booking = (await hiker.post('/api/reservations').send({
-        slotId: futureSlot,
-        partySize: 2,
-      })).body;
-
-      // Employee creates a slot starting in 1 hour
-      const tooCloseSlot = (await employee.post('/api/slots').send(
-        slotStartingSoon(),
-      )).body.slotId;
-      await employee.post(`/api/slots/${tooCloseSlot}/tables`).send({ tableIds: [T1] });
-
-      const res = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({
-        slotId: tooCloseSlot,
-      });
-
-      expect(res.status).toBe(409);
-      expect(res.body.error).toBe('BOOKING_TOO_LATE');
-    });
-
-    it('returns 409 NO_AVAILABILITY when increasing partySize beyond slot capacity', async () => {
-      const hiker = await newHiker();
-      // Slot with only T4 (2 seats)
-      const slotId = await newSlot([T4]);
-
-      const booking = (await hiker.post('/api/reservations').send({
-        slotId,
-        partySize: 2,
-      })).body;
-
-      // Try to increase party size to 3 on a slot that only has 2 seats total
-      const res = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({
-        partySize: 3,
-      });
-
-      expect(res.status).toBe(409);
-      expect(res.body.error).toBe('NO_AVAILABILITY');
-    });
-
-    it('returns 409 ALREADY_BOOKED when hiker already has another booking for the target slot', async () => {
-      const hiker = await newHiker();
-      const slotA = await newSlot([T1, T2]);
-      const slotB = await newSlot([T1, T2]);
-
-      // Hiker books both slot A and slot B
+      const slotA = await newSlot([T4]); // 2 seats
+      const slotB = await newSlot([T1]);
       const bookingA = (await hiker.post('/api/reservations').send({ slotId: slotA, partySize: 2 })).body;
       await hiker.post('/api/reservations').send({ slotId: slotB, partySize: 2 });
 
-      // Exceeds capacity
-      expect((await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ partySize: 3 })).body.error).toBe('NO_AVAILABILITY');
+      // Exceeds capacity -> 409 NO_AVAILABILITY
+      const overCapRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ partySize: 3 });
+      expect(overCapRes.status).toBe(409);
+      expect(overCapRes.body.error).toBe('NO_AVAILABILITY');
 
-      // Already booked on target slot
-      expect((await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: slotB })).body.error).toBe('ALREADY_BOOKED');
+      // Already booked on target slot -> 409 ALREADY_BOOKED
+      const dupRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: slotB });
+      expect(dupRes.status).toBe(409);
+      expect(dupRes.body.error).toBe('ALREADY_BOOKED');
 
-      // Target slot < 2h away
+      // Target slot starting in < 2h -> 409 BOOKING_TOO_LATE
       const tooCloseSlot = (await employee.post('/api/slots').send(soonSlot(5, 10))).body.slotId;
       await employee.post(`/api/slots/${tooCloseSlot}/tables`).send({ tableIds: [T1] });
-      expect((await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: tooCloseSlot })).body.error).toBe('BOOKING_TOO_LATE');
+      const lateRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: tooCloseSlot });
+      expect(lateRes.status).toBe(409);
+      expect(lateRes.body.error).toBe('BOOKING_TOO_LATE');
     });
   });
 
