@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../backend/db/db.js', () => ({
-    default: {},
-    db: {},
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../backend/models/dao/hikeDAO.js', () => ({
+    getOverdueScheduledHikes: vi.fn(),
+    getMissingHikes: vi.fn(),
+    createHikeAlert: vi.fn(),
+    getHikesWithEmailToSend: vi.fn(),
+    getWardenEmails: vi.fn(),
+    markAlertEmailSent: vi.fn(),
 }));
 
 import {
