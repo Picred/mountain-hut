@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
-import { registerHike, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
+import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
          listOverdueHikes, getOverdueHike } from '../services/hikeService.js';
 
 const router = Router();
@@ -27,6 +27,19 @@ router.get('/missing', ensureRole('employee'), async (req, res) => {
     const hikes = await listMissingHikes();
 
     return res.status(200).json(hikes);
+});
+
+/**
+ * GET /api/hikes/templates
+ *
+ * Allows a hiker to see the predefined hikes (name, destination, route and passage points),
+ * to choose one of them and fill in the form of a new hike.
+ * It is declared before GET /:hikeId, which would take "templates" as an id.
+ */
+router.get('/templates', ensureRole('hiker'), async (req, res) => {
+    const templates = await listHikeTemplates();
+
+    return res.status(200).json(templates);
 });
 
 /**

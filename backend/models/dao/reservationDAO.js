@@ -1,7 +1,7 @@
 import db from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
-import { isId } from '../../utils/validator.js';
+import { isId, normalizeEmail } from '../../utils/validator.js';
 import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
@@ -320,8 +320,9 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
         // if the reservation fails, no account is left behind.
         const newHiker = byEmployee?.newHiker;
         if (newHiker) {
+            newHiker.email = normalizeEmail(newHiker.email);
             const existingUser = await dbGet(
-                'SELECT user_id FROM users WHERE email = ?',
+                'SELECT user_id FROM users WHERE lower(email) = ?',
                 [newHiker.email],
                 connection
             );
@@ -783,14 +784,6 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
         // Only active reservations and pending offers can be cancelled.
         if (!['confirmed', 'waiting', 'offered'].includes(reservation.status)) {
             throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
-        }
-
-        // Cancellation is forbidden from the exact start time
-        // of the reservation onwards.
-        const reservationStart = new Date(reservation.startAt);
-
-        if (Date.now() >= reservationStart.getTime()) {
-            throw new ConflictError('RESERVATION_ALREADY_STARTED');
         }
 
         // Release all tables allocated to the reservation.

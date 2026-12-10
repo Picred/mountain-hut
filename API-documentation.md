@@ -485,6 +485,7 @@ Adds tables of the catalog to a slot.
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid slot id, or `tableIds` is not a non-empty array of positive integers)
   - `400 Bad Request` — `DUPLICATE_TABLE_CODE` (two selected tables have the same code)
+  - `400 Bad Request` — `SLOT_NOT_SAME_DAY` (slot starts and ends in two different days)
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
@@ -1184,8 +1185,6 @@ Cancels a confirmed reservation or withdraws a waiting list reservation or a pen
 
 Hikers can only cancel or withdraw their own reservations, while wardens can cancel any reservation.
 
-The cancellation is allowed only before the beginning of the slot.
-
 If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction, and the emails of the new offers are sent after the commit.
 
 When the slot starts, the `waiting` and `offered` reservations still pending are cancelled automatically by the background job, without any email.
@@ -1210,8 +1209,7 @@ A cancellation email is sent only when the previous status of the reservation wa
   - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs, or an unauthorized role)
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (the reservation is already cancelled)
-  - `409 Conflict` — `RESERVATION_ALREADY_STARTED` (the slot has already started)
-
+  
 
 ## Hikes
 
@@ -1347,6 +1345,43 @@ Lists the hikes whose expected return time has passed and whose hiker has not co
 - **Errors:**
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
+
+### GET `/api/hikes/templates`
+
+Retrieves the predefined hikes, that a hiker can choose to fill in the destination, the route and the passage points of a new hike (see `POST /api/hikes`). The data are defined by the hut.
+
+- **Authentication:** required (role `hiker`).
+- **Response:** `200 OK` — an array ordered by `name` (case insensitive, empty if no hike is defined), each containing:
+  - `templateId`
+  - `name` (the label to show in the list, unique)
+  - `destination`
+  - `route`
+  - `passages` (array of intermediate passage point names in route order, empty if none)
+
+`destination`, `route` and `passages` have the same format as the fields with the same names in the body of `POST /api/hikes`, so they can be sent as they are, or after the hiker has changed them.
+
+```json
+[
+  {
+    "templateId": 1,
+    "name": "Lake Chiaretto",
+    "destination": "Lake Chiaretto",
+    "route": "Via the Chiaretto lake, return by the same path",
+    "passages": ["Viso Mozzo", "Chiaretto saddle"]
+  },
+  {
+    "templateId": 2,
+    "name": "Mount Viso - normal route",
+    "destination": "Mount Viso",
+    "route": "Normal route from the hut, descent by the south ridge",
+    "passages": []
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker)
 
 ### GET `/api/hikes/:hikeId`
 Gives the warden all the information of an overdue hike (route, party, emergency information, alert history) to pass on to the rescue services.
