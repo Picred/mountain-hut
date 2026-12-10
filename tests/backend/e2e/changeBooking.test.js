@@ -21,8 +21,17 @@ function at(dayOffset, hours, minutes = 0) {
   return d.toISOString();
 }
 
-function hoursFromNow(hours) {
-  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+function slotStartingSoon() {
+  const start = new Date(Date.now() + 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+
+  if (start.toDateString() !== end.toDateString()) {
+    start.setDate(start.getDate() + 1);
+    start.setHours(0, 0, 0, 0);
+    end.setTime(start.getTime() + 60 * 60 * 1000);
+  }
+
+  return { startAt: start.toISOString(), endAt: end.toISOString() };
 }
 
 async function loginAs(email, password = 'password') {
@@ -374,10 +383,9 @@ describe('Change a booking e2e', () => {
       })).body;
 
       // Employee creates a slot starting in 1 hour
-      const tooCloseSlot = (await employee.post('/api/slots').send({
-        startAt: hoursFromNow(1),
-        endAt: hoursFromNow(2),
-      })).body.slotId;
+      const tooCloseSlot = (await employee.post('/api/slots').send(
+        slotStartingSoon(),
+      )).body.slotId;
       await employee.post(`/api/slots/${tooCloseSlot}/tables`).send({ tableIds: [T1] });
 
       const res = await hiker.patch(`/api/reservations/${booking.reservationId}`).send({

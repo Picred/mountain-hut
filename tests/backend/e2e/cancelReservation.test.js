@@ -80,7 +80,7 @@ describe('Cancel reservation e2e', () => {
     expect(repeated.body.error).toBe('RESERVATION_NOT_CANCELLABLE');
   });
 
-  it('rejects cancellation after the reservation time has started', async () => {
+  it('allows cancellation after the reservation time has started', async () => {
     const db = new DatabaseSync(process.env.DB_PATH);
     db.prepare('UPDATE slots SET start_at = ? WHERE slot_id = ?')
       .run(new Date(Date.now() - 60_000).toISOString(), 2);
@@ -91,8 +91,8 @@ describe('Cancel reservation e2e', () => {
 
     const res = await agent.delete('/api/reservations/4');
 
-    expect(res.status).toBe(409);
-    expect(res.body.error).toBe('RESERVATION_ALREADY_STARTED');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ reservationId: 4, status: 'cancelled' });
   });
 });
 
