@@ -51,8 +51,8 @@ router.get('/', async (req, res) => {
 /**
  * GET /api/slots/meals?date=YYYY-MM-DD
  *
- * Public endpoint: returns meal times and menus for bookable slots
- * (filtered by date if provided, otherwise all upcoming slots from today).
+ * Public endpoint: returns meal times and menus of the slots with at least
+ * one table on the given date (required).
  */
 router.get('/meals', async (req, res) => {
     const { date } = req.query;

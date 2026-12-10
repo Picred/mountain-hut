@@ -275,6 +275,47 @@ If the party does not fit, `available` is `false` and `tableAllocation` is empty
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId` or `partySize`)
   - `404 Not Found` — `SLOT_NOT_FOUND`
 
+### GET `/api/slots/meals?date=YYYY-MM-DD`
+
+Retrieves the meal times and menus of the specified date, only for the slots with at least one table, ordered by start time.
+
+- **Authentication:** not required (public).
+- **Query parameter:** `date` (required, format: `YYYY-MM-DD`).
+- **Response:** `200 OK` — an array of meals containing:
+  - `slotId`
+  - `date` (`YYYY-MM-DD`)
+  - `startAt`, `endAt` (ISO 8601, UTC)
+  - `startTime`, `endTime` (`HH:mm`, timezone of the server)
+  - `menu` (text with basic Markdown formatting, `null` if not defined, see MH-10)
+
+```json
+[
+  {
+    "slotId": 1,
+    "date": "2026-12-15",
+    "startAt": "2026-12-15T11:00:00.000Z",
+    "endAt": "2026-12-15T13:00:00.000Z",
+    "startTime": "12:00",
+    "endTime": "14:00",
+    "menu": "**Lunch menu**\n- Polenta\n- Apple strudel"
+  }
+]
+```
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_DATE` (missing or invalid date)
+
+### GET `/api/slots/:slotId/menu`
+
+Retrieves the meal time and menu of a single slot, also if it has no tables.
+
+- **Authentication:** not required (public).
+- **Path parameter:** `slotId` (positive integer).
+- **Response:** `200 OK` — a single meal, with the same fields of `GET /api/slots/meals`.
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+
 ### GET `/api/slots/:slotId/floor`
 
 Retrieves, in a single call, everything needed to draw the floor map of a slot: confirmed reservations, pending waiting list offers, and their table allocations.
