@@ -1,33 +1,31 @@
-import { useEffect, useState } from "react"
-import hikeAPI from "../api/hike_api";
+import { useState } from "react"
 
-const POLL_MS = Number(import.meta.env.VITE_ALERT_POLL_MS) || 30_000;
 const SEEN_KEY = "seenHikeAlerts";
 const keyOf = (h) => `${h.hikeId}-${h.alertNumber}-${h.lastAlertAt}`;
 
-export const Alert = () => {
-    const [newAlerts, setNewAlerts] = useState([]);
+export const Alert = ({ missingHikes = [] }) => {
+    const [seenAlerts, setSeenAlerts] = useState(() => {
+        try {
+            return new Set(
+                JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]")
+            );
+        } catch {
+            return new Set();
+        }
+    });
 
-    useEffect(() => {
-        const check = async () => {
-            try {
-                const res = await hikeAPI.getOverdueHikes()
-                const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
-                setNewAlerts(res.filter((h) => !seen.has(keyOf(h))));
-            } catch {
-                // server non raggiungibile: si riprova al prossimo polling
-            }
-        };
-        void check(); // check handles its own errors
-        const id = setInterval(check, POLL_MS);
-        return () => clearInterval(id);
-    }, []);
+    // Only alerts not yet acknowledged by the staff are shown in the pop-up.
+    const newAlerts = missingHikes.filter(
+        (h) => !seenAlerts.has(keyOf(h))
+    );
 
     const dismiss = () => {
-        const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
+        const seen = new Set(seenAlerts);
+
         newAlerts.forEach((h) => seen.add(keyOf(h)));
+
         localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
-        setNewAlerts([]);
+        setSeenAlerts(seen);
     };
 
     if (newAlerts.length === 0) return null;
@@ -40,7 +38,7 @@ export const Alert = () => {
                     aria-labelledby="missing-hikers-title"
                     className="w-full max-w-md overflow-hidden rounded-xl border border-red-500/60 bg-slate-900 text-white shadow-2xl shadow-red-900/40"
                 >
-                    {/* Intestazione rossa */}
+                    {/* Red header */}
                     <div className="flex items-center gap-3 bg-red-600 px-5 py-4">
                         <span className="relative flex h-3 w-3">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -51,7 +49,7 @@ export const Alert = () => {
                         </h2>
                     </div>
 
-                    {/* Elenco */}
+                    {/* List */}
                     <ul className="max-h-80 divide-y divide-slate-700 overflow-y-auto px-5">
                         {newAlerts.map((h) => (
                             <li key={keyOf(h)} className="py-3">
@@ -72,7 +70,7 @@ export const Alert = () => {
                         ))}
                     </ul>
 
-                    {/* Pulsante */}
+                    {/* Button */}
                     <div className="border-t border-slate-700 px-5 py-4">
                         <button
                             type="button"
