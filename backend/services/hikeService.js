@@ -1,9 +1,10 @@
 import { getHikeTemplates } from '../models/dao/hikeTemplateDAO.js';
 import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
-         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker } from '../models/dao/hikeDAO.js';
+         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker, getReturnedMissingHikes } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
-import { MAX_ALERTS, lateCutoffIso } from '../utils/missingHikeRules.js';
+import { MAX_ALERTS, lateCutoffIso, returnedNoticeSinceIso } from '../utils/missingHikeRules.js';
+import { sendHikerReturnedEmail } from './missingHikeJob.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
 const isValidMember = (member) =>
@@ -108,8 +109,20 @@ export const confirmArrival = async (userId, hikeId) => {
         !Number.isInteger(Number(hikeId)) || Number(hikeId) < 1) {
         throw new BadRequestError("INVALID_INPUT")
     }
-    return await confirmSafeArrival(Number(userId), Number(hikeId));
+    const confirmed = await confirmSafeArrival(Number(userId), Number(hikeId));
+
+    // if the hiker was considered missing, the wardens are told that the emergency is solved
+    // (not awaited: the hiker does not wait for the email)
+    if (confirmed.status === 'returned') {
+        void sendHikerReturnedEmail(confirmed.hikeId);
+    }
+
+    return confirmed;
 }
+
+// Missing hikers who confirmed the safe arrival recently, for the pop-up of the staff
+export const listReturnedMissingHikes = async () =>
+    await getReturnedMissingHikes({ sinceIso: returnedNoticeSinceIso() });
 
 
 // Hikes of the hiker late by more than 30 minutes and not confirmed yet, for the pop-up

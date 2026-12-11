@@ -4,7 +4,8 @@ import {
     createHikeAlert,
     getHikesWithEmailToSend,
     getWardenEmails,
-    markAlertEmailSent
+    markAlertEmailSent,
+    getReturnedMissingHikes
 } from "../models/dao/hikeDAO.js";
 import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from "../utils/missingHikeRules.js";
 import { sendEmail } from "./emailService.js";
@@ -193,3 +194,40 @@ export const sendPendingAlertEmails = async (hikesWithEmailToSend, wardenEmails,
 };
 
 
+/**
+ * Builds the email telling the wardens that a missing hiker is back, so that they can
+ * stop any safety procedure they have started.
+ * @param {{hiker: {name: string, email: string}, destination: string, expectedArrival: string, returnedAt: string}} hike
+ * @returns {{subject: string, text: string}}
+ */
+export const buildReturnedEmail = (hike) => {
+    const subject = `[Mountain Hut] Hiker returned - ${hike.hiker.name}`;
+    const text = `Hiker ${hike.hiker.name} (${hike.hiker.email}), considered missing, has confirmed the safe arrival ` +
+        `from the hike to ${hike.destination}: the emergency is solved.\n` +
+        `Expected return: ${new Date(hike.expectedArrival).toLocaleString()}\n` +
+        `Safe arrival confirmed: ${new Date(hike.returnedAt).toLocaleString()}\n`;
+    return { subject, text };
+};
+
+/**
+ * Emails the wardens that the hiker of a hike is back, only if the hiker had been
+ * considered missing (at least one alert). It never throws: the safe arrival is already saved.
+ * @param {number} hikeId
+ */
+export const sendHikerReturnedEmail = async (hikeId) => {
+    try {
+        const [hike] = await getReturnedMissingHikes({ hikeId });
+        if (!hike) return;
+
+        const email = buildReturnedEmail(hike);
+        for (const to of await getWardenEmails()) {
+            try {
+                await sendEmail({ to, ...email });
+            } catch (err) {
+                console.error(`[mail] hiker returned email of hike ${hikeId} not sent to ${to}:`, err.message);
+            }
+        }
+    } catch (err) {
+        console.error(`[mail] hiker returned email of hike ${hikeId} not sent:`, err.message);
+    }
+};

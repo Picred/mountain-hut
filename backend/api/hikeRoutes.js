@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
 import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
-         listOverdueHikes, getOverdueHike, listLateHikes } from '../services/hikeService.js';
+         listOverdueHikes, getOverdueHike, listLateHikes, listReturnedMissingHikes } from '../services/hikeService.js';
 
 const router = Router();
 
@@ -25,6 +25,18 @@ router.get('/active', ensureRole('employee'), async (req, res) => {
  */
 router.get('/missing', ensureRole('employee'), async (req, res) => {
     const hikes = await listMissingHikes();
+
+    return res.status(200).json(hikes);
+});
+
+/**
+ * GET /api/hikes/returned
+ *
+ * Allows an employee to see the hikers considered missing who confirmed the safe arrival
+ * in the last 24 hours. The web application asks for it to show the pop-up.
+ */
+router.get('/returned', ensureRole('employee'), async (req, res) => {
+    const hikes = await listReturnedMissingHikes();
 
     return res.status(200).json(hikes);
 });

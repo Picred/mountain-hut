@@ -169,6 +169,19 @@ async function getOverdueHikes() {
     return await response.json()
 }
 
+// Missing hikers who confirmed the safe arrival in the last 24 hours (pop-up of the staff)
+async function getReturnedHikes() {
+    const response = await fetch(`${SERVER_URL}/api/hikes/returned`, {
+        method: "GET",
+        credentials: "include"
+    });
+
+    if (!response.ok) {
+        throw new Error("Unable to load the returned hikers. Please try again.");
+    }
+    return await response.json();
+}
+
 async function getWardenOverdueHikes() {
     const response = await fetch(`${SERVER_URL}/api/hikes/overdue`, {
         method: "GET",
@@ -231,6 +244,6 @@ async function getOverdueHikeDetail(hikeId) {
     return await response.json();
 }
 
-const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail };
+const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getReturnedHikes, getWardenOverdueHikes, getOverdueHikeDetail };
 
 export default hikeAPI;

@@ -15,7 +15,7 @@ The variable `MISSING_HIKE_TIME_SCALE` divides the "hour" used by the alerts. Wi
 Never leave a scale different from 1 in the delivered or deployed application. At startup the server prints a WARNING when the scale is not 1, and the emails say "Demo mode" and show the real delay.
 
 ## What changes and what does not
-- Changes: the delay of the alerts, how often the job runs, and the email (extra "Demo mode" line).
+- Changes: the delay of the alerts, how often the job runs, the email (extra "Demo mode" line), and how long the return of a missing hiker stays in the pop-up of the staff (24 hours, so 24 minutes with `60`).
 - Does not change: 5 alerts, the rules, the endpoint `GET /api/hikes/missing`, who receives the emails.
 - An invalid value (letters, 0, negative) stops the server at startup with a clear error.
 
@@ -33,7 +33,7 @@ A variable already present in the environment wins over `.env`. Remove it to go 
    `UPDATE hikes SET scheduled_departure = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour'), expected_arrival = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE hike_id = 1;`
    With scale 60 the alerts come after about 2, 3, 4, 5 and 6 minutes.
 4. To repeat the demo: `DELETE FROM hike_alerts;` and update the expected return again.
-5. To stop the alerts, log in as the hiker and call `PUT /api/hikes/:hikeId/confirm-arrival`.
+5. To stop the alerts, log in as the hiker and call `PUT /api/hikes/:hikeId/confirm-arrival`: the wardens receive the "hiker returned" email and the staff see the return in the pop-up.
 
 ## Notes for the tests
 - Starting the server starts the job.

@@ -11,6 +11,12 @@ export const FIRST_ALERT_AFTER_HOURS = 2;
 export const MAX_ALERTS = 5;
 
 /**
+ * When a missing hiker confirms the safe arrival, the staff see it in a pop-up for
+ * RETURNED_NOTICE_HOURS hours, so that old returns are not shown.
+ */
+export const RETURNED_NOTICE_HOURS = 24;
+
+/**
  * The hiker is late LATE_NOTICE_AFTER_MINUTES minutes after the expected return time:
  * if the safe arrival has not been confirmed yet, the hiker is notified by email and
  * by a pop-up in the application.
@@ -45,6 +51,10 @@ export const getTimeScale = () => {
 
 // Duration in milliseconds of one "hour" of the rules
 export const alertUnitMs = () => HOUR_MS / getTimeScale();
+
+// Instant (ISO 8601, UTC) from which a missing hiker's return is still shown to the staff
+export const returnedNoticeSinceIso = (now = new Date()) =>
+    new Date(now.getTime() - RETURNED_NOTICE_HOURS * alertUnitMs()).toISOString();
 
 // Time in milliseconds after the expected return time from which the hiker is late
 export const lateNoticeAfterMs = () => LATE_NOTICE_AFTER_MINUTES * MINUTE_MS / getTimeScale();

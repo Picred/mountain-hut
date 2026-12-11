@@ -1327,6 +1327,19 @@ Everything is managed by a background job.
   - `401 Unauthorized` — not logged in
   - `403 Forbidden` — the user is not an employee or a warden
 
+### GET `/api/hikes/returned`
+Lists the hikers considered missing (at least one alert raised) who confirmed the safe arrival in the last 24 hours, the latest return first. It feeds the pop-up that tells employees and wardens that the emergency is solved. With `MISSING_HIKE_TIME_SCALE=60` the 24 hours last 24 minutes.
+
+- **Authentication:** required, role `employee` (the warden can use it too).
+- **Request body / query:** none.
+
+- **Response:** `200 OK` — array of hikes (empty array if nobody returned). Each element has the same fields as `GET /api/hikes/active` (with `status` `returned`), plus:
+  - `returnedAt`: ISO date of the safe arrival confirmation
+
+- **Errors:**
+  - `401 Unauthorized` — not logged in
+  - `403 Forbidden` — the user is not an employee or a warden
+
 ### GET `/api/hikes/late`
 Lists the hikes of the logged-in hiker whose expected return time has passed by more than 30 minutes and whose safe arrival has not been confirmed yet (status `scheduled`). It feeds the pop-up shown to the hiker: a hike leaves the list as soon as the hiker confirms the arrival (`PUT /api/hikes/:hikeId/confirm-arrival`).
 
@@ -1571,6 +1584,8 @@ Lists the hikes registered by the authenticated hiker, ordered by `scheduledDepa
 ### PUT `/api/hikes/:hikeId/confirm-arrival`
 
 Declares a `scheduled` hike of the authenticated hiker as completed, so the hut knows that no follow-up action is required. If the hike has already started its status becomes `returned` (safe arrival); if it has not started yet it becomes `cancelled`. In both cases the hike is no longer monitored: only `scheduled` hikes appear in the active, late and missing hikes.
+
+If the hiker was considered missing (at least one alert raised), a "hiker returned" email is sent to the wardens and the return appears in `GET /api/hikes/returned`, so the staff know that the emergency is solved. A failed email is only logged and does not affect the confirmation.
 
 - **Authentication:** required (role `hiker`).
 - **Path parameter:** `hikeId` (positive integer).

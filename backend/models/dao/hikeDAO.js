@@ -222,15 +222,16 @@ export const confirmSafeArrival = async (userId, hikeId) => {
         throw new NotFoundError('HIKE_NOT_FOUND');
     }
 
-    const status = hike.scheduledDeparture > new Date().toISOString() ? 'cancelled' : 'returned';
+    const nowIso = new Date().toISOString();
+    const status = hike.scheduledDeparture > nowIso ? 'cancelled' : 'returned';
 
     const result = await dbRun(`
         UPDATE hikes
-        SET status = ?
+        SET status = ?, returned_at = ?
         WHERE hike_id = ?
           AND user_id = ?
           AND status = 'scheduled'
-    `, [status, hikeId, userId]);
+    `, [status, status === 'returned' ? nowIso : null, hikeId, userId]);
 
     if (result.changes !== 1) {
         throw new ConflictError('HIKE_ALREADY_CONFIRMED');
@@ -379,6 +380,27 @@ const getHikesWithLastAlert = async ({ onlyEmailToSend = false } = {}) => {
 
 // Hikers considered missing: not back yet and with at least one alert
 export const getMissingHikes = () => getHikesWithLastAlert();
+
+/**
+ * Hikes returned after being considered missing (with at least one alert), the latest
+ * return first: those returned since sinceIso, or only hikeId if given.
+ */
+export const getReturnedMissingHikes = async ({ sinceIso = '', hikeId = null } = {}) => {
+    const hikeRows = await dbAll(`
+        SELECT ${HIKE_COLUMNS}, h.returned_at AS returnedAt
+        FROM hikes h
+        JOIN users u ON u.user_id = h.user_id
+        WHERE h.status = 'returned'
+          AND h.returned_at >= ?
+          AND (? IS NULL OR h.hike_id = ?)
+          AND EXISTS (SELECT 1 FROM hike_alerts a WHERE a.hike_id = h.hike_id)
+        ORDER BY h.returned_at DESC
+    `, [sinceIso, hikeId, hikeId]);
+
+    const hikes = await buildHikes(hikeRows, Date.now());
+
+    return hikes.map((hike, index) => ({ ...hike, returnedAt: hikeRows[index].returnedAt }));
+};
 
 // Hikes whose last alert has not been emailed yet (the email is tried again until it is sent)
 export const getHikesWithEmailToSend = () => getHikesWithLastAlert({ onlyEmailToSend: true });
