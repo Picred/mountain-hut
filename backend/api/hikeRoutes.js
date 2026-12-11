@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
 import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
-         listOverdueHikes, getOverdueHike, listLateHikes, listReturnedMissingHikes } from '../services/hikeService.js';
+         listOverdueHikes, getOverdueHike, listLateHikes, listReturnedMissingHikes, updateParty } from '../services/hikeService.js';
 
 const router = Router();
 
@@ -78,6 +78,17 @@ router.put('/:hikeId/confirm-arrival',ensureRole('hiker'), async (req,res) => {
         );
     return res.status(200).json(confirmed);
 })
+
+/**
+ * PUT /api/hikes/:hikeId/party
+ *
+ * Allows a hiker to change the party (size and members) of their hike until it starts (MH-23).
+ */
+router.put('/:hikeId/party', ensureRole('hiker'), async (req, res) => {
+    const hike = await updateParty(req.user.user_id, req.params.hikeId, req.body);
+
+    return res.status(200).json(hike);
+});
 
 /**
  * GET /api/hikes 

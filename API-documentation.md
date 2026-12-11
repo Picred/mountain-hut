@@ -1581,6 +1581,34 @@ Lists the hikes registered by the authenticated hiker, ordered by `scheduledDepa
   - `401 Unauthorized` - `UNAUTHORIZED`.
   - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
 
+### PUT `/api/hikes/:hikeId/party`
+
+Replaces the party of a hike of the authenticated hiker: the party size and the details of some or all of the other members. The party can be changed until the hike starts (MH-23); the route and the timing are not changed here.
+
+- **Authentication:** required (role `hiker`).
+- **Path parameter:** `hikeId` (positive integer).
+- **Request body:** `partySize` and `members`, with the same rules and defaults of `POST /api/hikes` (`partySize` default `1`, `members` default `[]`, at most `partySize - 1` objects `{ name, phone }`). The members given replace the previous ones.
+
+```json
+{
+  "partySize": 3,
+  "members": [
+    { "name": "Marco Rossi", "phone": "+393331111111" },
+    { "name": "Giulia Bianchi" }
+  ]
+}
+```
+
+- **Response:** `200 OK` — the updated hike, with the same fields as an element of `GET /api/hikes`.
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (invalid `hikeId`, party size or members).
+  - `400 Bad Request` - `PARTY_SIZE_MISMATCH` (more `members` than `partySize - 1`).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `404 Not Found` - `HIKE_NOT_FOUND` (no hike with this id belongs to the hiker).
+  - `409 Conflict` - `HIKE_ALREADY_STARTED` (the scheduled departure has passed).
+  - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).
+
 ### PUT `/api/hikes/:hikeId/confirm-arrival`
 
 Declares a `scheduled` hike of the authenticated hiker as completed, so the hut knows that no follow-up action is required. If the hike has already started its status becomes `returned` (safe arrival); if it has not started yet it becomes `cancelled`. In both cases the hike is no longer monitored: only `scheduled` hikes appear in the active, late and missing hikes.

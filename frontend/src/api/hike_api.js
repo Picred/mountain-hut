@@ -169,6 +169,35 @@ async function getOverdueHikes() {
     return await response.json()
 }
 
+// Replaces the party (size and members) of a hike of the hiker, until the hike starts (MH-23)
+async function updateHikeParty(hikeId, party) {
+    const response = await fetch(`${SERVER_URL}/api/hikes/${hikeId}/party`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(party),
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        const messages = {
+            HIKE_NOT_FOUND: "This hike could not be found.",
+            HIKE_ALREADY_STARTED: "This hike has already started: its party can no longer be changed.",
+            HIKE_ALREADY_CONFIRMED: "This hike has already been completed or cancelled.",
+            PARTY_SIZE_MISMATCH: "The number of party members cannot exceed the party size minus one.",
+        };
+
+        throw new Error(
+            messages[errorData.error] ??
+            (response.status >= 500
+                ? "A server error occurred while saving the party. Please try again."
+                : "Unable to save the party. Please try again.")
+        );
+    }
+
+    return await response.json();
+}
+
 // Missing hikers who confirmed the safe arrival in the last 24 hours (pop-up of the staff)
 async function getReturnedHikes() {
     const response = await fetch(`${SERVER_URL}/api/hikes/returned`, {
@@ -269,6 +298,6 @@ async function getLateHikes() {
     return await res.json();
 }
 
-const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getReturnedHikes, getWardenOverdueHikes, getOverdueHikeDetail, getLateHikes };
+const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, updateHikeParty, getOverdueHikes, getReturnedHikes, getWardenOverdueHikes, getOverdueHikeDetail, getLateHikes };
 
 export default hikeAPI;

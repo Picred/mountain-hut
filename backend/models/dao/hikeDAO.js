@@ -4,6 +4,26 @@ import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import ConflictError from '../errors/ConflictError.js';
 
+// Party members of a hike, in the order they were given
+const insertMembers = async (hikeId, members, connection) => {
+    for (const [index, member] of members.entries()) {
+        await dbRun(`
+            INSERT INTO hike_members (
+                hike_id,
+                position,
+                name,
+                phone
+            )
+            VALUES (?, ?, ?, ?)
+        `, [
+            hikeId,
+            index + 1,
+            member.name,
+            member.phone
+        ], connection);
+    }
+};
+
 export const createHike = (userId, hike) => inTransaction(async connection => {
     const overlappingHike = await dbGet(`
         SELECT hike_id
@@ -59,22 +79,7 @@ export const createHike = (userId, hike) => inTransaction(async connection => {
         ], connection);
     }
 
-    for (const [index, member] of hike.members.entries()) {
-        await dbRun(`
-            INSERT INTO hike_members (
-                hike_id,
-                position,
-                name,
-                phone
-            )
-            VALUES (?, ?, ?, ?)
-        `, [
-            hikeId,
-            index + 1,
-            member.name,
-            member.phone
-        ], connection);
-    }
+    await insertMembers(hikeId, hike.members, connection);
 
     return {
         hikeId,
@@ -268,6 +273,45 @@ export const getHikersHikes = async (userId) => {
 
     return buildBaseHikes(hikeRows);
 };
+
+
+// A hike of the given hiker, or null if it does not exist or belongs to another hiker
+export const getHikeOfHiker = async (userId, hikeId) => {
+    const hikeRows = await dbAll(`
+        SELECT ${BASE_HIKE_COLUMNS}
+        FROM hikes
+        WHERE hike_id = ? AND user_id = ?
+    `, [hikeId, userId]);
+
+    const [hike] = await buildBaseHikes(hikeRows);
+    return hike ?? null;
+};
+
+/**
+ * Replaces the party (size and members) of a hike of the given hiker, allowed only
+ * while the hike is scheduled and has not started yet (MH-23).
+ */
+export const updateHikeParty = (userId, hikeId, party) => inTransaction(async connection => {
+    const hike = await dbGet(`
+        SELECT status, scheduled_departure AS scheduledDeparture
+        FROM hikes
+        WHERE hike_id = ? AND user_id = ?
+    `, [hikeId, userId], connection);
+
+    if (!hike) {
+        throw new NotFoundError('HIKE_NOT_FOUND');
+    }
+    if (hike.status !== 'scheduled') {
+        throw new ConflictError('HIKE_ALREADY_CONFIRMED');
+    }
+    if (hike.scheduledDeparture <= new Date().toISOString()) {
+        throw new ConflictError('HIKE_ALREADY_STARTED');
+    }
+
+    await dbRun('UPDATE hikes SET party_size = ? WHERE hike_id = ?', [party.partySize, hikeId], connection);
+    await dbRun('DELETE FROM hike_members WHERE hike_id = ?', [hikeId], connection);
+    await insertMembers(hikeId, party.members, connection);
+});
 
 
 // Notices for the late hikers (see utils/missingHikeRules.js)

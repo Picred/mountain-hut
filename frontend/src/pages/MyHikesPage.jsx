@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router";
 import hikeAPI from "../api/hike_api";
+import { PartyFields } from "../components/PartyFields";
+import { partyError, partyPayload } from "../utils/party";
 
 const formatDateTime = (value) => {
     const date = new Date(value);
@@ -30,6 +32,11 @@ export const MyHikesPage = () => {
     const [notice, setNotice] = useState("");
     const [confirmingHikeId, setConfirmingHikeId] = useState(null);
     const [confirmError, setConfirmError] = useState("");
+    // party being changed (MH-23): only one hike at a time, until it starts
+    const [editingHikeId, setEditingHikeId] = useState(null);
+    const [party, setParty] = useState(null);
+    const [partyEditError, setPartyEditError] = useState("");
+    const [isSavingParty, setIsSavingParty] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -62,6 +69,8 @@ export const MyHikesPage = () => {
 
         try {
             const { status } = await hikeAPI.confirmHikeArrival(hikeId);
+            // a completed or cancelled hike can no longer change its party
+            if (editingHikeId === hikeId) setEditingHikeId(null);
             setHikes((current) =>
                 current.map((hike) =>
                     hike.hikeId === hikeId
@@ -77,6 +86,42 @@ export const MyHikesPage = () => {
             setConfirmError(error.message);
         } finally {
             setConfirmingHikeId(null);
+        }
+    };
+
+    const startEditingParty = (hike) => {
+        setEditingHikeId(hike.hikeId);
+        setParty({
+            partySize: String(hike.partySize),
+            members: hike.members.map((member) => ({ name: member.name, phone: member.phone ?? "" })),
+        });
+        setPartyEditError("");
+        setNotice("");
+    };
+
+    const saveParty = async (event) => {
+        event.preventDefault();
+
+        const validationError = partyError(party);
+        if (validationError) {
+            setPartyEditError(validationError);
+            return;
+        }
+
+        setIsSavingParty(true);
+        setPartyEditError("");
+
+        try {
+            const updated = await hikeAPI.updateHikeParty(editingHikeId, partyPayload(party));
+            setHikes((current) =>
+                current.map((hike) => (hike.hikeId === updated.hikeId ? updated : hike))
+            );
+            setNotice(`The party of hike #${updated.hikeId} has been updated.`);
+            setEditingHikeId(null);
+        } catch (error) {
+            setPartyEditError(error.message);
+        } finally {
+            setIsSavingParty(false);
         }
     };
 
@@ -148,19 +193,61 @@ export const MyHikesPage = () => {
                                         <p className="mt-1 text-sm text-slate-400">{hike.route}</p>
                                     </div>
 
-                                    {canConfirm && (
-                                        <button
-                                            type="button"
-                                            onClick={() => confirmSafeArrival(hike.hikeId)}
-                                            disabled={confirmingHikeId === hike.hikeId}
-                                            className="btn btn-sm shrink-0 border-emerald-400 bg-emerald-400 text-slate-950 hover:border-emerald-300 hover:bg-emerald-300 disabled:opacity-60"
-                                        >
-                                            {confirmingHikeId === hike.hikeId
-                                                ? "Saving..."
-                                                : hasStarted ? "Confirm safe arrival" : "Cancel hike"}
-                                        </button>
-                                    )}
+                                    <div className="flex shrink-0 flex-wrap gap-2">
+                                        {canConfirm && !hasStarted && editingHikeId !== hike.hikeId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => startEditingParty(hike)}
+                                                className="btn btn-sm shrink-0 border-sky-300/40 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
+                                            >
+                                                Edit party
+                                            </button>
+                                        )}
+
+                                        {canConfirm && (
+                                            <button
+                                                type="button"
+                                                onClick={() => confirmSafeArrival(hike.hikeId)}
+                                                disabled={confirmingHikeId === hike.hikeId}
+                                                className="btn btn-sm shrink-0 border-emerald-400 bg-emerald-400 text-slate-950 hover:border-emerald-300 hover:bg-emerald-300 disabled:opacity-60"
+                                            >
+                                                {confirmingHikeId === hike.hikeId
+                                                    ? "Saving..."
+                                                    : hasStarted ? "Confirm safe arrival" : "Cancel hike"}
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
+
+                                {editingHikeId === hike.hikeId && (
+                                    <form onSubmit={saveParty} className="mt-5 space-y-4 border-t border-white/10 pt-4">
+                                        <PartyFields party={party} onChange={setParty} />
+
+                                        {partyEditError && (
+                                            <p role="alert" className="text-sm font-semibold text-red-300">
+                                                {partyEditError}
+                                            </p>
+                                        )}
+
+                                        <div className="flex gap-2">
+                                            <button
+                                                type="submit"
+                                                disabled={isSavingParty}
+                                                className="btn btn-sm border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-60"
+                                            >
+                                                {isSavingParty ? "Saving..." : "Save party"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingHikeId(null)}
+                                                disabled={isSavingParty}
+                                                className="btn btn-sm border-white/10 bg-transparent text-slate-300 hover:bg-white/5"
+                                            >
+                                                Discard changes
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
 
                                 <div className="mt-5 grid gap-3 border-t border-white/10 pt-4 text-sm sm:grid-cols-2">
                                     <div>
