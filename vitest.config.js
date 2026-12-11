@@ -20,6 +20,13 @@ export default defineConfig({
         'tests/**',
         '**/tests/**',
         'backend/db/init-db.js',
+        // Exclude frontend components and pages - tested via E2E, not unit
+        'frontend/src/components/**',
+        'frontend/src/pages/**',
+        'frontend/src/App.jsx',
+        'frontend/src/main.jsx',
+        'frontend/src/components/**/*.{js,jsx,ts,tsx}',
+        'frontend/src/pages/**/*.{js,jsx,ts,tsx}',
       ]
     }
   }

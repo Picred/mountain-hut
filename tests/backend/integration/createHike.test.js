@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3105;
+const PORT = 3205;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const ANNA = 'anna@mountainhut.test';
@@ -20,6 +20,7 @@ let tmpDir;
 let db;
 let server;
 let seed;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
@@ -71,11 +72,11 @@ const NEXT_YEAR = TODAY.getUTCFullYear() + 1;
 const at = (daysFromNow, hour) => new Date(TODAY.getTime() + daysFromNow * DAY + hour * HOUR).toISOString();
 
 /** Fresh valid payload on each call, so tests never share or mutate state. */
-const validPayload = () => ({
+const validPayload = (day = 30) => ({
     destination: 'Monte Viso',
     route: 'Pian del Re - Colle delle Traversette - Monte Viso',
-    scheduledDeparture: at(30, 8),
-    expectedArrival: at(30, 17),
+    scheduledDeparture: at(day, 8),
+    expectedArrival: at(day, 17),
     members: [{ name: "Marco", phone: "1112223334" }],
     partySize: 2,
     passages: ['Pian del Re', 'Colle delle Traversette', 'Rifugio Quintino Sella'],
@@ -89,9 +90,14 @@ beforeAll(async () => {
     execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
     db = new DatabaseSync(dbPath);
+    // waits for the writes of the backend instead of failing with "database is locked"
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.anna, cookies.bruno, cookies.carl, cookies.julia] = await Promise.all([ANNA, BRUNO, CARL, JULIA].map(loginAs));
 }, 20000);
 
 afterEach(() => {
@@ -109,319 +115,166 @@ afterAll(async () => {
     rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
+const createHike = (cookie, payload) => request('POST', '/api/hikes', cookie, payload);
+
+// A payload without the given fields
+const without = (payload, ...fields) => Object.fromEntries(Object.entries(payload).filter(([key]) => !fields.includes(key)));
+
 describe('POST `/api/hikes`', () => {
-    // ---------- Success ----------
-
-    it('a hiker creates a hike succesfully with no members', async () => {
-        const cookie = await loginAs(ANNA);
-        const { members: _removed, ...payloadWithoutMembers } = validPayload();
-
-        const res = await request('POST', '/api/hikes', cookie, payloadWithoutMembers);
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...payloadWithoutMembers,
-            members: [],
-            status: 'scheduled',
-        });
-    });
-
-    it('a hiker creates a hike succesfully with members', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = validPayload();
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...payload,
-            status: 'scheduled',
-        });
-    })
-
-    it('a hiker creates a hike succesfully with a member with phone number equal to null', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = { ...validPayload(), members: [{ name: "Anna", phone: null }] }
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...payload,
-            status: 'scheduled',
-        });
-
-    })
-
-    it('a hiker creates a hike succesfully with a member without phone number', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = { ...validPayload(), members: [{ name: "Anna" }] }
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        const resPayload = { ...validPayload(), members: [{ name: "Anna", phone: null }] }
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...resPayload,
-            status: 'scheduled',
-        });
-
-    })
-
-
-    it('a hiker creates a hike succesfully without writing party requirements', async () => {
-        const cookie = await loginAs(ANNA);
-        const { members: _d, partySize: _p, ...payloadWithoutReq } = validPayload()
-
-        const res = await request('POST', '/api/hikes', cookie, payloadWithoutReq);
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...payloadWithoutReq,
-            members: [],
-            partySize: 1,
-            status: 'scheduled',
-        });
-
-    })
-
-    it('a hiker creates a hike succesfully with fewer members than partySize - 1', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = { ...validPayload(), partySize: 3, members: [{ name: 'Marco', phone: '1112223334' }] };
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({
-            hikeId: expect.any(Number),
-            userId: userIdOf(ANNA),
-            ...payload,
-            status: 'scheduled',
-        });
-    });
-
-
-    it('persists the hike in the database', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = validPayload();
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-        expect(res.status).toBe(201);
-
-        const row = db.prepare('SELECT status FROM hikes WHERE hike_id = ?').get(res.body.hikeId);
-        expect(row).toBeDefined();
-        expect(row.status).toBe('scheduled');
-
-        const { n } = db.prepare('SELECT COUNT(*) AS n FROM hike_passages WHERE hike_id = ?').get(res.body.hikeId);
-        expect(n).toBe(payload.passages.length);
-
-        const { num } = db.prepare('SELECT COUNT(*) AS num FROM hike_members WHERE hike_id = ?').get(res.body.hikeId);
-        expect(num).toBe(payload.members.length);
-    });
-
-    it('creates a hike with an empty passages array', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = { ...validPayload(), passages: [] };
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        expect(res.status).toBe(201);
-        expect(res.body.passages).toEqual([]);
-    });
-
-    it('defaults passages to [] when omitted', async () => {
-        const cookie = await loginAs(ANNA);
-        const { passages: _omitted, ...payload } = validPayload();
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        expect(res.status).toBe(201);
-        expect(res.body.passages).toEqual([]);
-    });
-
-    it('preserves the order of the passages', async () => {
-        const cookie = await loginAs(ANNA);
-        const payload = { ...validPayload(), passages: ['Zeta', 'Alfa', 'Mela'] };
-
-        const res = await request('POST', '/api/hikes', cookie, payload);
-
-        expect(res.status).toBe(201);
-        expect(res.body.passages).toEqual(['Zeta', 'Alfa', 'Mela']);
-    });
-
-    it('normalizes dates with an offset to UTC', async () => {
-        const cookie = await loginAs(ANNA);
+    it('rejects anonymous users (before validating the body), other roles and invalid bodies', async () => {
         const day = at(30, 0).slice(0, 10);
-        const payload = {
-            ...validPayload(),
-            scheduledDeparture: `${day}T10:00:00+02:00`,
-            expectedArrival: `${day}T19:00:00+02:00`,
-        };
+        const invalid = [
+            ['destination is a number', { destination: 1 }, 'INVALID_INPUT'],
+            ['destination is empty', { destination: '' }, 'INVALID_INPUT'],
+            ['route is a number', { route: 1 }, 'INVALID_INPUT'],
+            ['route is empty', { route: '' }, 'INVALID_INPUT'],
+            ['scheduledDeparture is a number', { scheduledDeparture: 1 }, 'INVALID_INPUT'],
+            ['scheduledDeparture is empty', { scheduledDeparture: '' }, 'INVALID_INPUT'],
+            ['expectedArrival is a number', { expectedArrival: 1 }, 'INVALID_INPUT'],
+            ['expectedArrival is empty', { expectedArrival: '' }, 'INVALID_INPUT'],
+            ['partySize is negative', { partySize: -1 }, 'INVALID_INPUT'],
+            ['partySize is zero', { partySize: 0 }, 'INVALID_INPUT'],
+            ['partySize is not an integer', { partySize: 2.5 }, 'INVALID_INPUT'],
+            ['partySize is a string', { partySize: 'aaa' }, 'INVALID_INPUT'],
+            ['partySize is a numeric string', { partySize: '2' }, 'INVALID_INPUT'],
+            ['passages is a number', { passages: 1 }, 'INVALID_INPUT'],
+            ['passages is a string', { passages: 'aaa' }, 'INVALID_INPUT'],
+            ['passages is null', { passages: null }, 'INVALID_INPUT'],
+            ['passages contains an empty string', { passages: ['ok', ''] }, 'INVALID_INPUT'],
+            ['passages contains a number', { passages: [1] }, 'INVALID_INPUT'],
+            ['members are strings', { members: ['Anna', 'Marco'] }, 'INVALID_INPUT'],
+            ['members is a string', { members: 'aaa' }, 'INVALID_INPUT'],
+            ['members is a number', { members: 1 }, 'INVALID_INPUT'],
+            ['members is null', { members: null }, 'INVALID_INPUT'],
+            ['members is an object', { members: {} }, 'INVALID_INPUT'],
+            ["a member's phone is empty", { members: [{ name: 'Anna', phone: '' }] }, 'INVALID_INPUT'],
+            ["a member's phone is a number", { members: [{ name: 'Anna', phone: 1 }] }, 'INVALID_INPUT'],
+            ["a member's name is missing", { members: [{ phone: '111222333' }] }, 'INVALID_INPUT'],
+            ["a member's name is empty", { members: [{ name: '', phone: '111222333' }] }, 'INVALID_INPUT'],
+            ["a member's name is a number", { members: [{ name: 2, phone: '11122222' }] }, 'INVALID_INPUT'],
+            ['scheduledDeparture is not a date', { scheduledDeparture: 'aaa' }, 'INVALID_DATE'],
+            ['expectedArrival is not a date', { expectedArrival: 'aaa' }, 'INVALID_DATE'],
+            ['scheduledDeparture has no timezone', { scheduledDeparture: `${day}T08:00:00` }, 'INVALID_DATE'],
+            ['expectedArrival has no timezone', { expectedArrival: `${day}T17:00:00` }, 'INVALID_DATE'],
+            ['scheduledDeparture is date only', { scheduledDeparture: day }, 'INVALID_DATE'],
+            ['expectedArrival is date only', { expectedArrival: day }, 'INVALID_DATE'],
+            ['scheduledDeparture is a day that does not exist', { scheduledDeparture: `${NEXT_YEAR}-02-30T17:00:00Z` }, 'INVALID_DATE'],
+            ['expectedArrival is a day that does not exist', { expectedArrival: `${NEXT_YEAR}-02-30T17:00:00Z` }, 'INVALID_DATE'],
+            ['scheduledDeparture has an hour that does not exist', { scheduledDeparture: `${day}T24:00:00Z` }, 'INVALID_DATE'],
+            ['scheduledDeparture has a timezone that does not exist', { scheduledDeparture: `${day}T08:00:00+15:00` }, 'INVALID_DATE'],
+            ['arrival before departure', { scheduledDeparture: at(30, 17), expectedArrival: at(30, 8) }, 'INVALID_TIME_RANGE'],
+            ['arrival equal to departure', { scheduledDeparture: at(30, 8), expectedArrival: at(30, 8) }, 'INVALID_TIME_RANGE'],
+            ['departure is in the past', { scheduledDeparture: at(-30, 8), expectedArrival: at(-30, 17) }, 'DEPARTURE_IN_THE_PAST'],
+            ['more members than the rest of the party', { members: [{ name: 'Anna' }, { name: 'Marco' }, { name: 'Giovanni' }] }, 'PARTY_SIZE_MISMATCH'],
+            ['members without partySize (default 1)', { partySize: undefined, members: [{ name: 'Marco', phone: '1112223334' }] }, 'PARTY_SIZE_MISMATCH'],
+        ];
+        const missing = ['destination', 'route', 'scheduledDeparture', 'expectedArrival'];
+        const hikesBefore = db.prepare('SELECT COUNT(*) AS n FROM hikes').get().n;
 
-        const res = await request('POST', '/api/hikes', cookie, payload);
+        // none of them reaches the database, so they can all run together
+        const [anonymous, anonymousInvalid, employee, warden, notAnObject, ...results] = await Promise.all([
+            createHike(null, validPayload()),
+            createHike(null, { ...validPayload(), partySize: -1 }),
+            createHike(cookies.carl, validPayload()),
+            createHike(cookies.julia, validPayload()),
+            createHike(cookies.anna, [validPayload()]),
+            ...invalid.map(([, override]) => createHike(cookies.anna, { ...validPayload(), ...override })),
+            ...missing.map((field) => createHike(cookies.anna, without(validPayload(), field))),
+        ]);
 
-        expect(res.status).toBe(201);
-        expect(res.body.scheduledDeparture).toBe(at(30, 8));
-        expect(res.body.expectedArrival).toBe(at(30, 17));
+        expect(anonymous).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
+        expect(anonymousInvalid).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
+        expect(employee).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
+        expect(warden).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
+        expect(notAnObject).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+        const expected = [...invalid.map(([label, , error]) => [label, error]), ...missing.map((field) => [`${field} is missing`, 'INVALID_INPUT'])];
+        expected.forEach(([label, error], i) => {
+            expect({ label, ...results[i] }).toEqual({ label, status: 400, body: { error } });
+        });
+        expect(db.prepare('SELECT COUNT(*) AS n FROM hikes').get().n).toBe(hikesBefore);
     });
 
-    // ---------- Validation (400) ----------
+    it('creates hikes with any valid combination of party, passages and dates, and saves them', async () => {
+        // every hike on its own day, so they do not overlap
+        const cases = [
+            ['with members', validPayload(40), {}],
+            ['without members', without(validPayload(41), 'members'), { members: [] }],
+            ['with a member whose phone is null', { ...validPayload(42), members: [{ name: 'Anna', phone: null }] }, {}],
+            ['with a member without phone', { ...validPayload(43), members: [{ name: 'Anna' }] }, { members: [{ name: 'Anna', phone: null }] }],
+            ['without party data (the hiker alone)', without(validPayload(44), 'members', 'partySize'), { members: [], partySize: 1 }],
+            ['with fewer members than the rest of the party', { ...validPayload(45), partySize: 3 }, {}],
+            ['with no passages', { ...validPayload(46), passages: [] }, {}],
+            ['without passages', without(validPayload(47), 'passages'), { passages: [] }],
+            ['with dates in another timezone, saved in UTC', {
+                ...validPayload(48),
+                scheduledDeparture: `${at(48, 0).slice(0, 10)}T10:00:00+02:00`,
+                expectedArrival: `${at(48, 0).slice(0, 10)}T19:00:00+02:00`,
+            }, { scheduledDeparture: at(48, 8), expectedArrival: at(48, 17) }],
+            ['with text to trim, passages in their order', {
+                ...validPayload(49),
+                destination: '  Monte Viso ',
+                route: ' Pian del Re  ',
+                passages: [' Zeta', 'Alfa ', 'Mela'],
+                members: [{ name: ' Marco ', phone: ' 1112223334 ' }],
+            }, {
+                destination: 'Monte Viso',
+                route: 'Pian del Re',
+                passages: ['Zeta', 'Alfa', 'Mela'],
+                members: [{ name: 'Marco', phone: '1112223334' }],
+            }],
+        ];
 
-    it.each([
-        ['destination is a number', { destination: 1 }, 'INVALID_INPUT'],
-        ['destination is empty', { destination: '' }, 'INVALID_INPUT'],
-        ['route is a number', { route: 1 }, 'INVALID_INPUT'],
-        ['route is empty', { route: '' }, 'INVALID_INPUT'],
-        ['scheduledDeparture is a number', { scheduledDeparture: 1 }, 'INVALID_INPUT'],
-        ['scheduledDeparture is empty', { scheduledDeparture: '' }, 'INVALID_INPUT'],
-        ['expectedArrival is a number', { expectedArrival: 1 }, 'INVALID_INPUT'],
-        ['expectedArrival is empty', { expectedArrival: '' }, 'INVALID_INPUT'],
-        ['partySize is negative', { partySize: -1 }, 'INVALID_INPUT'],
-        ['partySize is zero', { partySize: 0 }, 'INVALID_INPUT'],
-        ['partySize is not an integer', { partySize: 2.5 }, 'INVALID_INPUT'],
-        ['partySize is a string', { partySize: 'aaa' }, 'INVALID_INPUT'],
-        ['partySize is a numeric string', { partySize: '2' }, 'INVALID_INPUT'],
+        // creations are transactions: the backend runs them one at a time
+        const results = await Promise.all(cases.map(([, payload]) => createHike(cookies.anna, payload)));
 
-        ['passages is a number', { passages: 1 }, 'INVALID_INPUT'],
-        ['passages is a string', { passages: 'aaa' }, 'INVALID_INPUT'],
-        ['passages contains an empty string', { passages: ['ok', ''] }, 'INVALID_INPUT'],
-        ['passages contains a number', { passages: [1] }, 'INVALID_INPUT'],
-
-        ['scheduledDeparture is not a date', { scheduledDeparture: 'aaa' }, 'INVALID_DATE'],
-        ['expectedArrival is not a date', { expectedArrival: 'aaa' }, 'INVALID_DATE'],
-        ['scheduledDeparture has no timezone', { scheduledDeparture: `${at(30, 0).slice(0, 10)}T08:00:00` }, 'INVALID_DATE'],
-        ['expectedArrival has no timezone', { expectedArrival: `${at(30, 0).slice(0, 10)}T17:00:00` }, 'INVALID_DATE'],
-        ['scheduledDeparture is date only', { scheduledDeparture: at(30, 0).slice(0, 10) }, 'INVALID_DATE'],
-        ['scheduledDeparture has an invalid value', { scheduledDeparture: `${NEXT_YEAR}-02-30T17:00:00Z` }, 'INVALID_DATE'],
-        ['expectedArrival is date only', { expectedArrival: at(30, 0).slice(0, 10) }, 'INVALID_DATE'],
-        ['expectedArrival has an invalid value', { expectedArrival: `${NEXT_YEAR}-02-30T17:00:00Z` }, 'INVALID_DATE'],
-
-        ['invalid party members', { members: ["Anna", "Marco"] }, 'INVALID_INPUT'],
-        ['more members than party size', { members: [{ name: "Anna", phone: "111222333" }, { name: "Marco", phone: "11122121" }, { name: "Giovanni", phone: "352525" }] }, 'PARTY_SIZE_MISMATCH'],
-        ['party members is a string', { members: "aaa" }, "INVALID_INPUT"],
-        ["party members is a number", { members: 1 }, "INVALID_INPUT"],
-        ["a party member's phone number is an empty string", { members: [{ name: "Anna", phone: "" }] }, "INVALID_INPUT"],
-        ["a party member's phone number is a number", { members: [{ name: "Anna", phone: 1 }] }, "INVALID_INPUT"],
-        ["a party member's name is missing", { members: [{ phone: "111222333" }] }, "INVALID_INPUT"],
-        ["a party member's name is an empty string", { members: [{ name: "", phone: "111222333" }] }, "INVALID_INPUT"],
-        ["a party member's name is a number", { members: [{ name: 2, phone: "11122222" }] }, "INVALID_INPUT"],
-        ['members given without partySize (default 1)', { partySize: undefined, members: [{ name: 'Marco', phone: '1112223334' }] }, 'PARTY_SIZE_MISMATCH'],
-
-        ['departure is in the past', { scheduledDeparture: at(-30, 8), expectedArrival: at(-30, 17) }, 'DEPARTURE_IN_THE_PAST'],
-
-        ['arrival before departure', { scheduledDeparture: at(30, 17), expectedArrival: at(30, 8) }, 'INVALID_TIME_RANGE'],
-        ['arrival equal to departure', { scheduledDeparture: at(30, 8), expectedArrival: at(30, 8) }, 'INVALID_TIME_RANGE'],
-
-        ['party members is null', { members: null }, 'INVALID_INPUT'],
-        ['party members is an object', { members: {} }, 'INVALID_INPUT'],
-        ['passages is null', { passages: null }, 'INVALID_INPUT'],
-
-    ])('returns 400 when %s', async (_label, override, error) => {
-        const cookie = await loginAs(ANNA);
-
-        const res = await request('POST', '/api/hikes', cookie, { ...validPayload(), ...override });
-
-        expect(res.status).toBe(400);
-        expect(res.body).toEqual({ error });
-    });
-
-    it.each(['destination', 'route', 'scheduledDeparture', 'expectedArrival'])(
-        'returns 400 INVALID_INPUT when %s is missing',
-        async (field) => {
-            const cookie = await loginAs(ANNA);
-            const payload = validPayload();
-            delete payload[field];
-
-            const res = await request('POST', '/api/hikes', cookie, payload);
-
-            expect(res.status).toBe(400);
-            expect(res.body).toEqual({ error: 'INVALID_INPUT' });
-        },
-    );
-
-    // ---------- Auth ----------
-
-    it('returns 401 if the user is not logged in', async () => {
-        const res = await request('POST', '/api/hikes', null, validPayload());
-
-        expect(res.status).toBe(401);
-        expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
-    });
-
-    it('returns 401 (not 400) if not logged in and the body is invalid', async () => {
-        const res = await request('POST', '/api/hikes', null, { ...validPayload(), partySize: -1 });
-
-        expect(res.status).toBe(401);
-        expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
-    });
-
-    it.each([
-        ['employee', CARL],
-        ['warden', JULIA],
-    ])('returns 403 if the authenticated user is a %s', async (_role, email) => {
-        const cookie = await loginAs(email);
-
-        const res = await request('POST', '/api/hikes', cookie, validPayload());
-
-        expect(res.status).toBe(403);
-        expect(res.body).toEqual({ error: 'FORBIDDEN' });
-    });
-
-    // ---------- Conflicts (409) ----------
-
-    it.each([
-        ['same interval', 8, 17, 409],
-        ['partial overlap', 12, 20, 409],
-        ['contained', 10, 12, 409],
-        ['containing', 6, 20, 409],
-        ['adjacent after', 17, 20, 201],
-        ['adjacent before', 4, 8, 201],
-    ])('existing 08-17, new %s (%i-%i) -> %i', async (_label, from, to, expected) => {
-        const cookie = await loginAs(ANNA);
-        const first = await request('POST', '/api/hikes', cookie, validPayload());
-        expect(first.status).toBe(201);
-
-        const res = await request('POST', '/api/hikes', cookie, {
-            ...validPayload(),
-            scheduledDeparture: at(30, from),
-            expectedArrival: at(30, to),
+        cases.forEach(([label, payload, override], i) => {
+            expect({ label, ...results[i] }).toEqual({
+                label,
+                status: 201,
+                body: { hikeId: expect.any(Number), userId: userIdOf(ANNA), ...payload, ...override, status: 'scheduled' },
+            });
         });
 
-        expect(res.status).toBe(expected);
-        if (expected === 409) expect(res.body).toEqual({ error: 'HIKE_TIME_CONFLICT' });
+        const { hikeId } = results[0].body;
+        const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE hike_id = ?`).get(hikeId).n;
+        expect(db.prepare('SELECT status FROM hikes WHERE hike_id = ?').get(hikeId).status).toBe('scheduled');
+        expect(count('hike_passages')).toBe(validPayload().passages.length);
+        expect(count('hike_members')).toBe(validPayload().members.length);
     });
 
-    it('allows a different hiker to book the same time interval', async () => {
-        const cookieAnna = await loginAs(ANNA);
-        const cookieBruno = await loginAs(BRUNO);
-
-        const first = await request('POST', '/api/hikes', cookieAnna, validPayload());
+    it('rejects a hike overlapping another scheduled hike of the same hiker', async () => {
+        const first = await createHike(cookies.anna, validPayload());
         expect(first.status).toBe(201);
 
-        const second = await request('POST', '/api/hikes', cookieBruno, validPayload());
-        expect(second.status).toBe(201);
-    });
+        const intervals = [
+            ['same interval', 8, 17, 409],
+            ['partial overlap', 12, 20, 409],
+            ['contained', 10, 12, 409],
+            ['containing', 6, 20, 409],
+            ['adjacent after', 17, 20, 201],
+            ['adjacent before', 4, 8, 201],
+        ];
+        // the two accepted ones do not overlap each other, so the order does not matter
+        const [ofBruno, ...results] = await Promise.all([
+            createHike(cookies.bruno, validPayload()),
+            ...intervals.map(([, from, to]) => createHike(cookies.anna, {
+                ...validPayload(), scheduledDeparture: at(30, from), expectedArrival: at(30, to),
+            })),
+        ]);
 
-    it.each(['returned', 'cancelled'])('does not count %s hikes as conflicts', async (status) => {
-        const cookie = await loginAs(ANNA);
-        const first = await request('POST', '/api/hikes', cookie, validPayload());
-        expect(first.status).toBe(201);
+        expect(ofBruno.status).toBe(201);
+        intervals.forEach(([label, from, to, status], i) => {
+            expect({ label, status: results[i].status }).toEqual({ label, status });
+            if (status === 409) expect(results[i].body).toEqual({ error: 'HIKE_TIME_CONFLICT' });
+        });
 
-        db.prepare('UPDATE hikes SET status = ? WHERE hike_id = ?').run(status, first.body.hikeId);
-
-        const second = await request('POST', '/api/hikes', cookie, validPayload());
-        expect(second.status).toBe(201);
+        // returned and cancelled hikes do not count
+        let previous = first.body.hikeId;
+        for (const status of ['returned', 'cancelled']) {
+            db.prepare('UPDATE hikes SET status = ? WHERE hike_id = ?').run(status, previous);
+            const again = await createHike(cookies.anna, validPayload());
+            expect(again.status).toBe(201);
+            previous = again.body.hikeId;
+        }
     });
 });

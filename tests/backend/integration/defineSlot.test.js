@@ -10,17 +10,19 @@ import { once } from 'node:events';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, passport, session, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3103;
+const PORT = 3206;
 const BASE_URL = `http://localhost:${PORT}`;
 
 
 const CARL_empl = "employee@mountainhut.test"
+const WARDEN = 'warden@mountainhut.test';
 const ANNA_hiker = "anna@mountainhut.test"
 
 let tmpDir;
 let db;
 let server;
 let seed;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
@@ -59,6 +61,8 @@ beforeAll(async () => {
     execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
     db = new DatabaseSync(dbPath);
+    // waits for the writes of the backend instead of failing with "database is locked"
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare(`
     SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
            (SELECT MAX(slot_id) FROM slots) AS slotId,
@@ -67,6 +71,9 @@ beforeAll(async () => {
   `).get();
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.carl, cookies.anna, cookies.warden] = await Promise.all([loginAs(CARL_empl), loginAs(ANNA_hiker), loginAs(WARDEN)]);
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -75,6 +82,7 @@ afterEach(() => {
     db.prepare('DELETE FROM reservations WHERE reservation_id > ?').run(seed.reservationId);
     db.prepare('DELETE FROM slot_tables WHERE slot_id > ?').run(seed.slotId);
     db.prepare('DELETE FROM slots WHERE slot_id > ?').run(seed.slotId);
+    db.prepare('DELETE FROM tables WHERE table_id > ?').run(seed.tableId);
 });
 
 afterAll(async () => {
@@ -86,857 +94,245 @@ afterAll(async () => {
     rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-describe("GET /api/slots/capacity?from=YYYY-MM-DD&to=YYYY-MM-DD", () => {
-    it('returns all slots ordered by start time', async () => {
-        const cookie = await loginAs(CARL_empl);
+async function request(method, url, cookie, body) {
+    const res = await fetch(`${BASE_URL}${url}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+const lastEnd = () => db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get().end_at;
+// One hour starting `days` days after the end of the last slot: different days never overlap
+const freeHour = (days = 1) => ({ startAt: addHours(lastEnd(), 24 * days), endAt: addHours(lastEnd(), 24 * days + 1) });
+const createSlot = (cookie, body) => request('POST', '/api/slots', cookie, body);
+
+// Creates new empty slots, one per day after the last slot, and returns their ids
+async function newSlots(count) {
+    const created = await Promise.all(Array.from({ length: count }, (_, i) => createSlot(cookies.carl, freeHour(i + 1))));
+    for (const res of created) expect(res.status).toBe(201);
+    return created.map((res) => res.body.slotId);
+}
+
+const addTables = (cookie, slotId, tableIds) => request('POST', `/api/slots/${slotId}/tables`, cookie, { tableIds });
+const copyTables = (cookie, slotId, fromSlotId) => request('POST', `/api/slots/${slotId}/copy-tables`, cookie, { fromSlotId });
+const tableCount = (slotId) => db.prepare('SELECT COUNT(*) AS n FROM slot_tables WHERE slot_id = ?').get(slotId).n;
+
+describe('GET /api/slots/capacity', () => {
+    it('lists the slots of a range of days to employees only, after checking the dates', async () => {
         const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
         const day = localDate(start_at);
-        const params = new URLSearchParams({ from: day, to: day });
-
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
-            headers: { Cookie: cookie },
-        });
-        const slots = await res.json();
-
-        expect(res.status).toBe(200);
-        expect(slots.map((s) => s.slotId).sort()).toEqual([1, 2, 3]); // slot 4 is two days later, so it must be excluded
-    });
-    it('return 401 if the user is not logged in', async () => {
-        const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
-        const day = localDate(start_at);
-        const params = new URLSearchParams({ from: day, to: day });
-
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`);
-        const slots = await res.json();
-
-        expect(res.status).toBe(401);
-    });
-
-    it('returns 400 if the "from" date is invalid', async () => {
-        const cookie = await loginAs(CARL_empl);
-        const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
-        const day = localDate(start_at);
-        const params = new URLSearchParams({ from: "invalid_date", to: day });
-
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
-            headers: { Cookie: cookie },
-        });
-        const slots = await res.json();
-
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 400 if the "to" date is invalid', async () => {
-        const cookie = await loginAs(CARL_empl);
-        const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
-        const day = localDate(start_at);
-        const params = new URLSearchParams({ from: day, to: "invalid_date" });
-
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
-            headers: { Cookie: cookie },
-        });
-        const slots = await res.json();
-
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 400 if the date range is invalid', async () => {
-        const cookie = await loginAs(CARL_empl);
-        const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
         const dayBefore = new Date(start_at);
         dayBefore.setDate(dayBefore.getDate() - 1);
+        const capacity = (cookie, query) => request('GET', `/api/slots/capacity?${new URLSearchParams(query)}`, cookie);
 
-        const day = localDate(start_at);
-        const yesterday = localDate(dayBefore);
-        const params = new URLSearchParams({ from: day, to: yesterday });
+        const [ofDay, all, anonymous, hiker, invalidFrom, invalidTo, invalidRange] = await Promise.all([
+            capacity(cookies.carl, { from: day, to: day }),
+            capacity(cookies.carl, {}),
+            capacity(null, { from: day, to: day }),
+            capacity(cookies.anna, { from: day, to: day }),
+            capacity(cookies.carl, { from: 'invalid_date', to: day }),
+            capacity(cookies.carl, { from: day, to: 'invalid_date' }),
+            capacity(cookies.carl, { from: day, to: localDate(dayBefore) }),
+        ]);
 
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
-            headers: { Cookie: cookie },
-        });
-        const slots = await res.json();
-
-        expect(res.status).toBe(400);
+        expect(ofDay.status).toBe(200);
+        // slot 4 is two days later, so it must be excluded
+        expect(ofDay.body.map((s) => s.slotId).sort()).toEqual([1, 2, 3]);
+        // without a range every slot is listed
+        expect(all.body.map((s) => s.slotId)).toEqual(expect.arrayContaining([1, 2, 3, 4]));
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        expect(invalidFrom).toMatchObject({ status: 400, body: { error: 'INVALID_DATE' } });
+        expect(invalidTo).toMatchObject({ status: 400, body: { error: 'INVALID_DATE' } });
+        expect(invalidRange).toMatchObject({ status: 400, body: { error: 'INVALID_DATE_RANGE' } });
     });
+});
 
-    it('returns 403 if an hiker tries to get the slots', async () => {
-        const cookie = await loginAs(ANNA_hiker);
-        const { start_at } = db.prepare('SELECT start_at FROM slots WHERE slot_id = 1').get();
-        const day = localDate(start_at);
-        const params = new URLSearchParams({ from: day, to: day });
+describe('POST /api/slots', () => {
+    it('creates an empty slot, rejecting invalid, past or overlapping ones and other users', async () => {
+        const { startAt, endAt } = freeHour();
 
-        const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
-            headers: { Cookie: cookie },
+        const [created, invalidStart, invalidEnd, noBody, reversed, past, overlap, anonymous, hiker] = await Promise.all([
+            createSlot(cookies.carl, { startAt, endAt }),
+            createSlot(cookies.carl, { startAt: 'invalid_input', endAt }),
+            createSlot(cookies.carl, { startAt, endAt: 'invalid_input' }),
+            createSlot(cookies.carl),
+            createSlot(cookies.carl, { startAt: endAt, endAt: startAt }),
+            createSlot(cookies.carl, { startAt: addHours(lastEnd(), -2000), endAt: addHours(lastEnd(), -1999) }),
+            createSlot(cookies.carl, { startAt: addHours(lastEnd(), -25), endAt: addHours(lastEnd(), -24) }),
+            createSlot(null, { startAt, endAt }),
+            createSlot(cookies.anna, { startAt, endAt }),
+        ]);
+
+        expect(created).toEqual({
+            status: 201,
+            body: {
+                slotId: expect.any(Number), startAt, endAt, hasTables: false, tables: [], menu: null,
+                totalSeats: 0, bookedSeats: 0, temporarilyReservedSeats: 0, remainingSeats: 0, occupancyPercentage: 0,
+            },
         });
-        const slots = await res.json();
-
-        expect(res.status).toBe(403);
+        for (const res of [invalidStart, invalidEnd, noBody]) expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+        expect(reversed).toMatchObject({ status: 400, body: { error: 'INVALID_TIME_RANGE' } });
+        expect(past).toMatchObject({ status: 400, body: { error: 'SLOT_IN_THE_PAST' } });
+        expect(overlap).toMatchObject({ status: 409, body: { error: 'SLOT_OVERLAP' } });
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
     });
-})
+});
 
-describe("POST api/slots", () => {
-    it("creates a new time slot", async () => {
-        const cookie = await loginAs(CARL_empl)
+describe('POST /api/slots/:id/tables', () => {
+    it('adds the tables to a slot, ignoring an id repeated in the request', async () => {
+        const [first, second] = await newSlots(2);
 
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
+        const [res, repeated] = await Promise.all([addTables(cookies.carl, first, [1, 2, 3]), addTables(cookies.carl, second, [1, 2, 2])]);
 
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        expect(res.status).toBe(201)
-        const slot = await res.json();
-        expect(slot).toHaveProperty("slotId")
-            .toHaveProperty("startAt", startAt)
-            .toHaveProperty("endAt", endAt)
-            .toHaveProperty("hasTables", false)
-            .toHaveProperty("totalSeats", 0)
-            .toHaveProperty("tables", [])
-    })
-    it("returns 400 if the 'startAt' input is invalid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const endAt = addHours(end_at, 25);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt: "invalid_input", endAt })
-        });
-
-        expect(res.status).toBe(400)
-    })
-    it("returns 400 if the 'endAt' input is invalid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt: "invalid_input" })
-        });
-
-        expect(res.status).toBe(400)
-    })
-    it("returns 400 if the time range is invalid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt: endAt, endAt: startAt })
-        });
-
-        expect(res.status).toBe(400)
-    })
-    it("returns 400 if the slot is in the past", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, -2000);
-        const endAt = addHours(end_at, -1999);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        expect(res.status).toBe(400)
-    })
-    it("returns 401 if the user is not authenticated", async () => {
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        expect(res.status).toBe(401)
-
-    })
-    it("returns 403 if an hiker tries to create a new slot", async () => {
-        const cookie = await loginAs(ANNA_hiker)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        expect(res.status).toBe(403)
-    })
-    it("returns 409 if the slot hours go in conflict with another time slot", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, -25);
-        const endAt = addHours(end_at, -24);
-        const res = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        expect(res.status).toBe(409)
-    })
-})
-describe("POST /api/slots/:id/tables", () => {
-    it("adds the tables to an existing slot", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [1, 2, 3] })
-        })
-
-        expect(res.status).toBe(201)
-
-        const slot = await res.json()
-        expect(slot.tables).toMatchObject([
+        expect(res.status).toBe(201);
+        expect(res.body.tables).toMatchObject([
             { tableId: 1, code: 'T1', seats: 4 },
             { tableId: 2, code: 'T2', seats: 4 },
             { tableId: 3, code: 'T3', seats: 6 },
         ]);
-    })
-
-    it("returns 400 if the slot id is not valid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/invalidSlot/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [1, 2, 3] })
-        })
-
-        expect(res.status).toBe(400)
-
-    })
-
-    it("ignores a table id that appears twice in the request", async () => {
-        const cookie = await loginAs(CARL_empl);
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const resSlot = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt: addHours(end_at, 24), endAt: addHours(end_at, 25) })
-        });
-        const s = await resSlot.json();
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: 'POST',
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [1, 2, 2] })
-        });
-        const slot = await res.json();
-
-        expect(res.status).toBe(201);
-        expect(slot.tables.map((t) => t.tableId)).toEqual([1, 2]);
+        expect(repeated.status).toBe(201);
+        expect(repeated.body.tables.map((t) => t.tableId)).toEqual([1, 2]);
     });
 
-    it("returns 400 if tableIds are not valid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [-1, "Carla", "?"] })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-
-    it("returns 401 if the user is not authenticated", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json" },
-            body: JSON.stringify({ tableIds: [1, 2, 3] })
-        })
-
-        expect(res.status).toBe(401)
-
-    })
-
-    it("returns 403 if a hiker tries to add tables to a slot", async () => {
-        const cookie = await loginAs(CARL_empl)
-        const hcookie = await loginAs(ANNA_hiker)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: hcookie },
-            body: JSON.stringify({ tableIds: [1, 2, 3] })
-        })
-
-        expect(res.status).toBe(403)
-    })
-
-    it("returns 404 if the slot is not found", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/999999999/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [1, 2, 3] })
-        })
-
-        expect(res.status).toBe(404)
-    })
-
-    it("returns 404 if one or more table configurations are not found", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [999999, 2, 3] })
-        })
-
-        expect(res.status).toBe(404)
-    })
-
-    it("returns 409 if the slot already has reservations", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const reservation = await fetch(`${BASE_URL}/api/reservations`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
-            body: JSON.stringify({ slotId: 4, partySize: 2, hiker: { name: 'Walk-in' } }),
-        });
-        expect(reservation.status).toBe(201)
-
-        const res = await fetch(`${BASE_URL}/api/slots/4/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [2] })
-        })
-
-        expect(res.status).toBe(409)
-    })
-
-    it("returns 409 if the table is already present in that slot", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/1/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [1] })
-        })
-
-        expect(res.status).toBe(409)
-
-    })
-    it("returns 400 if two selected tables have the same code", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
+    it('rejects invalid, unknown or conflicting tables and other users, saving none of them', async () => {
+        const [slotId, withT1] = await newSlots(2);
+        expect((await addTables(cookies.carl, withT1, [1])).status).toBe(201);
         // same code, different seats: allowed in the catalogue, but not together in the same slot
         const insertTable = db.prepare('INSERT INTO tables (table_code, seats) VALUES (?, ?)');
-        const a = Number(insertTable.run('DUP', 4).lastInsertRowid);
-        const b = Number(insertTable.run('DUP', 6).lastInsertRowid);
+        const dupA = Number(insertTable.run('DUP', 4).lastInsertRowid);
+        const dupB = Number(insertTable.run('DUP', 6).lastInsertRowid);
 
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ tableIds: [a, b] })
-        })
+        const [
+            invalidSlot, invalidTables, noTables, tooManyTables, anonymous, hiker,
+            unknownSlot, unknownTable, sameCode, alreadyInSlot,
+        ] = await Promise.all([
+            addTables(cookies.carl, 'invalidSlot', [1, 2, 3]),
+            addTables(cookies.carl, slotId, [-1, 'Carla', '?']),
+            addTables(cookies.carl, slotId, []),
+            addTables(cookies.carl, slotId, Array.from({ length: 101 }, (_, i) => i + 1)),
+            addTables(null, slotId, [1, 2, 3]),
+            addTables(cookies.anna, slotId, [1, 2, 3]),
+            addTables(cookies.carl, 999999999, [1, 2, 3]),
+            addTables(cookies.carl, slotId, [999999, 2, 3]),
+            addTables(cookies.carl, slotId, [dupA, dupB]),
+            addTables(cookies.carl, withT1, [1]),
+        ]);
 
-        expect(res.status).toBe(400)
+        for (const res of [invalidSlot, invalidTables, noTables, tooManyTables]) {
+            expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+        }
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        expect(unknownSlot).toMatchObject({ status: 404, body: { error: 'SLOT_NOT_FOUND' } });
+        expect(unknownTable).toMatchObject({ status: 404, body: { error: 'TABLE_NOT_FOUND' } });
+        expect(sameCode).toMatchObject({ status: 400, body: { error: 'DUPLICATE_TABLE_CODE' } });
+        expect(alreadyInSlot).toMatchObject({ status: 409, body: { error: 'TABLE_CODE_ALREADY_IN_SLOT' } });
+        expect(tableCount(slotId)).toBe(0);
 
-        // nothing must be saved, not even the first table
-        const { n } = db.prepare('SELECT COUNT(*) AS n FROM slot_tables WHERE slot_id = ?').get(s.slotId);
-        expect(n).toBe(0)
-    })
-})
+        // a slot with reservations keeps its tables as they are
+        const reservation = await request('POST', '/api/reservations', cookies.carl, { slotId: 4, partySize: 2, hiker: { name: 'Walk-in' } });
+        expect(reservation.status).toBe(201);
+        expect(await addTables(cookies.carl, 4, [2])).toMatchObject({ status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } });
+    });
+});
 
-describe("POST /api/slots/:id/copy-tables", async () => {
+describe('POST /api/slots/:id/copy-tables', () => {
+    it('copies the tables of another slot, rejecting invalid, unknown or empty slots and other users', async () => {
+        const [target, empty] = await newSlots(2);
 
-    it("Copies the tables of another slot into this slot", async () => {
-        const cookie = await loginAs(CARL_empl)
+        const [
+            copied, invalidSource, invalidTarget, sameSlot, noTables, anonymous, hiker,
+            unknownTarget, unknownSource, withReservations,
+        ] = await Promise.all([
+            copyTables(cookies.carl, target, 1),
+            copyTables(cookies.carl, empty, 'invalid'),
+            copyTables(cookies.carl, 'invalid', 1),
+            copyTables(cookies.carl, 1, 1),
+            copyTables(cookies.carl, 3, empty),
+            copyTables(null, empty, 1),
+            copyTables(cookies.anna, empty, 1),
+            copyTables(cookies.carl, 99999, 1),
+            copyTables(cookies.carl, empty, 99999),
+            // slot 2 has reservations
+            copyTables(cookies.carl, 2, 1),
+        ]);
 
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(201)
-
-        const slot = await res.json()
-        expect(slot.tables).toMatchObject([
+        expect(copied.status).toBe(201);
+        expect(copied.body.tables).toMatchObject([
             { tableId: 1, code: 'T1', seats: 4 },
             { tableId: 2, code: 'T2', seats: 4 },
             { tableId: 3, code: 'T3', seats: 6 },
             { tableId: 4, code: 'T4', seats: 2 },
             { tableId: 5, code: 'T5', seats: 2 },
         ]);
+        expect(invalidSource).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+        expect(invalidTarget).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+        expect(sameSlot).toMatchObject({ status: 400, body: { error: 'SAME_SLOT' } });
+        expect(noTables).toMatchObject({ status: 400, body: { error: 'NO_TABLES_TO_COPY' } });
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        expect(unknownTarget).toMatchObject({ status: 404, body: { error: 'SLOT_NOT_FOUND' } });
+        expect(unknownSource).toMatchObject({ status: 404, body: { error: 'SOURCE_SLOT_NOT_FOUND' } });
+        expect(withReservations).toMatchObject({ status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } });
+        expect(tableCount(empty)).toBe(0);
+    });
+});
 
-    })
+describe('/api/tables', () => {
+    it('lists the catalogue of table types to employees and wardens only', async () => {
+        const [list, warden, anonymous, hiker] = await Promise.all([
+            request('GET', '/api/tables', cookies.carl),
+            request('GET', '/api/tables', cookies.warden),
+            request('GET', '/api/tables'),
+            request('GET', '/api/tables', cookies.anna),
+        ]);
 
-    it("returns 400 if the input is invalid", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: "invalid" })
-        })
-
-        expect(res.status).toBe(400)
-
-    })
-
-    it("returns 400 if it is the slot were the table are taken and the one where they are copied are the same", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/1/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-    it("returns 400 if the slot where i take tables has no tables", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/3/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: s.slotId })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 401 if the user is not logged in", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json" },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(401)
-
-    })
-
-    it("returns 403 if a hiker tries to copy the tables", async () => {
-        const cookie = await loginAs(CARL_empl)
-        const hcookie = await loginAs(ANNA_hiker)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: hcookie },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(403)
-    })
-
-    it("returns 404 if the destination slot is not found", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/99999/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(404)
-
-    })
-
-    it("returns 404 if the source slot is not found", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const { end_at } = db.prepare('SELECT MAX(end_at) AS end_at FROM slots').get();
-        const startAt = addHours(end_at, 24);
-        const endAt = addHours(end_at, 25);
-        const resp = await fetch(`${BASE_URL}/api/slots`, {
-            method: 'POST',
-
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ startAt, endAt })
-        });
-
-        const s = await resp.json()
-
-        const res = await fetch(`${BASE_URL}/api/slots/${s.slotId}/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: 99999 })
-        })
-
-        expect(res.status).toBe(404)
-
-    })
-
-    it("returns 409 if the slot has reservations", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/slots/2/copy-tables`, {
-            method: "POST",
-            headers: { "Content-type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ fromSlotId: 1 })
-        })
-
-        expect(res.status).toBe(409)
-    })
-
-})
-
-describe("GET /api/tables", () => {
-    it("retrieves the catalogue of table types", async () => {
-        const cookie = await loginAs(CARL_empl);
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            headers: { Cookie: cookie },
-        });
-        const tables = await res.json();
-
-        expect(res.status).toBe(200);
-        expect(Array.isArray(tables)).toBe(true);
-
-        // same number of tables as in the database
-        const { n } = db.prepare('SELECT COUNT(*) AS n FROM tables').get();
-        expect(tables).toHaveLength(n);
-
-        // every element has the expected fields and types
-        for (const table of tables) {
-            expect(table).toEqual({
-                tableId: expect.any(Number),
-                code: expect.any(String),
-                seats: expect.any(Number),
-            });
+        expect(list.status).toBe(200);
+        expect(list.body).toHaveLength(db.prepare('SELECT COUNT(*) AS n FROM tables').get().n);
+        for (const table of list.body) {
+            expect(table).toEqual({ tableId: expect.any(Number), code: expect.any(String), seats: expect.any(Number) });
         }
+        expect(warden).toEqual(list);
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
     });
 
-    it("returns 401 if the user is not authenticated", async () => {
-        const cookie = await loginAs(ANNA_hiker)
+    it('creates a table type, also with an existing code but other seats, and rejects invalid ones', async () => {
+        const createTable = (cookie, body) => request('POST', '/api/tables', cookie, body);
+        const invalid = [
+            ['code is missing', { seats: 4 }],
+            ['code is not a string', { code: 10, seats: 4 }],
+            ['code is blank', { code: '   ', seats: 4 }],
+            ['code is longer than 20 characters', { code: 'A'.repeat(21), seats: 4 }],
+            ['seats are missing', { code: 'T11' }],
+            ['seats are less than 1', { code: 'T11', seats: 0 }],
+            ['seats are more than 100', { code: 'T11', seats: 101 }],
+            ['seats are not an integer', { code: 'T11', seats: 2.5 }],
+        ];
 
-        const res = await fetch(`${BASE_URL}/api/tables`);
+        const [created, sameCode, existing, anonymous, hiker, ...results] = await Promise.all([
+            createTable(cookies.carl, { code: 'T10', seats: 6 }),
+            // T1 already exists in the demo data with 4 seats
+            createTable(cookies.carl, { code: 'T1', seats: 8 }),
+            createTable(cookies.carl, { code: 'T1', seats: 4 }),
+            createTable(null, { code: 'T11', seats: 4 }),
+            createTable(cookies.anna, { code: 'T11', seats: 4 }),
+            ...invalid.map(([, body]) => createTable(cookies.carl, body)),
+        ]);
 
-        expect(res.status).toBe(401)
-
-    })
-
-    it("returns 403 if a hiker tries to access the table list", async () => {
-        const cookie = await loginAs(ANNA_hiker)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            headers: { Cookie: cookie },
+        expect(created).toEqual({ status: 201, body: { tableId: expect.any(Number), code: 'T10', seats: 6 } });
+        expect({ ...db.prepare('SELECT table_code, seats FROM tables WHERE table_id = ?').get(created.body.tableId) })
+            .toEqual({ table_code: 'T10', seats: 6 });
+        expect(sameCode.status).toBe(201);
+        expect(existing).toMatchObject({ status: 409, body: { error: 'TABLE_ALREADY_EXISTS' } });
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        invalid.forEach(([label], i) => {
+            expect({ label, ...results[i] }).toEqual({ label, status: 400, body: { error: 'INVALID_INPUT' } });
         });
-
-        expect(res.status).toBe(403)
-
-    })
-})
-
-describe("POST /api/tables", () => {
-    it("creates a new table type", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T10", seats: 6 })
-        })
-
-        expect(res.status).toBe(201)
-
-        const table = await res.json()
-        expect(table).toEqual({ tableId: expect.any(Number), code: "T10", seats: 6 })
-
-        const saved = db.prepare('SELECT table_code, seats FROM tables WHERE table_id = ?').get(table.tableId)
-        expect(saved.table_code).toBe("T10")
-        expect(saved.seats).toBe(6)
-    })
-
-    it("allows a code that already exists if the number of seats is different", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        // T1 already exists in the demo data with 4 seats
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T1", seats: 8 })
-        })
-
-        expect(res.status).toBe(201)
-    })
-
-    it("returns 400 if the code is missing", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ seats: 4 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the code is empty", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "   ", seats: 4 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the code is longer than 20 characters", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "A".repeat(21), seats: 4 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the seats are missing", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T11" })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the seats are less than 1", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T11", seats: 0 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the seats are more than 100", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T11", seats: 101 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 400 if the seats are not an integer", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T11", seats: 2.5 })
-        })
-
-        expect(res.status).toBe(400)
-    })
-
-    it("returns 401 if the user is not authenticated", async () => {
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code: "T11", seats: 4 })
-        })
-
-        expect(res.status).toBe(401)
-    })
-
-    it("returns 403 if a hiker tries to create a table", async () => {
-        const cookie = await loginAs(ANNA_hiker)
-
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T11", seats: 4 })
-        })
-
-        expect(res.status).toBe(403)
-    })
-
-    it("returns 409 if a table with the same code and seats already exists", async () => {
-        const cookie = await loginAs(CARL_empl)
-
-        // T1 with 4 seats is part of the demo data
-        const res = await fetch(`${BASE_URL}/api/tables`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Cookie: cookie },
-            body: JSON.stringify({ code: "T1", seats: 4 })
-        })
-
-        expect(res.status).toBe(409)
-    })
-})
+    });
+});

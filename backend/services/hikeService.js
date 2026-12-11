@@ -1,3 +1,4 @@
+import { getHikeTemplates } from '../models/dao/hikeTemplateDAO.js';
 import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
          getOverdueHikes, getOverdueHikeDetail } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
@@ -83,6 +84,11 @@ export const registerHike = async (userId, data) => {
             phone: member.phone == null ? null : member.phone.trim()
         }))
     });
+};
+
+// Predefined hikes to choose from when registering a hike
+export const listHikeTemplates = async () => {
+    return await getHikeTemplates();
 };
 
 export const listActiveHikes = async () => {

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3114;
+const PORT = 3216;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const WARDEN = 'warden@mountainhut.test';
@@ -21,12 +21,15 @@ let tmpDir;
 let db;
 let server;
 let seedHikeId;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
         const proc = spawn('node', ['index.js'], {
             cwd: BACKEND_DIR,
-            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
+            // real hours for the alerts job, whatever backend/.env sets for demos:
+            // scaled, the job writes to the database every second while the tests run
+            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MISSING_HIKE_TIME_SCALE: '1' },
         });
 
         let started = false;
@@ -109,8 +112,12 @@ beforeAll(async () => {
     });
 
     db = new DatabaseSync(dbPath);
+    db.exec('PRAGMA busy_timeout = 5000');
     seedHikeId = db.prepare('SELECT MAX(hike_id) AS hikeId FROM hikes').get().hikeId;
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.warden, cookies.employee, cookies.hiker] = await Promise.all([WARDEN, EMPLOYEE, HIKER].map(loginAs));
 }, 20000);
 
 afterEach(() => {
@@ -134,39 +141,41 @@ afterAll(async () => {
 
 describe('warden emergency details API', () => {
     it('lists overdue scheduled hikes, excluding future and completed hikes', async () => {
-        const cookie = await loginAs(WARDEN);
         const overdueId = insertHike({});
-        const futureId = insertHike({
-            expectedArrival: new Date(Date.now() + HOUR).toISOString(),
-        });
+        const futureId = insertHike({ expectedArrival: new Date(Date.now() + HOUR).toISOString() });
         const returnedId = insertHike({ status: 'returned' });
 
-        const res = await get('/api/hikes/overdue', cookie);
+        const res = await get('/api/hikes/overdue', cookies.warden);
 
         expect(res.status).toBe(200);
-        expect(res.body.map((hike) => hike.hikeId)).toContain(overdueId);
-        expect(res.body.map((hike) => hike.hikeId)).not.toContain(futureId);
-        expect(res.body.map((hike) => hike.hikeId)).not.toContain(returnedId);
-        expect(res.body).toEqual(expect.arrayContaining([
-            expect.objectContaining({
-                hikeId: overdueId,
-                destination: 'Test summit',
-                partySize: 3,
-                totalAlerts: 5,
-                hiker: expect.objectContaining({
-                    name: 'Anna Winden',
-                    phone: '+393401234567',
-                }),
-            }),
-        ]));
+        const ids = res.body.map((hike) => hike.hikeId);
+        expect(ids).toContain(overdueId);
+        expect(ids).not.toContain(futureId);
+        expect(ids).not.toContain(returnedId);
+        expect(res.body.find((hike) => hike.hikeId === overdueId)).toMatchObject({
+            destination: 'Test summit',
+            partySize: 3,
+            totalAlerts: 5,
+            hiker: { name: 'Anna Winden', phone: '+393401234567' },
+        });
     });
 
-    it('returns route, party, emergency, and alert details for an overdue hike', async () => {
-        const cookie = await loginAs(WARDEN);
+    it('returns route, party, emergency and alert details of an overdue hike only', async () => {
         const hikeId = insertHike({});
         insertDetails(hikeId);
+        const noAlertsId = insertHike({});
+        const futureId = insertHike({ expectedArrival: new Date(Date.now() + HOUR).toISOString() });
+        const returnedId = insertHike({ status: 'returned' });
 
-        const res = await get(`/api/hikes/${hikeId}`, cookie);
+        const [res, noAlerts, ...errors] = await Promise.all([
+            get(`/api/hikes/${hikeId}`, cookies.warden),
+            get(`/api/hikes/${noAlertsId}`, cookies.warden),
+            get('/api/hikes/abc', cookies.warden),
+            get('/api/hikes/0', cookies.warden),
+            get('/api/hikes/999999', cookies.warden),
+            get(`/api/hikes/${futureId}`, cookies.warden),
+            get(`/api/hikes/${returnedId}`, cookies.warden),
+        ]);
 
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({
@@ -191,42 +200,34 @@ describe('warden emergency details API', () => {
             alertNumber: 2,
             lastAlertAt: '2026-12-03T23:00:00.000Z',
             alerts: [
-                {
-                    alertNumber: 1,
-                    createdAt: '2026-12-03T22:00:00.000Z',
-                    emailSentAt: '2026-12-03T22:01:00.000Z',
-                },
-                {
-                    alertNumber: 2,
-                    createdAt: '2026-12-03T23:00:00.000Z',
-                    emailSentAt: null,
-                },
+                { alertNumber: 1, createdAt: '2026-12-03T22:00:00.000Z', emailSentAt: '2026-12-03T22:01:00.000Z' },
+                { alertNumber: 2, createdAt: '2026-12-03T23:00:00.000Z', emailSentAt: null },
             ],
             totalAlerts: 5,
         });
+        // overdue, but no alert sent yet
+        expect(noAlerts.status).toBe(200);
+        expect(noAlerts.body).toMatchObject({ hikeId: noAlertsId, passages: [], members: [], alertNumber: 0, alerts: [], totalAlerts: 5 });
+
+        expect(errors).toEqual([
+            { status: 400, body: { error: 'INVALID_INPUT' } },
+            { status: 400, body: { error: 'INVALID_INPUT' } },
+            { status: 404, body: { error: 'HIKE_NOT_FOUND' } },
+            { status: 409, body: { error: 'HIKE_NOT_OVERDUE' } },
+            { status: 409, body: { error: 'HIKE_NOT_OVERDUE' } },
+        ]);
     });
 
-    it.each([
-        ['overdue list', '/api/hikes/overdue'],
-        ['hike details', '/api/hikes/1'],
-    ])('requires authentication for the %s endpoint', async (_label, url) => {
-        const res = await get(url);
+    it('lets only the warden use its endpoints', async () => {
+        const urls = ['/api/hikes/overdue', '/api/hikes/1'];
 
-        expect(res.status).toBe(401);
-        expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
-    });
+        const results = await Promise.all([null, cookies.employee, cookies.hiker]
+            .flatMap((cookie) => urls.map((url) => get(url, cookie))));
 
-    it.each([
-        ['employee', EMPLOYEE],
-        ['hiker', HIKER],
-    ])('denies %s access to the warden endpoints', async (_role, email) => {
-        const cookie = await loginAs(email);
-
-        for (const url of ['/api/hikes/overdue', '/api/hikes/1']) {
-            const res = await get(url, cookie);
-
-            expect(res.status).toBe(403);
-            expect(res.body).toEqual({ error: 'FORBIDDEN' });
-        }
+        expect(results).toEqual([
+            ...urls.map(() => ({ status: 401, body: { error: 'UNAUTHORIZED' } })),
+            ...urls.map(() => ({ status: 403, body: { error: 'FORBIDDEN' } })),
+            ...urls.map(() => ({ status: 403, body: { error: 'FORBIDDEN' } })),
+        ]);
     });
 });

@@ -20,25 +20,12 @@ let server;
 function mockServer(routes) {
   server = vi.fn(async (url, { method = 'GET' } = {}) => {
     const path = url.replace(SERVER_URL, '').split('?')[0];
-    const { status = 200, body } = routes[`${method} ${path}`] ?? { status: 404 };
+    // a route can also be a function of the URL, run at every call
+    const route = routes[`${method} ${path}`] ?? { status: 404 };
+    const { status = 200, body } = typeof route === 'function' ? route(new URL(url)) : route;
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   });
   vi.stubGlobal('fetch', server);
-}
-
-// A visitor (not logged in) checks the dinner slot of DATE for the given party
-async function checkAsVisitor(user, partySize, availability) {
-  mockServer({
-    'GET /api/sessions/current': { status: 401 },
-    'GET /api/slots': { body: SLOTS },
-    'GET /api/slots/2/availability': { body: availability },
-  });
-  render(<MemoryRouter initialEntries={['/reservations']}><App /></MemoryRouter>);
-
-  await user.click(await screen.findByRole('button', { name: DATE }));
-  await user.click(await screen.findByRole('button', { name: /19:00 – 21:00/ }));
-  for (let i = 1; i < partySize; i++) await user.click(screen.getByRole('button', { name: 'Add one guest' }));
-  await user.click(screen.getByRole('button', { name: 'Check availability' }));
 }
 
 beforeEach(() => {
@@ -53,36 +40,54 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Without delays between keys: faster, the app sees the same events
+const setupUser = () => userEvent.setup({ delay: null });
+
 describe('Availability check', () => {
-  it('lets a visitor check a slot and shows how the party would be seated', async () => {
-    const user = userEvent.setup();
-
-    await checkAsVisitor(user, 6, {
-      slotId: 2,
-      partySize: 6,
-      available: true,
-      tableAllocation: [
-        { tableId: 4, tableCode: 'T4', allocatedSeats: 2 },
-        { tableId: 5, tableCode: 'T5', allocatedSeats: 3 },
-        { tableId: 6, tableCode: 'T6', allocatedSeats: 1 },
-      ],
+  it('lets a visitor check a slot and requires login to reserve or join the waiting list', async () => {
+    const user = setupUser();
+    // the answer depends on the party size in the query string
+    const AVAILABILITY = {
+      2: { slotId: 2, partySize: 2, available: false, tableAllocation: [] },
+      6: {
+        slotId: 2,
+        partySize: 6,
+        available: true,
+        tableAllocation: [
+          { tableId: 4, tableCode: 'T4', allocatedSeats: 2 },
+          { tableId: 5, tableCode: 'T5', allocatedSeats: 3 },
+          { tableId: 6, tableCode: 'T6', allocatedSeats: 1 },
+        ],
+      },
+    };
+    mockServer({
+      'GET /api/sessions/current': { status: 401 },
+      'GET /api/slots': { body: SLOTS },
+      'GET /api/slots/2/availability': (url) => ({ body: AVAILABILITY[url.searchParams.get('partySize')] }),
     });
+    render(<MemoryRouter initialEntries={['/reservations']}><App /></MemoryRouter>);
 
+    await user.click(await screen.findByRole('button', { name: DATE }));
+    await user.click(await screen.findByRole('button', { name: /19:00 – 21:00/ }));
+    await user.click(screen.getByRole('button', { name: 'Add one guest' }));
+    await user.click(screen.getByRole('button', { name: 'Check availability' }));
+
+    // 2 guests do not fit: the visitor can log in to join the waiting list
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+    expect(screen.getByText('There are not enough free seats for 2 guests in this time slot. You can join the waiting list below.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log in to reserve' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log in to join waiting list' })).toBeInTheDocument();
+
+    for (let i = 2; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Add one guest' }));
+    await user.click(screen.getByRole('button', { name: 'Check availability' }));
+
+    // 6 guests fit: how they would be seated
     expect(await screen.findByText('Table available for 6 guests')).toBeInTheDocument();
     expect(screen.getByText('Seating: T4 (2 seats) + T5 (3 seats) + T6 (1 seat)')).toBeInTheDocument();
     expect(server.mock.calls.at(-1)[0]).toBe(`${SERVER_URL}/api/slots/2/availability?partySize=6`);
     // Only hikers can book: the visitor is asked to log in first
     expect(screen.getByRole('button', { name: 'Log in to reserve' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reserve' })).not.toBeInTheDocument();
-  });
-
-  it('tells the visitor when the party does not fit, without offering to reserve', async () => {
-    const user = userEvent.setup();
-
-    await checkAsVisitor(user, 2, { slotId: 2, partySize: 2, available: false, tableAllocation: [] });
-
-    expect(await screen.findByText('Not available')).toBeInTheDocument();
-    expect(screen.getByText('There are not enough free seats for 2 guests in this time slot.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Log in to reserve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log in to join waiting list' })).not.toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3113;
+const PORT = 3207;
 const BASE_URL = `http://localhost:${PORT}`;
 
 // Seed users (see db/init-db.js)
@@ -28,12 +28,13 @@ let db;
 let server;
 let seed;
 let checkMissingHikes;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
         const proc = spawn('node', ['index.js'], {
             cwd: BACKEND_DIR,
-            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
+            env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MISSING_HIKE_TIME_SCALE: '1' },
         });
         let started = false;
         proc.stdout.on('data', (chunk) => {
@@ -83,6 +84,8 @@ const alertsOf = (hikeId) =>
         .all(hikeId);
 
 /** Runs the check at each of the given times, with a mocked sendEmail: returns the mock. */
+// The email sender is injected (checkMissingHikes(now, { sendEmail })): the emails it receives are
+// the outcome of the check, the only way to see them, so the tests assert on its calls on purpose.
 async function runChecks(...times) {
     const sendEmail = vi.fn().mockResolvedValue();
     for (const now of times) {
@@ -99,13 +102,20 @@ beforeAll(async () => {
     execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
     db = new DatabaseSync(dbPath);
+    // waits for the writes of the backend instead of failing with "database is locked"
+    db.exec('PRAGMA busy_timeout = 5000');
     seed = db.prepare('SELECT MAX(hike_id) AS hikeId FROM hikes').get();
 
-    // The job and the DAOs open the database of DB_PATH when they are imported
+    // The job and the DAOs open the database of DB_PATH when they are imported;
+    // the rules use real hours, whatever MISSING_HIKE_TIME_SCALE backend/.env sets for demos
     vi.stubEnv('DB_PATH', dbPath);
+    vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
     ({ checkMissingHikes } = await import('../../../backend/services/missingHikeJob.js'));
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.carl, cookies.julia, cookies.anna] = await Promise.all([CARL, JULIA, ANNA].map(loginAs));
 }, 20000);
 
 afterEach(() => {
@@ -127,55 +137,40 @@ afterAll(async () => {
     }
 });
 
+const subject = (n, name = 'Anna Winden') => `[Mountain Hut] Missing Hiker Alert #${n} - ${name}`;
+
 describe('check of the missing hikers', () => {
-    it('does not alert before 2 hours from the expected return time', async () => {
+    it('alerts the warden from 2 hours after the expected return, once per hour, up to 5 alerts, only for scheduled hikes', async () => {
         const hikeId = insertHike();
+        const returned = insertHike({ email: BRUNO, status: 'returned' });
+        const cancelled = insertHike({ email: BRUNO, status: 'cancelled' });
 
-        const sendEmail = await runChecks(new Date(after(2).getTime() - 60 * 1000));
-
+        // one minute before the 2 hours nothing happens
+        const early = await runChecks(new Date(after(2).getTime() - 60 * 1000));
         expect(alertsOf(hikeId)).toEqual([]);
-        expect(sendEmail).not.toHaveBeenCalled();
-    });
+        expect(early).not.toHaveBeenCalled();
 
-    it('creates the first alert 2 hours after the expected return time and emails it to the warden', async () => {
-        const hikeId = insertHike();
-        const now = after(2);
-
-        const sendEmail = await runChecks(now);
-
+        const first = await runChecks(after(2));
         expect(alertsOf(hikeId)).toEqual([
-            { alert_number: 1, created_at: now.toISOString(), email_sent_at: now.toISOString() },
+            { alert_number: 1, created_at: after(2).toISOString(), email_sent_at: after(2).toISOString() },
         ]);
-        expect(sendEmail).toHaveBeenCalledTimes(1);
-        expect(sendEmail).toHaveBeenCalledWith({
+        expect(first).toHaveBeenCalledTimes(1);
+        expect(first).toHaveBeenCalledWith({
             to: JULIA,
-            subject: '[Mountain Hut] Missing Hiker Alert #1 - Anna Winden',
+            subject: subject(1),
             text: expect.stringContaining('Alert number: 1 of 5'),
         });
-    });
 
-    it('sends a new alert after each following hour, once, until 6 hours are reached', async () => {
-        const hikeId = insertHike();
-
-        const sendEmail = await runChecks(after(2), after(2.5), after(3), after(4), after(5), after(6), after(7), after(8));
-
+        // a check within the same hour sends nothing, and there are no alerts after the fifth
+        const following = await runChecks(after(2.5), after(3), after(4), after(5), after(6), after(7), after(8));
         expect(alertsOf(hikeId).map((a) => a.alert_number)).toEqual([1, 2, 3, 4, 5]);
-        expect(subjects(sendEmail)).toEqual([1, 2, 3, 4, 5].map((n) => `[Mountain Hut] Missing Hiker Alert #${n} - Anna Winden`));
+        expect(subjects(following)).toEqual([2, 3, 4, 5].map((n) => subject(n)));
+
+        expect(alertsOf(returned)).toEqual([]);
+        expect(alertsOf(cancelled)).toEqual([]);
     });
 
-    it('sends a single notification, for the current hour, when the check could not run for hours', async () => {
-        const hikeId = insertHike();
-
-        const sendEmail = await runChecks(after(2), after(5.5));
-
-        expect(alertsOf(hikeId).map((a) => a.alert_number)).toEqual([1, 4]);
-        expect(subjects(sendEmail)).toEqual([
-            '[Mountain Hut] Missing Hiker Alert #1 - Anna Winden',
-            '[Mountain Hut] Missing Hiker Alert #4 - Anna Winden',
-        ]);
-    });
-
-    it('sends the email of an alert again at the next check when it could not be sent', async () => {
+    it('sends an email that could not be sent at the next check, and after a pause only the alert of the current hour', async () => {
         const hikeId = insertHike();
         const failingSendEmail = vi.fn().mockRejectedValue(new Error('SMTP unavailable'));
         await checkMissingHikes(after(2), { sendEmail: failingSendEmail });
@@ -184,77 +179,45 @@ describe('check of the missing hikers', () => {
             { alert_number: 1, created_at: after(2).toISOString(), email_sent_at: null },
         ]);
 
-        const sendEmail = await runChecks(after(2.5));
-
+        const retry = await runChecks(after(2.5));
         expect(alertsOf(hikeId)).toEqual([
             { alert_number: 1, created_at: after(2).toISOString(), email_sent_at: after(2.5).toISOString() },
         ]);
-        expect(subjects(sendEmail)).toEqual(['[Mountain Hut] Missing Hiker Alert #1 - Anna Winden']);
-    });
+        expect(subjects(retry)).toEqual([subject(1)]);
 
-    it.each(['returned', 'cancelled'])('does not alert a hike that is %s', async (status) => {
-        const hikeId = insertHike({ status });
-
-        const sendEmail = await runChecks(after(3));
-
-        expect(alertsOf(hikeId)).toEqual([]);
-        expect(sendEmail).not.toHaveBeenCalled();
+        // the check could not run for hours: no alerts for the hours missed
+        const afterPause = await runChecks(after(5.5));
+        expect(alertsOf(hikeId).map((a) => a.alert_number)).toEqual([1, 4]);
+        expect(subjects(afterPause)).toEqual([subject(4)]);
     });
 });
 
 describe('GET `/api/hikes/missing`', () => {
-    it('returns the missing hikers with their last alert, the oldest return first', async () => {
-        const cookie = await loginAs(CARL);
+    it('is only for employees and wardens', async () => {
+        const [anonymous, hiker] = await Promise.all([getMissingHikes(null), getMissingHikes(cookies.anna)]);
+
+        expect(anonymous).toEqual({ status: 401, body: { error: 'UNAUTHORIZED' } });
+        expect(hiker).toEqual({ status: 403, body: { error: 'FORBIDDEN' } });
+    });
+
+    it('returns the missing hikers with their last alert, the oldest return first, without who came back', async () => {
         const anna = insertHike({ email: ANNA });
         const bruno = insertHike({ email: BRUNO, arrival: after(-1) });
         insertHike({ email: ANNA, arrival: after(2) }); // not missing yet
+        const cameBack = insertHike({ email: BRUNO, arrival: after(0.5) });
         await runChecks(after(2), after(3));
+        // the hiker recorded the end of the hike after an alert
+        expect(alertsOf(cameBack)).toHaveLength(1);
+        db.prepare("UPDATE hikes SET status = 'returned' WHERE hike_id = ?").run(cameBack);
 
-        const res = await getMissingHikes(cookie);
+        const [asEmployee, asWarden] = await Promise.all([getMissingHikes(cookies.carl), getMissingHikes(cookies.julia)]);
 
-        expect(res.status).toBe(200);
-        expect(res.body).toMatchObject([
+        expect(asEmployee.status).toBe(200);
+        expect(asEmployee.body).toMatchObject([
             { hikeId: bruno, alertNumber: 3, lastAlertAt: after(3).toISOString(), totalAlerts: 5, hiker: { name: 'Bruno Ryn' } },
             { hikeId: anna, alertNumber: 2, lastAlertAt: after(3).toISOString(), totalAlerts: 5, hiker: { name: 'Anna Winden' } },
         ]);
-    });
-
-    it('does not return a hiker who recorded the end of the hike after an alert', async () => {
-        const cookie = await loginAs(CARL);
-        const hikeId = insertHike();
-        await runChecks(after(2));
-        db.prepare("UPDATE hikes SET status = 'returned' WHERE hike_id = ?").run(hikeId);
-
-        const res = await getMissingHikes(cookie);
-
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual([]);
-    });
-
-    it('lets a warden see the missing hikers, as an employee', async () => {
-        const cookie = await loginAs(JULIA);
-        const hikeId = insertHike();
-        await runChecks(after(2));
-
-        const res = await getMissingHikes(cookie);
-
-        expect(res.status).toBe(200);
-        expect(res.body.map((h) => h.hikeId)).toEqual([hikeId]);
-    });
-
-    it('returns 401 if the user is not logged in', async () => {
-        const res = await getMissingHikes(null);
-
-        expect(res.status).toBe(401);
-        expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
-    });
-
-    it('returns 403 if the authenticated user is a hiker', async () => {
-        const cookie = await loginAs(ANNA);
-
-        const res = await getMissingHikes(cookie);
-
-        expect(res.status).toBe(403);
-        expect(res.body).toEqual({ error: 'FORBIDDEN' });
+        expect(asEmployee.body).toHaveLength(2);
+        expect(asWarden).toEqual(asEmployee);
     });
 });

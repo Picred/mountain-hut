@@ -10,10 +10,11 @@ import { once } from 'node:events';
 // The real backend runs on a temporary copy of the demo database (backend/db/init-db.js):
 // routes, passport, session, DAO and SQLite are all real, nothing is mocked.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
-const PORT = 3108;
+const PORT = 3213;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const EMPLOYEE = 'employee@mountainhut.test';
+const WARDEN = 'warden@mountainhut.test';
 const HIKER = 'anna@mountainhut.test';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -25,12 +26,15 @@ let db;
 let server;
 let lastSeedSlotId;
 let today;
+const cookies = {};
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
     const proc = spawn('node', ['index.js'], {
       cwd: BACKEND_DIR,
-      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
+      // real hours for the alerts job, whatever backend/.env sets for demos:
+      // scaled, the job writes to the database every second while the tests run
+      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MISSING_HIKE_TIME_SCALE: '1' },
     });
     proc.stdout.on('data', (chunk) => {
       if (chunk.toString().includes('backend running')) resolve(proc);
@@ -97,11 +101,15 @@ beforeAll(async () => {
   execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
 
   db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA busy_timeout = 5000');
   lastSeedSlotId = db.prepare('SELECT MAX(slot_id) AS slotId FROM slots').get().slotId;
   today = new Date();
   today.setUTCHours(12, 0, 0, 0);
 
   server = await startServer(dbPath);
+
+  // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+  [cookies.employee, cookies.hiker, cookies.warden] = await Promise.all([EMPLOYEE, HIKER, WARDEN].map(loginAs));
 }, 20000);
 
 // Every test starts from the demo data: remove the slots the previous test created
@@ -118,229 +126,119 @@ afterAll(async () => {
   rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-describe('PUT /api/slots/:slotId/menu', () => {
-  it('sets the menu of a slot, replacing the old one, keeping its formatting and trimming the spaces around it', async () => {
-    const cookie = await loginAs(EMPLOYEE);
+const result = async (res) => ({ status: res.status, body: res.status === 204 ? null : await res.json() });
+
+describe('PUT and DELETE /api/slots/:slotId/menu', () => {
+  it('sets, replaces and removes the menu of a slot, keeping its formatting without the spaces around it', async () => {
+    const replaced = insertSlot(30, 'Old menu');
+    const longest = insertSlot(31);
+    const removed = insertSlot(32, MENU);
+    const menu2000 = 'a'.repeat(2000);
+
+    const [replaceRes, longestRes, removeRes] = await Promise.all([
+      putMenu(cookies.employee, replaced.slotId, { menu: `  ${MENU}\n ` }).then(result),
+      putMenu(cookies.employee, longest.slotId, { menu: ` ${menu2000} ` }).then(result),
+      // the warden has the employee rights
+      deleteMenu(cookies.warden, removed.slotId).then(result),
+    ]);
+
+    expect(replaceRes).toEqual({ status: 200, body: { slotId: replaced.slotId, menu: MENU } });
+    expect(menuOf(replaced.slotId)).toBe(MENU);
+    expect(longestRes.status).toBe(200);
+    expect(menuOf(longest.slotId)).toBe(menu2000);
+    expect(removeRes).toEqual({ status: 204, body: null });
+    expect(menuOf(removed.slotId)).toBeNull();
+  });
+
+  it('lets only employees change the menu of an existing slot not yet started, changing nothing otherwise', async () => {
     const { slotId } = insertSlot(30, 'Old menu');
+    const started = insertStartedSlot('Started menu');
+    const put = (cookie, id, body) => () => putMenu(cookie, id, body);
+    const del = (cookie, id) => () => deleteMenu(cookie, id);
+    const cases = [
+      ['PUT, no menu', put(cookies.employee, slotId, {}), 400, 'INVALID_INPUT'],
+      ['PUT, a menu that is not a string', put(cookies.employee, slotId, { menu: 42 }), 400, 'INVALID_INPUT'],
+      ['PUT, an empty menu', put(cookies.employee, slotId, { menu: '' }), 400, 'INVALID_INPUT'],
+      ['PUT, a menu of only spaces', put(cookies.employee, slotId, { menu: ' \n\t ' }), 400, 'INVALID_INPUT'],
+      ['PUT, a menu longer than 2000 characters', put(cookies.employee, slotId, { menu: 'a'.repeat(2001) }), 400, 'INVALID_INPUT'],
+      ...['abc', '0', '1e1'].map((id) => [`PUT, the slot id ${id}`, put(cookies.employee, id, { menu: MENU }), 400, 'INVALID_INPUT']),
+      ...['abc', '0'].map((id) => [`DELETE, the slot id ${id}`, del(cookies.employee, id), 400, 'INVALID_INPUT']),
+      ['PUT, the slot does not exist', put(cookies.employee, 999999, { menu: MENU }), 404, 'SLOT_NOT_FOUND'],
+      ['DELETE, the slot does not exist', del(cookies.employee, 999999), 404, 'SLOT_NOT_FOUND'],
+      ['PUT, the slot has already started', put(cookies.employee, started.slotId, { menu: MENU }), 400, 'SLOT_IN_THE_PAST'],
+      ['DELETE, the slot has already started', del(cookies.employee, started.slotId), 400, 'SLOT_IN_THE_PAST'],
+      ['PUT, not logged in', put(null, slotId, { menu: MENU }), 401],
+      ['DELETE, not logged in', del(null, slotId), 401],
+      ['PUT, a hiker', put(cookies.hiker, slotId, { menu: MENU }), 403],
+      ['DELETE, a hiker', del(cookies.hiker, slotId), 403],
+    ];
 
-    const res = await putMenu(cookie, slotId, { menu: `  ${MENU}\n ` });
+    const results = await Promise.all(cases.map(([, run]) => run().then(result)));
 
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ slotId, menu: MENU });
-    expect(menuOf(slotId)).toBe(MENU);
-  });
-
-  it('accepts a menu of 2000 characters without the spaces around it', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    const { slotId } = insertSlot(30);
-    const menu = 'a'.repeat(2000);
-
-    const res = await putMenu(cookie, slotId, { menu: ` ${menu} ` });
-
-    expect(res.status).toBe(200);
-    expect(menuOf(slotId)).toBe(menu);
-  });
-
-  it.each([
-    ['no menu', {}],
-    ['a menu that is not a string', { menu: 42 }],
-    ['an empty menu', { menu: '' }],
-    ['a menu of only spaces', { menu: ' \n\t ' }],
-    ['a menu longer than 2000 characters', { menu: 'a'.repeat(2001) }],
-  ])('returns 400 for %s', async (_, body) => {
-    const cookie = await loginAs(EMPLOYEE);
-    const { slotId } = insertSlot(30);
-
-    const res = await putMenu(cookie, slotId, body);
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'INVALID_INPUT' });
-  });
-
-  it.each(['abc', '0', '1e1'])('returns 400 for the invalid slot id %s', async (slotId) => {
-    const cookie = await loginAs(EMPLOYEE);
-
-    const res = await putMenu(cookie, slotId, { menu: MENU });
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'INVALID_INPUT' });
-  });
-
-  it('returns 404 if the slot does not exist', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-
-    const res = await putMenu(cookie, 999999, { menu: MENU });
-
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'SLOT_NOT_FOUND' });
-  });
-
-  it('returns 400 if the slot has already started and keeps its menu', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    const { slotId } = insertStartedSlot('Old menu');
-
-    const res = await putMenu(cookie, slotId, { menu: MENU });
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'SLOT_IN_THE_PAST' });
+    cases.forEach(([label, , status, error], i) => {
+      expect({ label, status: results[i].status, error: results[i].body?.error }).toMatchObject({ label, status, ...(error && { error }) });
+    });
     expect(menuOf(slotId)).toBe('Old menu');
-  });
-
-  it('returns 401 if the user is not logged in', async () => {
-    const { slotId } = insertSlot(30);
-
-    const res = await putMenu(null, slotId, { menu: MENU });
-
-    expect(res.status).toBe(401);
-  });
-
-  it('returns 403 if a hiker tries to set the menu', async () => {
-    const cookie = await loginAs(HIKER);
-    const { slotId } = insertSlot(30);
-
-    const res = await putMenu(cookie, slotId, { menu: MENU });
-
-    expect(res.status).toBe(403);
-  });
-});
-
-describe('DELETE /api/slots/:slotId/menu', () => {
-  it('removes the menu of a slot', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    const { slotId } = insertSlot(30, MENU);
-
-    const res = await deleteMenu(cookie, slotId);
-
-    expect(res.status).toBe(204);
-    expect(menuOf(slotId)).toBeNull();
-  });
-
-  it.each(['abc', '0'])('returns 400 for the invalid slot id %s', async (slotId) => {
-    const cookie = await loginAs(EMPLOYEE);
-
-    const res = await deleteMenu(cookie, slotId);
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'INVALID_INPUT' });
-  });
-
-  it('returns 404 if the slot does not exist', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-
-    const res = await deleteMenu(cookie, 999999);
-
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'SLOT_NOT_FOUND' });
-  });
-
-  it('returns 400 if the slot has already started and keeps its menu', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    const { slotId } = insertStartedSlot(MENU);
-
-    const res = await deleteMenu(cookie, slotId);
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'SLOT_IN_THE_PAST' });
-    expect(menuOf(slotId)).toBe(MENU);
-  });
-
-  it('returns 401 if the user is not logged in', async () => {
-    const { slotId } = insertSlot(30);
-
-    const res = await deleteMenu(null, slotId);
-
-    expect(res.status).toBe(401);
-  });
-
-  it('returns 403 if a hiker tries to remove the menu', async () => {
-    const cookie = await loginAs(HIKER);
-    const { slotId } = insertSlot(30);
-
-    const res = await deleteMenu(cookie, slotId);
-
-    expect(res.status).toBe(403);
+    expect(menuOf(started.slotId)).toBe('Started menu');
   });
 });
 
 describe('GET /api/slots/menus', () => {
-  it('returns each menu once, from the most recently used, without the slots with no menu', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    insertSlot(30, 'Menu A');
-    const reused = insertSlot(31, 'Menu B');
-    const { startAt } = insertSlot(32, 'Menu A');
+  it('returns to employees and wardens only the 50 most recently used menus, each once, without the slots with no menu', async () => {
+    // one transaction: much faster than 55 commits
+    db.exec('BEGIN');
+    for (let i = 1; i <= 51; i++) insertSlot(30 + i, `Menu ${i}`);
+    insertSlot(82, 'Menu A');
+    const reused = insertSlot(83, 'Menu B');
+    const latest = insertSlot(84, 'Menu A');
+    insertSlot(85);
+    db.exec('COMMIT');
 
-    const res = await getMenus(cookie);
-    const menus = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(menus.slice(0, 2)).toEqual([
-      { menu: 'Menu A', lastUsedAt: startAt },
-      { menu: 'Menu B', lastUsedAt: reused.startAt },
+    const [anonymous, hiker, employee, warden] = await Promise.all([
+      getMenus(null), getMenus(cookies.hiker), getMenus(cookies.employee), getMenus(cookies.warden),
     ]);
-    // the demo menus follow, each once
+    const menus = await employee.json();
+
+    expect([anonymous.status, hiker.status, employee.status, warden.status]).toEqual([401, 403, 200, 200]);
+    expect(await warden.json()).toEqual(menus);
+    expect(menus).toHaveLength(50);
+    expect(menus.slice(0, 3)).toEqual([
+      { menu: 'Menu A', lastUsedAt: latest.startAt },
+      { menu: 'Menu B', lastUsedAt: reused.startAt },
+      { menu: 'Menu 51', lastUsedAt: expect.any(String) },
+    ]);
+    expect(menus[49].menu).toBe('Menu 4');
     const texts = menus.map(({ menu }) => menu);
     expect(texts).not.toContain(null);
     expect(new Set(texts).size).toBe(texts.length);
   });
-
-  it('returns at most the 50 most recently used menus', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    for (let i = 1; i <= 51; i++) insertSlot(30 + i, `Menu ${i}`);
-
-    const menus = await (await getMenus(cookie)).json();
-
-    expect(menus).toHaveLength(50);
-    expect(menus[0].menu).toBe('Menu 51');
-    expect(menus[49].menu).toBe('Menu 2');
-  });
-
-  it('returns 401 if the user is not logged in', async () => {
-    const res = await getMenus(null);
-
-    expect(res.status).toBe(401);
-  });
-
-  it('returns 403 if a hiker asks for the menus', async () => {
-    const cookie = await loginAs(HIKER);
-
-    const res = await getMenus(cookie);
-
-    expect(res.status).toBe(403);
-  });
 });
 
 describe('menu of the slots in the capacity view and in the weekly copy', () => {
-  it('returns the menu of each slot, null if not defined', async () => {
-    const cookie = await loginAs(EMPLOYEE);
-    const withMenu = insertSlot(30, MENU);
-    const withoutMenu = insertSlot(31);
+  it('shows the menu of each slot and copies it to another week only when asked', async () => {
+    const withMenu = insertSlot(70, MENU);
+    // the same day, so the same week whatever day the tests run
+    const withoutMenu = insertSlotAt(Date.parse(withMenu.startAt) + 3 * HOUR_MS, null);
+    // another week, copied without its menu
+    const notCopied = insertSlot(84, MENU);
     const params = new URLSearchParams({ from: localDate(withMenu.startAt), to: localDate(withoutMenu.startAt) });
+    const copyWeek = (source, copyMenu) => fetch(`${BASE_URL}/api/slots/copy-week`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookies.employee },
+      body: JSON.stringify({ fromDate: localDate(source.startAt), toDate: localDate(new Date(Date.parse(source.startAt) + 7 * DAY_MS)), copyMenu }),
+    }).then(result);
 
-    const res = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, { headers: { Cookie: cookie } });
+    const capacity = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, { headers: { Cookie: cookies.employee } }).then(result);
+    const [copied, withoutCopy] = await Promise.all([copyWeek(withMenu, true), copyWeek(notCopied, false)]);
 
-    expect(res.status).toBe(200);
-    expect((await res.json()).map(({ slotId, menu }) => ({ slotId, menu }))).toEqual([
+    expect(capacity.status).toBe(200);
+    expect(capacity.body.map(({ slotId, menu }) => ({ slotId, menu }))).toEqual([
       { slotId: withMenu.slotId, menu: MENU },
       { slotId: withoutMenu.slotId, menu: null },
     ]);
-  });
-
-  it.each([
-    [true, MENU],
-    [false, null],
-  ])('copies the menu to the next week only if copyMenu is %s', async (copyMenu, expected) => {
-    const cookie = await loginAs(EMPLOYEE);
-    const source = insertSlot(70, MENU);
-
-    const res = await fetch(`${BASE_URL}/api/slots/copy-week`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ fromDate: localDate(source.startAt), toDate: localDate(new Date(Date.parse(source.startAt) + 7 * DAY_MS)), copyMenu }),
-    });
-
-    expect(res.status).toBe(201);
-    const { created } = await res.json();
-    expect(created).toHaveLength(1);
-    expect(menuOf(created[0].slotId)).toBe(expected);
+    expect(copied.status).toBe(201);
+    expect(copied.body.created.map(({ slotId }) => menuOf(slotId))).toEqual([MENU, null]);
+    expect(withoutCopy.status).toBe(201);
+    expect(withoutCopy.body.created.map(({ slotId }) => menuOf(slotId))).toEqual([null]);
   });
 });

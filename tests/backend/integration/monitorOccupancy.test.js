@@ -12,7 +12,7 @@ const BACKEND_DIR = path.resolve(
     '../../../backend'
 );
 
-const PORT = 3112;
+const PORT = 3208;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const EMPLOYEE = 'employee@mountainhut.test';
@@ -25,6 +25,7 @@ let server;
 let employeeId;
 let hikerId;
 let seed;
+const cookies = {};
 
 function startServer(dbPath) {
     return new Promise((resolve, reject) => {
@@ -34,6 +35,9 @@ function startServer(dbPath) {
                 ...process.env,
                 DB_PATH: dbPath,
                 PORT: String(PORT),
+                // real hours for the alerts job, whatever backend/.env sets for demos:
+                // scaled, the job writes to the database every second while the tests run
+                MISSING_HIKE_TIME_SCALE: '1',
             },
         });
 
@@ -153,18 +157,6 @@ function createReservation(slot, allocations, status = 'confirmed') {
     return reservationId;
 }
 
-async function getTestSlot(cookie, slotId) {
-    const res = await getCapacity(cookie);
-
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-
-    const slot = res.body.find((item) => item.slotId === slotId);
-    expect(slot).toBeDefined();
-
-    return slot;
-}
-
 beforeAll(async () => {
     tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-us12-'));
     const dbPath = path.join(tmpDir, 'test.sqlite');
@@ -175,6 +167,7 @@ beforeAll(async () => {
     });
 
     db = new DatabaseSync(dbPath);
+    db.exec('PRAGMA busy_timeout = 5000');
 
     employeeId = db.prepare(
         'SELECT user_id FROM users WHERE email = ?'
@@ -192,6 +185,9 @@ beforeAll(async () => {
   `).get();
 
     server = await startServer(dbPath);
+
+    // logged in once for the whole file: every login hashes the password (scrypt), which is slow
+    [cookies.employee, cookies.warden, cookies.hiker] = await Promise.all([EMPLOYEE, WARDEN, HIKER].map(loginAs));
 }, 20000);
 
 // Restore the demo database after each test.
@@ -237,321 +233,106 @@ afterAll(async () => {
     }
 });
 
+// Occupancy of a slot or a table, from its booked, temporarily reserved and total seats
+const occupancy = (seats, bookedSeats, temporarilyReservedSeats = 0) => ({
+    bookedSeats,
+    temporarilyReservedSeats,
+    remainingSeats: seats - bookedSeats - temporarilyReservedSeats,
+    occupancyPercentage: seats === 0 ? 0 : Math.round((bookedSeats / seats) * 100),
+});
+
+// Local date (YYYY-MM-DD) of a slot, matching the DAO's SQLite localtime filter
+const localDay = (slot) => new Date(slot.startAt).toLocaleDateString('en-CA');
+
 describe('Monitor Occupancy (Backend Integration)', () => {
-    describe('Authentication and authorization', () => {
-        it('returns 401 when the user is not authenticated', async () => {
-            const res = await getCapacity();
+    it('shows the occupancy to employees and wardens only', async () => {
+        const [anonymous, hiker, warden, employee] = await Promise.all([
+            getCapacity(),
+            getCapacity(cookies.hiker),
+            getCapacity(cookies.warden),
+            getCapacity(cookies.employee),
+        ]);
 
-            expect(res.status).toBe(401);
-        });
-
-        it('returns 403 for the hiker role', async () => {
-            const cookie = await loginAs(HIKER);
-            const res = await getCapacity(cookie);
-
-            expect(res.status).toBe(403);
-        });
-
-        it('allows wardens to retrieve occupancy data', async () => {
-            const cookie = await loginAs(WARDEN);
-            const res = await getCapacity(cookie);
-
-            expect(res.status).toBe(200);
-            expect(Array.isArray(res.body)).toBe(true);
-        });
-
-        it('allows employees to retrieve occupancy data', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-            const res = await getCapacity(cookie);
-
-            expect(res.status).toBe(200);
-            expect(Array.isArray(res.body)).toBe(true);
-        });
+        expect(anonymous.status).toBe(401);
+        expect(hiker.status).toBe(403);
+        expect(warden.status).toBe(200);
+        expect(employee.status).toBe(200);
+        expect(warden.body).toEqual(employee.body);
     });
 
-    describe('Slot and table occupancy', () => {
-        it('reports full availability when no reservations exist', async () => {
-            const slot = createSlot(40, [4, 6]);
-            const cookie = await loginAs(EMPLOYEE);
+    it('computes the occupancy of every slot and table from its confirmed reservations only', async () => {
+        const empty = createSlot(40, [4, 6]);
+        const perTable = createSlot(41, [4, 6]);
+        createReservation(perTable, [{ tableIndex: 0, seats: 2 }, { tableIndex: 1, seats: 3 }]);
+        const notConfirmed = createSlot(42, [6]);
+        createReservation(notConfirmed, [{ tableIndex: 0, seats: 2 }], 'confirmed');
+        createReservation(notConfirmed, [{ tableIndex: 0, seats: 3 }], 'cancelled');
+        createReservation(notConfirmed, [{ tableIndex: 0, seats: 1 }], 'waiting');
+        const several = createSlot(43, [6, 4]);
+        createReservation(several, [{ tableIndex: 0, seats: 2 }]);
+        createReservation(several, [{ tableIndex: 0, seats: 3 }]);
+        createReservation(several, [{ tableIndex: 1, seats: 1 }]);
+        const full = createSlot(44, [4]);
+        createReservation(full, [{ tableIndex: 0, seats: 4 }]);
+        const noTables = createSlot(45);
+        const toCancel = createSlot(46, [4]);
+        const reservationId = createReservation(toCancel, [{ tableIndex: 0, seats: 3 }]);
 
-            const result = await getTestSlot(cookie, slot.slotId);
+        const res = await getCapacity(cookies.employee);
+        expect(res.status).toBe(200);
+        const slotOf = (slot) => res.body.find((item) => item.slotId === slot.slotId);
 
-            expect(result).toMatchObject({
-                slotId: slot.slotId,
-                menu: 'Test menu',
-                hasTables: true,
-                totalSeats: 10,
-                bookedSeats: 0,
-                remainingSeats: 10,
-                occupancyPercentage: 0,
-            });
-
-            expect(result.tables).toEqual([
-                {
-                    tableId: slot.tables[0].tableId,
-                    code: slot.tables[0].code,
-                    seats: 4,
-                    bookedSeats: 0,
-                    remainingSeats: 4,
-                    occupancyPercentage: 0,
-                },
-                {
-                    tableId: slot.tables[1].tableId,
-                    code: slot.tables[1].code,
-                    seats: 6,
-                    bookedSeats: 0,
-                    remainingSeats: 6,
-                    occupancyPercentage: 0,
-                },
-            ]);
+        expect(slotOf(empty)).toEqual({
+            slotId: empty.slotId,
+            startAt: empty.startAt,
+            endAt: empty.endAt,
+            menu: 'Test menu',
+            hasTables: true,
+            totalSeats: 10,
+            ...occupancy(10, 0),
+            tables: empty.tables.map(({ tableId, code, seats }) => ({ tableId, code, seats, ...occupancy(seats, 0) })),
         });
+        expect(slotOf(perTable)).toMatchObject({ totalSeats: 10, ...occupancy(10, 5) });
+        expect(slotOf(perTable).tables).toMatchObject([{ seats: 4, ...occupancy(4, 2) }, { seats: 6, ...occupancy(6, 3) }]);
+        expect(slotOf(notConfirmed)).toMatchObject({ totalSeats: 6, ...occupancy(6, 2), tables: [occupancy(6, 2)] });
+        // reservations at the same table are summed, the table capacity is counted once
+        expect(slotOf(several)).toMatchObject({ totalSeats: 10, ...occupancy(10, 6) });
+        expect(slotOf(several).tables).toMatchObject([{ seats: 6, ...occupancy(6, 5) }, { seats: 4, ...occupancy(4, 1) }]);
+        expect(slotOf(full)).toMatchObject({ totalSeats: 4, ...occupancy(4, 4), tables: [occupancy(4, 4)] });
+        expect(slotOf(noTables)).toMatchObject({ hasTables: false, totalSeats: 0, ...occupancy(0, 0), tables: [] });
+        expect(slotOf(toCancel)).toMatchObject({ totalSeats: 4, ...occupancy(4, 3) });
 
-        it('counts confirmed reservations at slot and table level', async () => {
-            const slot = createSlot(41, [4, 6]);
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 2 },
-                { tableIndex: 1, seats: 3 },
-            ]);
-
-            const cookie = await loginAs(EMPLOYEE);
-            const result = await getTestSlot(cookie, slot.slotId);
-
-            expect(result).toMatchObject({
-                totalSeats: 10,
-                bookedSeats: 5,
-                remainingSeats: 5,
-                occupancyPercentage: 50,
-            });
-
-            expect(result.tables[0]).toMatchObject({
-                seats: 4,
-                bookedSeats: 2,
-                remainingSeats: 2,
-                occupancyPercentage: 50,
-            });
-
-            expect(result.tables[1]).toMatchObject({
-                seats: 6,
-                bookedSeats: 3,
-                remainingSeats: 3,
-                occupancyPercentage: 50,
-            });
-        });
-
-        it('ignores cancelled and waiting reservations', async () => {
-            const slot = createSlot(42, [6]);
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 2 },
-            ], 'confirmed');
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 3 },
-            ], 'cancelled');
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 1 },
-            ], 'waiting');
-
-            const cookie = await loginAs(EMPLOYEE);
-            const result = await getTestSlot(cookie, slot.slotId);
-
-            expect(result).toMatchObject({
-                totalSeats: 6,
-                bookedSeats: 2,
-                remainingSeats: 4,
-                occupancyPercentage: 33,
-            });
-
-            expect(result.tables[0]).toMatchObject({
-                bookedSeats: 2,
-                remainingSeats: 4,
-                occupancyPercentage: 33,
-            });
-        });
-
-        it('sums multiple reservations without duplicating table capacity', async () => {
-            const slot = createSlot(43, [6, 4]);
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 2 },
-            ]);
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 3 },
-            ]);
-
-            createReservation(slot, [
-                { tableIndex: 1, seats: 1 },
-            ]);
-
-            const cookie = await loginAs(EMPLOYEE);
-            const result = await getTestSlot(cookie, slot.slotId);
-
-            expect(result).toMatchObject({
-                totalSeats: 10,
-                bookedSeats: 6,
-                remainingSeats: 4,
-                occupancyPercentage: 60,
-            });
-
-            expect(result.tables).toHaveLength(2);
-
-            expect(result.tables[0]).toMatchObject({
-                seats: 6,
-                bookedSeats: 5,
-                remainingSeats: 1,
-                occupancyPercentage: 83,
-            });
-
-            expect(result.tables[1]).toMatchObject({
-                seats: 4,
-                bookedSeats: 1,
-                remainingSeats: 3,
-                occupancyPercentage: 25,
-            });
-        });
-
-        it('reports 100% occupancy when all seats are booked', async () => {
-            const slot = createSlot(44, [4]);
-
-            createReservation(slot, [
-                { tableIndex: 0, seats: 4 },
-            ]);
-
-            const cookie = await loginAs(EMPLOYEE);
-            const result = await getTestSlot(cookie, slot.slotId);
-
-            expect(result).toMatchObject({
-                totalSeats: 4,
-                bookedSeats: 4,
-                remainingSeats: 0,
-                occupancyPercentage: 100,
-            });
-
-            expect(result.tables[0]).toMatchObject({
-                bookedSeats: 4,
-                remainingSeats: 0,
-                occupancyPercentage: 100,
-            });
-        });
-
-        it('returns zero occupancy for slots without tables', async () => {
-            const slot = createSlot(45);
-            const cookie = await loginAs(EMPLOYEE);
-
-            const result = await getTestSlot(cookie, slot.slotId);
-
-            expect(result).toMatchObject({
-                hasTables: false,
-                totalSeats: 0,
-                bookedSeats: 0,
-                remainingSeats: 0,
-                occupancyPercentage: 0,
-                tables: [],
-            });
-        });
-
-        it('updates occupancy after a reservation is cancelled', async () => {
-            const slot = createSlot(46, [4]);
-
-            const reservationId = createReservation(slot, [
-                { tableIndex: 0, seats: 3 },
-            ]);
-
-            const cookie = await loginAs(EMPLOYEE);
-
-            const before = await getTestSlot(cookie, slot.slotId);
-
-            expect(before.bookedSeats).toBe(3);
-            expect(before.remainingSeats).toBe(1);
-
-            db.prepare(`
-        UPDATE reservations
-        SET status = 'cancelled'
-        WHERE reservation_id = ?
-      `).run(reservationId);
-
-            const after = await getTestSlot(cookie, slot.slotId);
-
-            expect(after.bookedSeats).toBe(0);
-            expect(after.remainingSeats).toBe(4);
-            expect(after.occupancyPercentage).toBe(0);
-
-            expect(after.tables[0]).toMatchObject({
-                bookedSeats: 0,
-                remainingSeats: 4,
-                occupancyPercentage: 0,
-            });
-        });
-
-        it('keeps occupancy independent between different slots', async () => {
-            const first = createSlot(47, [4]);
-            const second = createSlot(48, [6]);
-
-            createReservation(first, [
-                { tableIndex: 0, seats: 3 },
-            ]);
-
-            createReservation(second, [
-                { tableIndex: 0, seats: 2 },
-            ]);
-
-            const cookie = await loginAs(EMPLOYEE);
-
-            const firstResult = await getTestSlot(cookie, first.slotId);
-            const secondResult = await getTestSlot(cookie, second.slotId);
-
-            expect(firstResult).toMatchObject({
-                totalSeats: 4,
-                bookedSeats: 3,
-                remainingSeats: 1,
-                occupancyPercentage: 75,
-            });
-
-            expect(secondResult).toMatchObject({
-                totalSeats: 6,
-                bookedSeats: 2,
-                remainingSeats: 4,
-                occupancyPercentage: 33,
-            });
-        });
+        // after a cancellation the seats are free again, without changing the other slots
+        db.prepare("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?").run(reservationId);
+        const after = await getCapacity(cookies.employee);
+        const slotAfter = (slot) => after.body.find((item) => item.slotId === slot.slotId);
+        expect(slotAfter(toCancel)).toMatchObject({ ...occupancy(4, 0), tables: [occupancy(4, 0)] });
+        expect(slotAfter(perTable)).toEqual(slotOf(perTable));
     });
 
-    describe('Date filtering and validation', () => {
-        it('returns only slots within the requested date range', async () => {
-            const first = createSlot(50, [4]);
-            const second = createSlot(55, [6]);
+    it('filters the slots by date, also with only one end of the range, and rejects invalid dates', async () => {
+        const first = createSlot(50, [4]);
+        const second = createSlot(55, [6]);
+        const ids = (res) => res.body.map((slot) => slot.slotId);
 
-            const cookie = await loginAs(EMPLOYEE);
+        const [sameDay, fromSecond, toFirst, ...invalid] = await Promise.all([
+            getCapacity(cookies.employee, `?from=${localDay(first)}&to=${localDay(first)}`),
+            getCapacity(cookies.employee, `?from=${localDay(second)}`),
+            getCapacity(cookies.employee, `?to=${localDay(first)}`),
+            getCapacity(cookies.employee, '?from=invalid'),
+            getCapacity(cookies.employee, '?to=2027-99-99'),
+            getCapacity(cookies.employee, '?from=2027-01-12&to=2027-01-10'),
+        ]);
 
-            // Use local dates, matching the DAO's SQLite localtime filter.
-            const date = new Date(first.startAt).toLocaleDateString('en-CA');
-            const res = await getCapacity(
-                cookie,
-                `?from=${date}&to=${date}`
-            );
-
-            expect(res.status).toBe(200);
-
-            const ids = res.body.map((slot) => slot.slotId);
-
-            expect(ids).toContain(first.slotId);
-            expect(ids).not.toContain(second.slotId);
-        });
-
-        it('returns 400 for invalid date parameters', async () => {
-            const cookie = await loginAs(EMPLOYEE);
-
-            for (const query of [
-                '?from=invalid',
-                '?to=2027-99-99',
-                '?from=2027-01-12&to=2027-01-10',
-            ]) {
-                const res = await getCapacity(cookie, query);
-                expect(res.status).toBe(400);
-            }
-        });
+        expect(ids(sameDay)).toContain(first.slotId);
+        expect(ids(sameDay)).not.toContain(second.slotId);
+        expect(ids(fromSecond)).toContain(second.slotId);
+        expect(ids(fromSecond)).not.toContain(first.slotId);
+        expect(ids(toFirst)).toContain(first.slotId);
+        expect(ids(toFirst)).not.toContain(second.slotId);
+        expect(invalid.map((res) => res.body)).toEqual([
+            { error: 'INVALID_DATE' }, { error: 'INVALID_DATE' }, { error: 'INVALID_DATE_RANGE' },
+        ]);
+        for (const res of invalid) expect(res.status).toBe(400);
     });
 });

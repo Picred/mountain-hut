@@ -43,7 +43,7 @@ export const getSlotsByDate = async (date, forEmployee = false) => {
                     JOIN reservations r ON r.reservation_id = rt.reservation_id
                     JOIN slot_tables st ON st.slot_table_id = rt.slot_table_id
                     WHERE st.slot_id = slots.slot_id
-                        AND r.status = 'confirmed'
+                        AND r.status IN ('confirmed', 'offered')
                 ), 0)
             ) AS availableSeats,
             strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getHikerReservations, updateHikerReservation, cancelHikerReservation } from "../api/booking_api";
+import { acceptOffer } from "../api/waiting_list_api";
 import { listAvailableSlots } from "../api/reservation_api";
 
 const dateKey = (date) => {
@@ -29,26 +30,15 @@ const formatDateTime = (timestamp) => {
 };
 
 const isEditable = (reservation) => {
-    if (!["confirmed", "waiting"].includes(reservation.status)) return false;
+    if (reservation.status !== "confirmed") return false;
     // Changes are admitted until 48 hours before the booked slot starts.
     const startAt = new Date(reservation.startAt).getTime();
     return Number.isFinite(startAt) && startAt - Date.now() >= 48 * 60 * 60 * 1000;
 };
 
 const isCancellable = (reservation) => {
-    if (!["confirmed", "waiting"].includes(reservation.status)) {
-        return false;
-    }
-
-    // Cancellation is forbidden from the exact start time
-    // of the reservation onwards.
-    const startAt = new Date(reservation.startAt).getTime();
-
-    if (!Number.isFinite(startAt) || Date.now() >= startAt) {
-        return false;
-    }
-
-    return true;
+    // A reservation can be cancelled at any time, also after the slot has started.
+    return ["confirmed", "waiting", "offered"].includes(reservation.status);
 };
 
 const sameRequirement = (left, right) =>
@@ -59,7 +49,15 @@ const sameRequirement = (left, right) =>
 const statusClass = {
     confirmed: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
     waiting: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    offered: "border-sky-300/30 bg-sky-300/10 text-sky-300",
     cancelled: "border-red-400/40 bg-red-400/15 text-red-300",
+};
+
+const statusLabel = {
+    confirmed: "confirmed",
+    waiting: "On waiting list",
+    offered: "Offer pending",
+    cancelled: "cancelled",
 };
 
 export const MyReservationsPage = () => {
@@ -84,6 +82,28 @@ export const MyReservationsPage = () => {
     const [notice, setNotice] = useState("");
     const [reservationToCancel, setReservationToCancel] = useState(null);
     const [isCancelling, setIsCancelling] = useState(false);
+    const [acceptingOfferId, setAcceptingOfferId] = useState(null);
+
+    const handleAcceptOffer = async (reservationId) => {
+        setAcceptingOfferId(reservationId);
+        setNotice("");
+        setLoadError("");
+        try {
+            const updated = await acceptOffer(reservationId);
+            setReservations((current) =>
+                current.map((r) =>
+                    r.reservationId === reservationId
+                        ? { ...r, status: updated.status, tableAllocation: updated.tableAllocation, offer: null }
+                        : r
+                )
+            );
+            setNotice(`Offer accepted! Reservation #${reservationId} is now confirmed.`);
+        } catch (err) {
+            setLoadError(err.message || "Could not accept the offer.");
+        } finally {
+            setAcceptingOfferId(null);
+        }
+    };
     const [cancelError, setCancelError] = useState("");
 
     const reloadReservations = async () => {
@@ -407,7 +427,7 @@ export const MyReservationsPage = () => {
                                                     Reservation #{reservation.reservationId}
                                                 </h2>
                                                 <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass[reservation.status] || statusClass.cancelled}`}>
-                                                    {reservation.status}
+                                                    {statusLabel[reservation.status] || reservation.status}
                                                 </span>
                                             </div>
                                             <p className={`mt-3 text-slate-200 ${isCancelled ? "opacity-60" : ""}`}>
@@ -419,8 +439,23 @@ export const MyReservationsPage = () => {
                                                     <> · Tables {reservation.tableAllocation.map((table) => table.tableCode).join(", ")}</>
                                                 )}
                                             </p>
+                                            {reservation.status === "offered" && reservation.offer?.expiresAt && (
+                                                <p className="mt-2 text-sm font-medium text-sky-300">
+                                                    Table offered! Accept by {formatDateTime(reservation.offer.expiresAt)}
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="flex flex-wrap items-center justify-end gap-3">
+                                            {reservation.status === "offered" && (
+                                                <button
+                                                    type="button"
+                                                    disabled={acceptingOfferId === reservation.reservationId}
+                                                    className="btn btn-sm gap-2 border-emerald-400 bg-emerald-400 text-slate-950 hover:border-emerald-300 hover:bg-emerald-300 disabled:opacity-50"
+                                                    onClick={() => handleAcceptOffer(reservation.reservationId)}
+                                                >
+                                                    {acceptingOfferId === reservation.reservationId ? "Accepting..." : "Accept offer"}
+                                                </button>
+                                            )}
                                             {editable && (
                                                 <button
                                                     type="button"
@@ -439,19 +474,13 @@ export const MyReservationsPage = () => {
                                                     onClick={() => openCancelDialog(reservation)}
                                                 >
                                                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5" /><path d="M14 11v5" /></svg>
-                                                    Cancel booking
+                                                    {["waiting", "offered"].includes(reservation.status) ? "Withdraw" : "Cancel booking"}
                                                 </button>
                                             )}
 
                                             {!isCancellable(reservation) && (
                                                 <p className="text-sm text-slate-400">
-                                                    {reservation.status === "cancelled"
-                                                        ? "This reservation has been cancelled."
-                                                        : "This reservation cannot be cancelled."}
-
-                                                    {reservation.status !== "cancelled" &&
-                                                        new Date(reservation.startAt).getTime() <= Date.now() &&
-                                                        " The booked time slot has already started."}
+                                                    This reservation has been cancelled.
                                                 </p>
                                             )}
 

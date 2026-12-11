@@ -183,6 +183,39 @@ const HIKES = [
   },
 ];
 
+// Predefined hikes, offered to the hikers when they register a hike (the form is filled in with these data)
+const HIKE_TEMPLATES = [
+  {
+    name: 'Lake Chiaretto',
+    destination: 'Lake Chiaretto',
+    route: 'Via the Chiaretto lake, return by the same path',
+    passages: ['Viso Mozzo', 'Chiaretto saddle']
+  },
+  {
+    name: 'Mount Viso - normal route',
+    destination: 'Mount Viso',
+    route: 'Normal route from the hut, descent by the south ridge',
+    passages: []
+  },
+  {
+    name: 'Viso Mozzo - Vallanta valley',
+    destination: 'Viso Mozzo',
+    route: 'Ridge route, return through the Vallanta valley',
+    passages: ['Vallanta pass']
+  },
+  {
+    name: 'Pian del Re',
+    destination: 'Pian del Re',
+    route: 'Forest path along the river',
+    passages: ['Bridge over the stream']
+  },
+  {
+    name: 'Lake Fiorenza',
+    destination: 'Lake Fiorenza',
+    route: 'Path 3, same way back',
+    passages: []
+  }
+];
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -240,7 +273,7 @@ CREATE TABLE reservations (
   created_by     INTEGER NOT NULL REFERENCES users (user_id) ON DELETE RESTRICT,
   party_size     INTEGER NOT NULL CHECK (party_size > 0),
   status         TEXT    NOT NULL DEFAULT 'confirmed'
-                 CHECK (status IN ('confirmed', 'cancelled', 'waiting')),
+                 CHECK (status IN ('confirmed', 'cancelled', 'waiting', 'offered')),
   created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   CHECK (user_id IS NOT NULL OR guest_name IS NOT NULL)
 );
@@ -266,6 +299,16 @@ CREATE TABLE reservation_requirements (
 );
 
 CREATE INDEX idx_requirements_reservation ON reservation_requirements (reservation_id);
+
+CREATE TABLE waiting_list_offers (
+  reservation_id INTEGER PRIMARY KEY REFERENCES reservations (reservation_id) ON DELETE CASCADE,
+  offered_at      TEXT NOT NULL,
+  expires_at      TEXT NOT NULL,
+  email_sent_at   TEXT,
+  CHECK (expires_at > offered_at)
+);
+
+CREATE INDEX idx_waiting_list_offers_expires_at ON waiting_list_offers (expires_at);
 
 CREATE TABLE hikes (
   hike_id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -315,6 +358,24 @@ CREATE TABLE hike_alerts (
   email_sent_at TEXT,
   PRIMARY KEY (hike_id, alert_number)
 );
+
+-- predefined hikes that the hikers can choose to fill in the form of a new hike
+-- (name is the label shown in the list, the other fields are copied in the hike)
+CREATE TABLE hike_templates (
+  template_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT    NOT NULL UNIQUE,
+  destination TEXT    NOT NULL,
+  -- text description of the route, e.g. "via the Chiaretto lake"
+  route       TEXT    NOT NULL
+);
+
+-- intermediate passage points of a predefined hike, in the order of the route
+CREATE TABLE hike_template_passages (
+  template_id INTEGER NOT NULL REFERENCES hike_templates (template_id) ON DELETE CASCADE,
+  position    INTEGER NOT NULL CHECK (position > 0),
+  name        TEXT    NOT NULL,
+  PRIMARY KEY (template_id, position)
+);
 `;
 
 
@@ -341,7 +402,7 @@ async function verify(db) {
     SELECT r.reservation_id
     FROM reservations r
     LEFT JOIN reservation_table rt ON rt.reservation_id = r.reservation_id
-    WHERE r.status = 'confirmed'
+    WHERE r.status IN ('confirmed', 'offered')
     GROUP BY r.reservation_id
     HAVING COALESCE(SUM(rt.allocated_seats), 0) <> r.party_size`);
   if (badSum.length)
@@ -447,12 +508,23 @@ async function main() {
           [h.id, i + 1, m.name, m.phone]);
     }
 
+    for (const template of HIKE_TEMPLATES) {
+      const { lastID } = await run(db,
+        'INSERT INTO hike_templates (name, destination, route) VALUES (?, ?, ?)',
+        [template.name, template.destination, template.route]);
+
+      for (const [i, name] of template.passages.entries())
+        await run(db, 'INSERT INTO hike_template_passages (template_id, position, name) VALUES (?, ?, ?)',
+          [lastID, i + 1, name]);
+    }
+
     await verify(db);
     await run(db, 'COMMIT');
 
     console.log(`Database created at ${DB_PATH}`);
     console.log(`  ${USERS.length} users, ${SLOTS.length} slots, ${TABLES.length} tables, ` +
-      `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes`);
+      `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes, ` +
+      `${HIKE_TEMPLATES.length} predefined hikes`);
     console.log(`  All demo users have password "${DEMO_PASSWORD}"`);
   } catch (err) {
     await run(db, 'ROLLBACK').catch(() => { });

@@ -9,7 +9,7 @@ import { once } from 'node:events';
 
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../backend');
 
-const PORT = 3109;
+const PORT = 3215;
 const BASE_URL = `http://localhost:${PORT}`;
 
 const HOUR = 60 * 60 * 1000;
@@ -18,7 +18,6 @@ const DAY = 24 * HOUR;
 const TODAY = new Date();
 TODAY.setHours(12, 0, 0, 0);
 
-const MENU = '**Lunch**\n- Polenta\n- Soup';
 
 let tmpDir;
 let db;
@@ -33,6 +32,9 @@ function startServer(dbPath) {
         ...process.env,
         DB_PATH: dbPath,
         PORT: String(PORT),
+        // real hours for the alerts job, whatever backend/.env sets for demos:
+        // scaled, the job writes to the database every second while the tests run
+        MISSING_HIKE_TIME_SCALE: '1',
       },
     });
 
@@ -105,10 +107,10 @@ function assignTable(slotId, tableId = 1) {
   `).run(slotId, tableId);
 }
 
+// query: the date, or the whole query string when it is an object
 async function getMealsByDate(date) {
-  const response = await fetch(
-    `${BASE_URL}/api/slots/meals?date=${encodeURIComponent(date)}`
-  );
+  const query = typeof date === 'object' ? new URLSearchParams(date) : `date=${encodeURIComponent(date)}`;
+  const response = await fetch(`${BASE_URL}/api/slots/meals?${query}`);
 
   return {
     status: response.status,
@@ -150,6 +152,7 @@ beforeAll(async () => {
   });
 
   db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA busy_timeout = 5000');
 
   lastSeedSlotId = db.prepare(`
     SELECT COALESCE(MAX(slot_id), 0) AS slotId
@@ -191,179 +194,81 @@ afterAll(async () => {
 });
 
 describe('GET /api/slots/meals', () => {
-  it('returns meal times and menus without authentication', async () => {
-    const slot = insertSlot(30, 12, MENU);
-    assignTable(slot.slotId);
-
-    const res = await getMealsByDate(slot.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedMeal(slot)]);
-  });
-
-  it('returns only the meals of the selected date', async () => {
-    const first = insertSlot(30, 12, 'Menu A');
-    const second = insertSlot(31, 12, 'Menu B');
-
-    assignTable(first.slotId);
-    assignTable(second.slotId);
-
-    const res = await getMealsByDate(first.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedMeal(first)]);
-  });
-
-  it('returns meals ordered by their starting time', async () => {
+  it('returns to anyone the meals of the date that can be booked, once each, by starting time', async () => {
     const evening = insertSlot(30, 19, 'Dinner menu');
     const morning = insertSlot(30, 8, 'Breakfast menu');
-    const lunch = insertSlot(30, 12, 'Lunch menu');
-
+    // no menu published yet
+    const lunch = insertSlot(30, 12);
+    const noTables = insertSlot(30, 15, 'Other menu');
+    const otherDay = insertSlot(31, 12, 'Menu B');
     assignTable(evening.slotId);
     assignTable(morning.slotId);
-    assignTable(lunch.slotId);
+    // more tables, still one meal
+    assignTable(lunch.slotId, 1);
+    assignTable(lunch.slotId, 2);
+    assignTable(otherDay.slotId);
 
-    const res = await getMealsByDate(lunch.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      expectedMeal(morning),
-      expectedMeal(lunch),
-      expectedMeal(evening),
+    const [ofDay, ofOtherDay, empty] = await Promise.all([
+      getMealsByDate(lunch.date),
+      getMealsByDate(otherDay.date),
+      getMealsByDate(localDate(new Date(TODAY.getTime() + 365 * DAY).toISOString())),
     ]);
+
+    expect(ofDay).toEqual({ status: 200, body: [expectedMeal(morning), expectedMeal(lunch), expectedMeal(evening)] });
+    expect(ofDay.body[1].menu).toBeNull();
+    expect(ofDay.body.map((meal) => meal.slotId)).not.toContain(noTables.slotId);
+    expect(ofOtherDay).toEqual({ status: 200, body: [expectedMeal(otherDay)] });
+    expect(empty).toEqual({ status: 200, body: [] });
   });
 
-  it('excludes slots without assigned tables', async () => {
-    const bookable = insertSlot(30, 12, 'Bookable menu');
-    const notBookable = insertSlot(30, 19, 'Other menu');
+  it('returns 400 INVALID_DATE for a missing or invalid date', async () => {
+    const cases = [
+      ['invalid text', 'not-a-date'],
+      ['invalid month', '2026-13-01'],
+      ['invalid day', '2026-02-30'],
+      ['incorrect format', '18-11-2026'],
+      ['empty date', ''],
+      ['missing date', {}],
+      ['the date given twice', [['date', '2026-11-18'], ['date', '2026-11-19']]],
+    ];
 
-    assignTable(bookable.slotId);
+    const results = await Promise.all(cases.map(([, date]) => getMealsByDate(date)));
 
-    const res = await getMealsByDate(bookable.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedMeal(bookable)]);
-    expect(res.body.some(meal => meal.slotId === notBookable.slotId))
-      .toBe(false);
-  });
-
-  it('returns each slot only once when multiple tables are assigned', async () => {
-    const slot = insertSlot(30, 12, MENU);
-
-    assignTable(slot.slotId, 1);
-    assignTable(slot.slotId, 2);
-
-    const res = await getMealsByDate(slot.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedMeal(slot)]);
-  });
-
-  it('returns null when a bookable slot has no published menu', async () => {
-    const slot = insertSlot(30, 12);
-    assignTable(slot.slotId);
-
-    const res = await getMealsByDate(slot.date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedMeal(slot)]);
-    expect(res.body[0].menu).toBeNull();
-  });
-
-  it('returns an empty array when no meals are available', async () => {
-    const date = localDate(
-      new Date(TODAY.getTime() + 365 * DAY).toISOString()
-    );
-
-    const res = await getMealsByDate(date);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([]);
-  });
-
-  it.each([
-    ['invalid text', 'not-a-date'],
-    ['invalid month', '2026-13-01'],
-    ['invalid day', '2026-02-30'],
-    ['incorrect format', '18-11-2026'],
-    ['empty date', ''],
-  ])('returns 400 INVALID_DATE for %s', async (_label, date) => {
-    const res = await getMealsByDate(date);
-
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'INVALID_DATE' });
-  });
-
-  it('returns 400 INVALID_DATE when the date is missing', async () => {
-    const response = await fetch(`${BASE_URL}/api/slots/meals`);
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: 'INVALID_DATE',
+    cases.forEach(([label], i) => {
+      expect({ label, ...results[i] }).toEqual({ label, status: 400, body: { error: 'INVALID_DATE' } });
     });
   });
 });
 
 describe('GET /api/slots/:slotId/menu', () => {
-  it('returns the meal details without authentication', async () => {
-    const slot = insertSlot(30, 12, MENU);
-
-    const res = await getMealBySlotId(slot.slotId);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(expectedMeal(slot));
-  });
-
-  it('preserves the original Markdown formatting of the menu', async () => {
+  it('returns to anyone the meal of a slot, also without tables or menu, keeping the Markdown formatting', async () => {
     const markdown = '**Dinner**\n- *Polenta*\n- Soup';
-    const slot = insertSlot(30, 19, markdown);
+    const withMenu = insertSlot(30, 19, markdown);
+    const withoutMenu = insertSlot(30, 12);
+    assignTable(withoutMenu.slotId);
 
-    const res = await getMealBySlotId(slot.slotId);
+    const [withMenuRes, withoutMenuRes] = await Promise.all([getMealBySlotId(withMenu.slotId), getMealBySlotId(withoutMenu.slotId)]);
 
-    expect(res.status).toBe(200);
-    expect(res.body.menu).toBe(markdown);
+    expect(withMenuRes).toEqual({ status: 200, body: expectedMeal(withMenu) });
+    expect(withMenuRes.body.menu).toBe(markdown);
+    expect(withoutMenuRes).toEqual({ status: 200, body: expectedMeal(withoutMenu) });
+    expect(withoutMenuRes.body.menu).toBeNull();
   });
 
-  it('returns null when the menu has not been published', async () => {
-    const slot = insertSlot(30, 12);
+  it('returns 400 for an invalid slot id and 404 for a missing slot', async () => {
+    const cases = [
+      ['non-numeric ID', 'abc', 400, 'INVALID_INPUT'],
+      ['zero ID', '0', 400, 'INVALID_INPUT'],
+      ['negative ID', '-1', 400, 'INVALID_INPUT'],
+      ['decimal ID', '1.5', 400, 'INVALID_INPUT'],
+      ['scientific notation', '1e2', 400, 'INVALID_INPUT'],
+      ['missing slot', 999999, 404, 'SLOT_NOT_FOUND'],
+    ];
 
-    const res = await getMealBySlotId(slot.slotId);
+    const results = await Promise.all(cases.map(([, slotId]) => getMealBySlotId(slotId)));
 
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(expectedMeal(slot));
-    expect(res.body.menu).toBeNull();
-  });
-
-  it('returns a slot even when no tables are assigned', async () => {
-    const slot = insertSlot(30, 12, MENU);
-
-    const res = await getMealBySlotId(slot.slotId);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(expectedMeal(slot));
-  });
-
-  it('returns 404 when the slot does not exist', async () => {
-    const res = await getMealBySlotId(999999);
-
-    expect(res.status).toBe(404);
-    expect(res.body).toEqual({
-      error: 'SLOT_NOT_FOUND',
-    });
-  });
-
-  it.each([
-    ['non-numeric ID', 'abc'],
-    ['zero ID', '0'],
-    ['negative ID', '-1'],
-    ['decimal ID', '1.5'],
-    ['scientific notation', '1e2'],
-  ])('returns 400 INVALID_INPUT for %s', async (_label, slotId) => {
-    const res = await getMealBySlotId(slotId);
-
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({
-      error: 'INVALID_INPUT',
+    cases.forEach(([label, , status, error], i) => {
+      expect({ label, ...results[i] }).toEqual({ label, status, body: { error } });
     });
   });
 });

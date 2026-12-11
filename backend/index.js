@@ -16,6 +16,7 @@ import { errorHandler } from './utils/errorHandler.js';
 import capacityRoutes from './api/capacityRoutes.js';
 import blockUntilPasswordChanged from './middlewares/changePassword-middleware.js';
 import { startMissingHikeJob } from './services/missingHikeJob.js';
+import { startWaitingListJob } from './services/waitingListJob.js';
 
 
 const app = express();
@@ -78,4 +79,7 @@ app.listen(PORT, () => {
 
     // Alerts for the hikers who have not recorded the end of the hike.
     startMissingHikeJob();
+
+    // Offers of the waiting list: expiry, start of the slot, emails.
+    startWaitingListJob();
 });

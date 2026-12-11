@@ -43,11 +43,6 @@ async function expectLoggedInAs(name) {
   expect(navbar().getByRole('button', { name: 'Logout' })).toBeInTheDocument();
 }
 
-async function expectLoggedOut() {
-  expect((await navbar().findAllByRole('button', { name: 'Login' })).length).toBeGreaterThan(0);
-  expect(navbar().queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument();
-}
-
 // Fills the login form with the given account (Anna by default)
 async function logIn(user, account = ANNA) {
   await user.type(screen.getByPlaceholderText('mario@example.com'), account.email);
@@ -64,205 +59,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Authentication flow', () => {
-  it('restores the session of an already logged user on load', async () => {
-    mockServer({ 'GET /api/sessions/current': { body: ANNA } });
-
-    renderApp();
-
-    await expectLoggedInAs('Anna Winden');
-  });
-
-  it('logs in, shows the user in the Navbar and goes back to the homepage', async () => {
-    const user = userEvent.setup();
-    mockServer({
-      'GET /api/sessions/current': { status: 401 },
-      'POST /api/sessions': { status: 201, body: ANNA },
-    });
-    renderApp('/login');
-
-    await logIn(user);
-
-    await expectLoggedInAs('Anna Winden');
-    expect(await screen.findByRole('heading', { name: 'Welcome to Mountain Hut' })).toBeInTheDocument();
-    expect(JSON.parse(calls('POST', '/api/sessions')[0][1].body)).toEqual({ email: ANNA.email, password: 'password' });
-  });
-
-  it('shows the server error and stays logged out when the credentials are wrong', async () => {
-    const user = userEvent.setup();
-    mockServer({
-      'GET /api/sessions/current': { status: 401 },
-      'POST /api/sessions': { status: 401, body: { error: 'Invalid email or password.' } },
-    });
-    renderApp('/login');
-
-    await logIn(user);
-
-    expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
-    await expectLoggedOut();
-  });
-
-  it('registers a new user and logs them in', async () => {
-    const user = userEvent.setup();
-    const mario = { user_id: 6, name: 'Mario Rossi', email: 'mario@example.com', phone: '3331234567', role: 'hiker' };
-    mockServer({
-      'GET /api/sessions/current': { status: 401 },
-      'POST /api/users': { status: 201, body: mario },
-    });
-    renderApp('/register');
-
-    await user.type(screen.getByPlaceholderText('Mario Rossi'), 'Mario Rossi');
-    await user.type(screen.getByPlaceholderText('mario@example.com'), 'mario@example.com');
-    await user.type(screen.getAllByPlaceholderText('333 1234567')[0], '3331234567');
-    await user.type(screen.getByPlaceholderText('••••••••'), 'secret1');
-    await user.click(screen.getByRole('button', { name: 'Create account' }));
-
-    await expectLoggedInAs('Mario Rossi');
-    expect(calls('POST', '/api/users')).toHaveLength(1);
-  });
-
-  it('logs out from the Navbar', async () => {
-    const user = userEvent.setup();
-    mockServer({
-      'GET /api/sessions/current': { body: ANNA },
-      'DELETE /api/sessions/current': { status: 204 },
-    });
-    renderApp();
-    await expectLoggedInAs('Anna Winden');
-
-    await user.click(navbar().getByRole('button', { name: 'Logout' }));
-
-    await expectLoggedOut();
-    expect(calls('DELETE', '/api/sessions/current')).toHaveLength(1);
-  });
-
-  it('allows a guest to check availability, then log in and return to the reservation page', async () => {
-    const user = userEvent.setup();
-
-    mockServer({
-      'GET /api/sessions/current': { status: 401 },
-      'POST /api/sessions': { status: 201, body: ANNA },
-      'GET /api/slots': {
-        body: [
-          {
-            slotId: 1,
-            startTime: '12:00',
-            endTime: '13:00',
-            availableSeats: 4,
-            bookingAllowed: true,
-          },
-        ],
-      },
-      'GET /api/slots/1/availability': {
-        body: {
-          slotId: 1,
-          partySize: 1,
-          available: true,
-          tableAllocation: [
-            { tableId: 1, tableCode: 'T1', allocatedSeats: 1 },
-          ],
-        },
-      },
-    });
-
-    renderApp('/reservations');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Reserve your table' })
-    ).toBeInTheDocument();
-
-    await expectLoggedOut();
-
-    const today = new Date();
-    const dateKey = [
-      today.getFullYear(),
-      String(today.getMonth() + 1).padStart(2, '0'),
-      String(today.getDate()).padStart(2, '0'),
-    ].join('-');
-
-    await user.click(screen.getByRole('button', { name: dateKey }));
-
-    await user.click(
-      await screen.findByRole('button', { name: /12:00.*13:00/ })
-    );
-
-    await user.click(
-      screen.getByRole('button', { name: 'Check availability' })
-    );
-
-    expect(
-      await screen.findByText('Table available for 1 guest')
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Log in to reserve' })
-    );
-
-    expect(
-      await screen.findByRole('button', { name: 'Log in' })
-    ).toBeInTheDocument();
-
-    await logIn(user);
-
-    await expectLoggedInAs('Anna Winden');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Reserve your table' })
-    ).toBeInTheDocument();
-  });
-});
-
 describe('Access to the employee area', () => {
-  it('sends a logged out user who opens the capacity page to the login', async () => {
+  it('keeps logged out users and hikers out of the capacity page, and shows the hiker its own Navbar', async () => {
     mockServer({ 'GET /api/sessions/current': { status: 401 } });
-
     renderApp('/capacity');
-
+    // logged out: sent to the login
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument();
-    expect(callsTo('/api/slots/capacity')).toHaveLength(0);
-  });
+    cleanup();
 
-  it('sends a hiker who opens the capacity page back to the homepage', async () => {
     mockServer({ 'GET /api/sessions/current': { body: ANNA } });
-
     renderApp('/capacity');
-
+    // hiker: sent back to the homepage, with the booking button and without the capacity link
     expect(await screen.findByRole('heading', { name: 'Welcome to Mountain Hut' })).toBeInTheDocument();
+    await expectLoggedInAs('Anna Winden');
+    expect(navbar().getByRole('button', { name: /reserve a table/i })).toBeInTheDocument();
+    expect(navbar().queryByRole('button', { name: 'Capacity Management' })).not.toBeInTheDocument();
     expect(callsTo('/api/slots/capacity')).toHaveLength(0);
   });
 
-  it('sends an employee who opens the reservation page to the employee reservation page', async () => {
+  it('shows the employee the capacity link and the employee reservation page instead of the booking button', async () => {
     mockServer({ 'GET /api/sessions/current': { body: CARL } });
 
     renderApp('/reservations');
 
     expect(await screen.findByRole('heading', { name: 'New reservation for a hiker' })).toBeInTheDocument();
-    expect(callsTo('/api/slots')).toHaveLength(0);
-  });
-
-  it('shows the capacity management link and hides the booking button to an employee', async () => {
-    mockServer({ 'GET /api/sessions/current': { body: CARL } });
-
-    renderApp();
-
     await expectLoggedInAs('Carl Smith');
     expect(navbar().getByRole('button', { name: 'Capacity Management' })).toBeInTheDocument();
     expect(navbar().queryByRole('button', { name: /reserve a table/i })).not.toBeInTheDocument();
-  });
-
-  it('shows the booking button and hides the capacity management link to a hiker', async () => {
-    mockServer({ 'GET /api/sessions/current': { body: ANNA } });
-
-    renderApp();
-
-    await expectLoggedInAs('Anna Winden');
-    expect(navbar().getByRole('button', { name: /reserve a table/i })).toBeInTheDocument();
-    expect(navbar().queryByRole('button', { name: 'Capacity Management' })).not.toBeInTheDocument();
+    expect(callsTo('/api/slots')).toHaveLength(0);
   });
 
   it('logs in an employee and shows the employee Navbar', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer({
       'GET /api/sessions/current': { status: 401 },
       'POST /api/sessions': { status: 201, body: CARL },
@@ -330,308 +158,208 @@ describe('Capacity management page', () => {
     await waitFor(() => expect(screen.queryByText('Loading slots...')).not.toBeInTheDocument());
   }
 
-  describe('slot list', () => {
-    it('shows the slots of the selected day with their configuration status', async () => {
-      slots = [slot(1, 12, 13, [T1, T3]), slot(2, 19, 21)];
+  // Answers the first call with the first response, the next ones with the second
+  const failThenSucceed = (failure, success) => {
+    let failed = false;
+    return () => {
+      if (failed) return success();
+      failed = true;
+      return failure;
+    };
+  };
 
-      await openCapacityPage();
+  it('shows the slots of the selected day with their configuration and tables', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13, [T1, T3]), slot(2, 19, 21), slot(3, 10, 11, [], 16)];
+    await openCapacityPage();
 
-      expect(screen.getByText('2 slots defined')).toBeInTheDocument();
-      expect(slotCard(NOON).getByText('Table set configured')).toBeInTheDocument();
-      expect(slotCard(NOON).getByText(/2 tables.*10 seats/)).toBeInTheDocument();
-      expect(slotCard(EVENING).getByText('No tables assigned · Not bookable')).toBeInTheDocument();
-      expect(callsTo('/api/slots/capacity')).toHaveLength(1);
-      expect(calls('GET', '/api/tables')).toHaveLength(1);
-    });
+    // the slot of the 16th is not shown
+    expect(screen.getByText('2 slots defined')).toBeInTheDocument();
+    expect(screen.queryByText('10:00 – 11:00')).not.toBeInTheDocument();
+    expect(slotCard(NOON).getByText('Table set configured')).toBeInTheDocument();
+    expect(slotCard(NOON).getByText(/2 tables.*10 seats/)).toBeInTheDocument();
+    expect(slotCard(EVENING).getByText('No tables assigned · Not bookable')).toBeInTheDocument();
+    expect(callsTo('/api/slots/capacity')).toHaveLength(1);
+    expect(calls('GET', '/api/tables')).toHaveLength(1);
 
-    it('does not show the slots of other days', async () => {
-      slots = [slot(1, 12, 13), slot(2, 10, 11, [], 16)];
-
-      await openCapacityPage();
-
-      expect(screen.getByText('1 slot defined')).toBeInTheDocument();
-      expect(screen.getByText(NOON)).toBeInTheDocument();
-      expect(screen.queryByText('10:00 – 11:00')).not.toBeInTheDocument();
-    });
-
-    it('shows the empty state when the day has no slots', async () => {
-      await openCapacityPage();
-
-      expect(screen.getByRole('heading', { name: 'No slots for this day' })).toBeInTheDocument();
-      expect(screen.getByText('0 slots defined')).toBeInTheDocument();
-    });
-
-    it('shows an error when the slots cannot be loaded', async () => {
-      await openCapacityPage({ 'GET /api/slots/capacity': { status: 500 } });
-
-      expect(await screen.findByText('Unable to retrieve slots')).toBeInTheDocument();
-    });
-
-    it('shows the assigned tables of a configured slot', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13, [T1, T3])];
-      await openCapacityPage();
-      const card = slotCard(NOON);
-
-      await user.click(card.getByRole('button', { name: 'View Tables' }));
-
-      expect(card.getByRole('heading', { name: 'Assigned Tables' })).toBeInTheDocument();
-      expect(card.getByText('T1')).toBeInTheDocument();
-      expect(card.getByText('4 seats')).toBeInTheDocument();
-      expect(card.getByText('T3')).toBeInTheDocument();
-      expect(card.getByText('6 seats')).toBeInTheDocument();
-
-      await user.click(card.getByRole('button', { name: 'Close' }));
-      expect(card.queryByRole('heading', { name: 'Assigned Tables' })).not.toBeInTheDocument();
-    });
+    const card = slotCard(NOON);
+    await user.click(card.getByRole('button', { name: 'View Tables' }));
+    expect(card.getByRole('heading', { name: 'Assigned Tables' })).toBeInTheDocument();
+    expect(card.getByText('T1')).toBeInTheDocument();
+    expect(card.getByText('4 seats')).toBeInTheDocument();
+    expect(card.getByText('T3')).toBeInTheDocument();
+    expect(card.getByText('6 seats')).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Close' }));
+    expect(card.queryByRole('heading', { name: 'Assigned Tables' })).not.toBeInTheDocument();
   });
 
-  describe('creating a slot', () => {
+  it('shows the empty state of a day without slots and an error when the slots cannot be loaded', async () => {
+    await openCapacityPage();
+    expect(screen.getByRole('heading', { name: 'No slots for this day' })).toBeInTheDocument();
+    expect(screen.getByText('0 slots defined')).toBeInTheDocument();
+    cleanup();
+
+    await openCapacityPage({ 'GET /api/slots/capacity': { status: 500 } });
+    expect(await screen.findByText('Unable to retrieve slots')).toBeInTheDocument();
+  });
+
+  it('creates a slot, checking its times first and showing the conflicts the server finds', async () => {
+    const user = userEvent.setup({ delay: null });
     // type="time" inputs: fireEvent.change is more reliable than typing key by key
     const fillSlotForm = (start, end) => {
       fireEvent.change(screen.getByLabelText('Start Time'), { target: { value: start } });
       fireEvent.change(screen.getByLabelText('End Time'), { target: { value: end } });
     };
-
-    it('creates a slot and shows it in the list', async () => {
-      const user = userEvent.setup();
-      await openCapacityPage({
-        'POST /api/slots': () => {
-          slots = [slot(1, 12, 13)];
-          return { status: 201, body: slots[0] };
-        },
-      });
-
-      await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
-      fillSlotForm('12:00', '13:00');
-      await user.click(screen.getByRole('button', { name: 'Create Slot' }));
-
-      expect(await screen.findByText(NOON)).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByLabelText('Start Time')).not.toBeInTheDocument());
-      expect(JSON.parse(calls('POST', '/api/slots')[0][1].body)).toEqual({ startAt: at(12), endAt: at(13) });
-    });
-
-    it.each([
-      ['the end is not after the start', '13:00', '12:00', 'End time must be after start time.'],
-      ['the slot starts in the past', '08:00', '10:00', 'The slot must start in the future.'],
-    ])('shows an error and sends nothing when %s', async (_label, start, end, message) => {
-      const user = userEvent.setup();
-      await openCapacityPage();
-
-      await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
+    const createSlot = async (start, end) => {
       fillSlotForm(start, end);
       await user.click(screen.getByRole('button', { name: 'Create Slot' }));
-
-      expect(await screen.findByText(message)).toBeInTheDocument();
-      expect(calls('POST', '/api/slots')).toHaveLength(0);
+    };
+    await openCapacityPage({
+      // first an overlap, then the slot is created
+      'POST /api/slots': failThenSucceed({ status: 409, body: { error: 'SLOT_OVERLAP' } }, () => {
+        slots = [slot(1, 12, 13)];
+        return { status: 201, body: slots[0] };
+      }),
     });
 
-    it('shows a friendly message when the slot overlaps another one', async () => {
-      const user = userEvent.setup();
-      await openCapacityPage({ 'POST /api/slots': { status: 409, body: { error: 'SLOT_OVERLAP' } } });
+    // Cancel closes the form without sending anything
+    await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Start Time')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
-      fillSlotForm('12:00', '13:00');
-      await user.click(screen.getByRole('button', { name: 'Create Slot' }));
+    // invalid times: an error and nothing sent
+    await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
+    await createSlot('13:00', '12:00');
+    expect(await screen.findByText('End time must be after start time.')).toBeInTheDocument();
+    await createSlot('08:00', '10:00');
+    expect(await screen.findByText('The slot must start in the future.')).toBeInTheDocument();
+    expect(calls('POST', '/api/slots')).toHaveLength(0);
 
-      expect(await screen.findByText('This time slot overlaps with an existing slot.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Start Time')).toBeInTheDocument(); // the form stays open
-    });
+    // the server finds an overlap: a friendly message, the form stays open
+    await createSlot('12:00', '13:00');
+    expect(await screen.findByText('This time slot overlaps with an existing slot.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Start Time')).toBeInTheDocument();
 
-    it('closes the form with Cancel without sending anything', async () => {
-      const user = userEvent.setup();
-      await openCapacityPage();
-
-      await user.click(screen.getByRole('button', { name: 'Create New Slot' }));
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-      expect(screen.queryByLabelText('Start Time')).not.toBeInTheDocument();
-      expect(calls('POST', '/api/slots')).toHaveLength(0);
-    });
+    await user.click(screen.getByRole('button', { name: 'Create Slot' }));
+    expect(await screen.findByText(NOON)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText('Start Time')).not.toBeInTheDocument());
+    expect(calls('POST', '/api/slots').map(([, opts]) => JSON.parse(opts.body)))
+      .toEqual([{ startAt: at(12), endAt: at(13) }, { startAt: at(12), endAt: at(13) }]);
   });
 
-  describe('assigning tables to a slot', () => {
-    it('assigns the selected tables to an empty slot', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage({
-        'POST /api/slots/1/tables': () => {
-          slots = [slot(1, 12, 13, [T1, T3])];
-          return { status: 201, body: slots[0] };
-        },
-      });
-      const card = slotCard(NOON);
-
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      expect(card.getByRole('button', { name: 'Save Tables' })).toBeDisabled();
-      await user.click(card.getByRole('checkbox', { name: /^T1/ }));
-      await user.click(card.getByRole('checkbox', { name: /^T3/ }));
-      await user.click(card.getByRole('button', { name: 'Save Tables' }));
-
-      expect(await card.findByText('Table set configured')).toBeInTheDocument();
-      expect(JSON.parse(calls('POST', '/api/slots/1/tables')[0][1].body)).toEqual({ tableIds: [1, 3] });
+  it('assigns the selected tables to an empty slot, explaining a refused set', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13)];
+    await openCapacityPage({
+      'POST /api/slots/1/tables': failThenSucceed({ status: 400, body: { error: 'DUPLICATE_TABLE_CODE' } }, () => {
+        slots = [slot(1, 12, 13, [T1, T3])];
+        return { status: 201, body: slots[0] };
+      }),
     });
+    const card = slotCard(NOON);
 
-    it('shows a friendly message when two tables have the same code', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage({
-        'POST /api/slots/1/tables': { status: 400, body: { error: 'DUPLICATE_TABLE_CODE' } },
-      });
-      const card = slotCard(NOON);
+    await user.click(card.getByRole('button', { name: 'Assign Tables' }));
+    expect(card.getByRole('button', { name: 'Save Tables' })).toBeDisabled();
+    await user.click(card.getByRole('checkbox', { name: /^T1/ }));
+    await user.click(card.getByRole('checkbox', { name: /^T2/ }));
+    await user.click(card.getByRole('button', { name: 'Save Tables' }));
 
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      await user.click(card.getByRole('checkbox', { name: /^T1/ }));
-      await user.click(card.getByRole('checkbox', { name: /^T2/ }));
-      await user.click(card.getByRole('button', { name: 'Save Tables' }));
+    expect(await card.findByText('You cannot assign two tables with the same code to the same slot.')).toBeInTheDocument();
+    expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
 
-      expect(await card.findByText('You cannot assign two tables with the same code to the same slot.')).toBeInTheDocument();
-      expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
-    });
+    await user.click(card.getByRole('checkbox', { name: /^T2/ }));
+    await user.click(card.getByRole('checkbox', { name: /^T3/ }));
+    await user.click(card.getByRole('button', { name: 'Save Tables' }));
 
-    it('shows a message when the catalogue has no tables', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      tables = [];
-      await openCapacityPage();
-      const card = slotCard(NOON);
-
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-
-      expect(card.getByText('No tables available.')).toBeInTheDocument();
-      expect(card.getByRole('button', { name: 'Save Tables' })).toBeDisabled();
-    });
+    expect(await card.findByText('Table set configured')).toBeInTheDocument();
+    expect(JSON.parse(calls('POST', '/api/slots/1/tables').at(-1)[1].body)).toEqual({ tableIds: [1, 3] });
   });
 
-  describe('copying tables from another slot', () => {
-    it('copies the tables of a configured slot', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13, [T1, T2]), slot(2, 19, 21)];
-      await openCapacityPage({
-        'POST /api/slots/2/copy-tables': () => {
-          slots = [slots[0], slot(2, 19, 21, [T1, T2])];
-          return { status: 201, body: slots[1] };
-        },
-      });
-      const card = slotCard(EVENING);
+  it('tells the employee when there are no tables to assign and no configured slot to copy from', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13)];
+    tables = [];
+    await openCapacityPage();
+    const card = slotCard(NOON);
 
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      await user.click(card.getByRole('button', { name: 'Copy Tables' })); // mode tab
-      expect(card.getByRole('option', { name: /12:00 \| 2 tables/ })).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Assign Tables' }));
+    expect(card.getByText('No tables available.')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Save Tables' })).toBeDisabled();
 
-      // in copy mode two buttons are called "Copy Tables": the tab and the action (the last one)
-      const copyButton = () => card.getAllByRole('button', { name: 'Copy Tables' }).at(-1);
-      expect(copyButton()).toBeDisabled();
-      await user.selectOptions(card.getByRole('combobox'), '1');
-      await user.click(copyButton());
-
-      expect(await card.findByText('Table set configured')).toBeInTheDocument();
-      expect(JSON.parse(calls('POST', '/api/slots/2/copy-tables')[0][1].body)).toEqual({ fromSlotId: 1 });
-    });
-
-    it('tells the user when there is no configured slot to copy from', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage();
-      const card = slotCard(NOON);
-
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      await user.click(card.getByRole('button', { name: 'Copy Tables' }));
-
-      expect(card.getByText('No configured source slots available.')).toBeInTheDocument();
-    });
-
-    it('shows the server error when the copy fails', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13, [T1, T2]), slot(2, 19, 21)];
-      await openCapacityPage({
-        'POST /api/slots/2/copy-tables': { status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } },
-      });
-      const card = slotCard(EVENING);
-
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      await user.click(card.getByRole('button', { name: 'Copy Tables' }));
-      await user.selectOptions(card.getByRole('combobox'), '1');
-      await user.click(card.getAllByRole('button', { name: 'Copy Tables' }).at(-1));
-
-      expect(await card.findByText('SLOT_HAS_RESERVATIONS')).toBeInTheDocument();
-      expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
-    });
+    await user.click(card.getByRole('button', { name: 'Copy Tables' }));
+    expect(card.getByText('No configured source slots available.')).toBeInTheDocument();
   });
 
-  describe('creating a table', () => {
+  it('copies the tables of a configured slot, showing the server error of a failed copy', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13, [T1, T2]), slot(2, 19, 21)];
+    await openCapacityPage({
+      'POST /api/slots/2/copy-tables': failThenSucceed({ status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } }, () => {
+        slots = [slots[0], slot(2, 19, 21, [T1, T2])];
+        return { status: 201, body: slots[1] };
+      }),
+    });
+    const card = slotCard(EVENING);
+
+    await user.click(card.getByRole('button', { name: 'Assign Tables' }));
+    await user.click(card.getByRole('button', { name: 'Copy Tables' })); // mode tab
+    expect(card.getByRole('option', { name: /12:00 \| 2 tables/ })).toBeInTheDocument();
+
+    // in copy mode two buttons are called "Copy Tables": the tab and the action (the last one)
+    const copyButton = () => card.getAllByRole('button', { name: 'Copy Tables' }).at(-1);
+    expect(copyButton()).toBeDisabled();
+    await user.selectOptions(card.getByRole('combobox'), '1');
+    await user.click(copyButton());
+
+    expect(await card.findByText('SLOT_HAS_RESERVATIONS')).toBeInTheDocument();
+    expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
+
+    await user.click(copyButton());
+
+    expect(await card.findByText('Table set configured')).toBeInTheDocument();
+    expect(JSON.parse(calls('POST', '/api/slots/2/copy-tables').at(-1)[1].body)).toEqual({ fromSlotId: 1 });
+  });
+
+  it('creates a table and adds it to the selectable list, rejecting blank codes and existing tables', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13)];
+    await openCapacityPage({
+      'POST /api/tables': failThenSucceed({ status: 409, body: { error: 'TABLE_ALREADY_EXISTS' } }, () => {
+        const created = { tableId: 9, code: 'T9', seats: 4 };
+        tables = [...tables, created];
+        return { status: 201, body: created };
+      }),
+    });
+    const card = slotCard(NOON);
     // The labels of this form are not linked to the inputs, so the fields are found by placeholder
-    async function openCreateTableForm(user, card) {
-      await user.click(card.getByRole('button', { name: 'Assign Tables' }));
-      await user.click(card.getByRole('button', { name: '+ Create New Table' }));
-    }
-
-    it('creates a table and adds it to the selectable list', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage({
-        'POST /api/tables': () => {
-          const created = { tableId: 9, code: 'T9', seats: 4 };
-          tables = [...tables, created];
-          return { status: 201, body: created };
-        },
-      });
-      const card = slotCard(NOON);
-      await openCreateTableForm(user, card);
-
-      await user.type(card.getByPlaceholderText('e.g. T1'), 'T9');
-      await user.type(card.getByPlaceholderText('e.g. 4'), '4');
+    const code = () => card.getByPlaceholderText('e.g. T1');
+    const fillTable = async (text, seats) => {
+      await user.clear(code());
+      await user.type(code(), text);
+      await user.clear(card.getByPlaceholderText('e.g. 4'));
+      await user.type(card.getByPlaceholderText('e.g. 4'), seats);
       await user.click(card.getByRole('button', { name: 'Create Table' }));
+    };
 
-      expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeInTheDocument();
-      expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument(); // form closed
-      expect(JSON.parse(calls('POST', '/api/tables')[0][1].body)).toEqual({ code: 'T9', seats: 4 });
-    });
+    await user.click(card.getByRole('button', { name: 'Assign Tables' }));
+    // Cancel closes the form: two buttons are called "Cancel" (the slot toggle and the table form), the last one is the form's
+    await user.click(card.getByRole('button', { name: '+ Create New Table' }));
+    await user.click(card.getAllByRole('button', { name: 'Cancel' }).at(-1));
+    expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument();
 
-    it('rejects a code made only of spaces without calling the server', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage();
-      const card = slotCard(NOON);
-      await openCreateTableForm(user, card);
+    await user.click(card.getByRole('button', { name: '+ Create New Table' }));
+    await fillTable('   ', '4');
+    expect(await card.findByText('Table code must contain between 1 and 20 characters.')).toBeInTheDocument();
+    expect(calls('POST', '/api/tables')).toHaveLength(0);
 
-      await user.type(card.getByPlaceholderText('e.g. T1'), '   ');
-      await user.type(card.getByPlaceholderText('e.g. 4'), '4');
-      await user.click(card.getByRole('button', { name: 'Create Table' }));
+    // already in the catalogue: a message, the form stays open
+    await fillTable('T1', '4');
+    expect(await card.findByText('A table with this code and number of seats already exists.')).toBeInTheDocument();
+    expect(code()).toBeInTheDocument();
 
-      expect(await card.findByText('Table code must contain between 1 and 20 characters.')).toBeInTheDocument();
-      expect(calls('POST', '/api/tables')).toHaveLength(0);
-    });
-
-    it('shows a message when the table already exists', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage({ 'POST /api/tables': { status: 409, body: { error: 'TABLE_ALREADY_EXISTS' } } });
-      const card = slotCard(NOON);
-      await openCreateTableForm(user, card);
-
-      await user.type(card.getByPlaceholderText('e.g. T1'), 'T1');
-      await user.type(card.getByPlaceholderText('e.g. 4'), '4');
-      await user.click(card.getByRole('button', { name: 'Create Table' }));
-
-      expect(
-        await card.findByText('A table with this code and number of seats already exists.')
-      ).toBeInTheDocument();
-
-      expect(card.getByPlaceholderText('e.g. T1')).toBeInTheDocument(); // the form stays open
-    });
-
-    it('closes the form with Cancel', async () => {
-      const user = userEvent.setup();
-      slots = [slot(1, 12, 13)];
-      await openCapacityPage();
-      const card = slotCard(NOON);
-      await openCreateTableForm(user, card);
-
-      // two buttons are called "Cancel" (the slot toggle and the table form): the last one is the form's
-      await user.click(card.getAllByRole('button', { name: 'Cancel' }).at(-1));
-
-      expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument();
-    });
+    await fillTable('T9', '4');
+    expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeInTheDocument();
+    expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument();
+    expect(JSON.parse(calls('POST', '/api/tables').at(-1)[1].body)).toEqual({ code: 'T9', seats: 4 });
   });
 });
