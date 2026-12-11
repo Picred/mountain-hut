@@ -278,3 +278,62 @@ describe('POST `/api/hikes`', () => {
         }
     });
 });
+
+describe('PUT `/api/hikes/:hikeId/party`', () => {
+    const updateParty = (cookie, hikeId, party) => request('PUT', `/api/hikes/${hikeId}/party`, cookie, party);
+    const partyOf = (hikeId) => ({
+        partySize: db.prepare('SELECT party_size AS n FROM hikes WHERE hike_id = ?').get(hikeId).n,
+        members: db.prepare('SELECT name, phone FROM hike_members WHERE hike_id = ? ORDER BY position').all(hikeId),
+    });
+
+    it('changes the party until the hike starts, with the rules of the registration', async () => {
+        const { body: { hikeId } } = await createHike(cookies.anna, validPayload());
+
+        const changed = await updateParty(cookies.anna, hikeId, {
+            partySize: 3,
+            members: [{ name: ' Giulia ', phone: ' 3334445556 ' }, { name: 'Luca' }],
+        });
+        const members = [{ name: 'Giulia', phone: '3334445556' }, { name: 'Luca', phone: null }];
+        expect(changed).toMatchObject({ status: 200, body: { hikeId, partySize: 3, members, passages: validPayload().passages } });
+        expect(partyOf(hikeId)).toEqual({ partySize: 3, members });
+
+        // without party data: the hiker alone, as in the registration
+        const alone = await updateParty(cookies.anna, hikeId, {});
+        expect(alone).toMatchObject({ status: 200, body: { partySize: 1, members: [] } });
+        expect(partyOf(hikeId)).toEqual({ partySize: 1, members: [] });
+    });
+
+    it('rejects anonymous users, other roles, invalid requests, hikes of others, started and cancelled hikes, without changes', async () => {
+        const { body: { hikeId } } = await createHike(cookies.anna, validPayload());
+        const party = partyOf(hikeId);
+        // hikes that cannot be registered through the API: already started and cancelled
+        const insert = db.prepare(`
+            INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
+            VALUES (?, 'Monte Viso', 'Via the Chiaretto lake', ?, ?, 1, ?)
+        `);
+        const [started, cancelled] = [['scheduled', -1], ['cancelled', 50]].map(([status, hours]) =>
+            Number(insert.run(userIdOf(ANNA), new Date(Date.now() + hours * HOUR).toISOString(), at(70, 0), status).lastInsertRowid));
+
+        const cases = [
+            ['anonymous', null, hikeId, {}, 401, 'UNAUTHORIZED'],
+            ['employee', cookies.carl, hikeId, {}, 403, 'FORBIDDEN'],
+            ['warden', cookies.julia, hikeId, {}, 403, 'FORBIDDEN'],
+            ['hikeId is not a number', cookies.anna, 'abc', {}, 400, 'INVALID_INPUT'],
+            ['body is not an object', cookies.anna, hikeId, [], 400, 'INVALID_INPUT'],
+            ['partySize is zero', cookies.anna, hikeId, { partySize: 0 }, 400, 'INVALID_INPUT'],
+            ["a member's name is empty", cookies.anna, hikeId, { partySize: 2, members: [{ name: '' }] }, 400, 'INVALID_INPUT'],
+            ['more members than the rest of the party', cookies.anna, hikeId, { partySize: 2, members: [{ name: 'A' }, { name: 'B' }] }, 400, 'PARTY_SIZE_MISMATCH'],
+            ['hike of another hiker', cookies.bruno, hikeId, {}, 404, 'HIKE_NOT_FOUND'],
+            ['hike already started', cookies.anna, started, {}, 409, 'HIKE_ALREADY_STARTED'],
+            ['hike cancelled', cookies.anna, cancelled, {}, 409, 'HIKE_ALREADY_CONFIRMED'],
+        ];
+
+        // all refused before any change, so they can run together
+        const results = await Promise.all(cases.map(([, cookie, id, body]) => updateParty(cookie, id, body)));
+
+        cases.forEach(([label, , , , status, error], i) => {
+            expect({ label, ...results[i] }).toEqual({ label, status, body: { error } });
+        });
+        expect(partyOf(hikeId)).toEqual(party);
+    });
+});
