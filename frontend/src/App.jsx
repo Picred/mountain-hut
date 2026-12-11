@@ -5,7 +5,7 @@ import RegisterForm from './components/AuthComponents/RegistrationForm';
 import ChangePasswordForm from './components/AuthComponents/ChangePasswordForm';
 import ForgotPasswordForm from './components/AuthComponents/ForgotPasswordForm';
 import { useEffect, useState } from 'react';
-import authAPI from './api/auth_api'; // Assicurati che il nome del file coincida
+import authAPI from './api/auth_api'; 
 import { Homepage } from './pages/Homepage';
 import { Layout } from './pages/Layout';
 import { ReservationPage } from './pages/ReservationPage';

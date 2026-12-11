@@ -1,5 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../backend/models/dao/hikeDAO.js', () => ({
+    getOverdueScheduledHikes: vi.fn(),
+    getMissingHikes: vi.fn(),
+    createHikeAlert: vi.fn(),
+    getHikesWithEmailToSend: vi.fn(),
+    getWardenEmails: vi.fn(),
+    markAlertEmailSent: vi.fn(),
+}));
+
+vi.mock('../../../backend/services/lateHikeNotification.js', () => ({
+    notifyLateHikers: vi.fn(),
+}));
+
 import {
     startMissingHikeJob,
     stopMissingHikeJob,
@@ -11,6 +26,15 @@ import {
 } from '../../../backend/services/missingHikeJob.js';
 
 import { MAX_ALERTS } from '../../../backend/utils/missingHikeRules.js';
+
+import {
+    getOverdueScheduledHikes,
+    getMissingHikes,
+    getHikesWithEmailToSend,
+    getWardenEmails,
+} from '../../../backend/models/dao/hikeDAO.js';
+
+import { notifyLateHikers } from '../../../backend/services/lateHikeNotification.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -38,6 +62,7 @@ const sampleHike = {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
 });
 
 afterEach(() => {
@@ -284,7 +309,7 @@ describe('missingHikeJob', () => {
                 { hikeId: 2, alertNumber: 2 },
             ];
 
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await createMissingAlerts(dueAlerts, createAlert, NOW_ISO);
 
@@ -341,7 +366,7 @@ describe('missingHikeJob', () => {
                 'warden2@example.com',
             ];
 
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await sendPendingAlertEmails(
                 hikes,
@@ -361,7 +386,7 @@ describe('missingHikeJob', () => {
             const sendEmail = vi.fn();
             const markSent = vi.fn();
 
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await sendPendingAlertEmails(
                 [{ ...sampleHike, alertNumber: 1 }],
@@ -400,8 +425,8 @@ describe('missingHikeJob', () => {
 
             const markSent = vi.fn().mockResolvedValue(undefined);
 
-            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await sendPendingAlertEmails(
                 [{ ...sampleHike, alertNumber: 1 }],
@@ -435,8 +460,8 @@ describe('missingHikeJob', () => {
 
             const markSent = vi.fn().mockResolvedValue(undefined);
 
-            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await sendPendingAlertEmails(
                 [
@@ -464,7 +489,7 @@ describe('missingHikeJob', () => {
                 new Error('Database update failed')
             );
 
-            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
 
             await expect(
                 sendPendingAlertEmails(
@@ -523,7 +548,7 @@ describe('missingHikeJob', () => {
                 markAlertEmailSent: vi.fn(),
             };
 
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await checkMissingHikes(NOW, deps);
 
@@ -552,7 +577,7 @@ describe('missingHikeJob', () => {
                 markAlertEmailSent: markSent,
             };
 
-            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+            const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
 
             await checkMissingHikes(NOW, deps);
 
@@ -601,6 +626,21 @@ describe('missingHikeJob', () => {
 
     describe('startMissingHikeJob and stopMissingHikeJob', () => {
 
+        beforeEach(() => {
+            getOverdueScheduledHikes.mockReset().mockResolvedValue([]);
+            getMissingHikes.mockReset().mockResolvedValue([]);
+            getHikesWithEmailToSend.mockReset().mockResolvedValue([]);
+            getWardenEmails.mockReset().mockResolvedValue([]);
+            notifyLateHikers.mockReset().mockResolvedValue(undefined);
+
+            vi.spyOn(console, 'log').mockImplementation(() => { });
+            vi.spyOn(console, 'error').mockImplementation(() => { });
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
         it('schedules the job when started', () => {
             vi.useFakeTimers();
             vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
@@ -640,6 +680,98 @@ describe('missingHikeJob', () => {
             startMissingHikeJob();
 
             expect(vi.getTimerCount()).toBe(1);
+        });
+
+        it('checks missing hikes and notifies late hikers during the same job cycle', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(NOW);
+
+            startMissingHikeJob();
+
+            await vi.advanceTimersByTimeAsync(60 * 1000);
+
+            const checkTime = new Date(NOW.getTime() + 60 * 1000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(1);
+            expect(getOverdueScheduledHikes).toHaveBeenCalledWith(
+                checkTime.toISOString()
+            );
+
+            expect(notifyLateHikers).toHaveBeenCalledTimes(1);
+            expect(notifyLateHikers).toHaveBeenCalledWith(checkTime);
+        });
+
+        it('notifies late hikers even when checking missing hikes fails', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(NOW);
+
+            getOverdueScheduledHikes.mockRejectedValueOnce(
+                new Error('Database failure')
+            );
+
+            startMissingHikeJob();
+
+            await vi.advanceTimersByTimeAsync(60 * 1000);
+
+            expect(notifyLateHikers).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(60 * 1000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(2);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(2);
+        });
+
+        it('continues running when notifying late hikers fails', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(NOW);
+
+            notifyLateHikers.mockRejectedValueOnce(
+                new Error('Notification failure')
+            );
+
+            startMissingHikeJob();
+
+            await vi.advanceTimersByTimeAsync(60 * 1000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(1);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(1);
+
+            await vi.advanceTimersByTimeAsync(60 * 1000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(2);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(2);
+        });
+
+        it('periodically checks missing hikes and notifies late hikers using the configured time scale', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(NOW);
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '60');
+
+            startMissingHikeJob();
+
+            await vi.advanceTimersByTimeAsync(999);
+
+            expect(getOverdueScheduledHikes).not.toHaveBeenCalled();
+            expect(notifyLateHikers).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(1);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(2000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(3);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(3);
+
+            stopMissingHikeJob();
+
+            await vi.advanceTimersByTimeAsync(3000);
+
+            expect(getOverdueScheduledHikes).toHaveBeenCalledTimes(3);
+            expect(notifyLateHikers).toHaveBeenCalledTimes(3);
         });
     });
 });

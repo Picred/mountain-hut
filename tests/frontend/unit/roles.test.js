@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isEmployee, isWarden } from '../../../frontend/src/utils/roles.js';
+import { isEmployee, isWarden, isHiker } from '../../../frontend/src/utils/roles.js';
 
 describe('roles', () => {
     describe('isEmployee', () => {
@@ -74,6 +74,44 @@ describe('roles', () => {
                 user_id: 1,
                 name: 'Warden User',
                 email: 'warden@example.com'
+            })).toBe(true);
+        });
+    });
+
+    describe('isHiker', () => {
+        it('returns true for hiker role', () => {
+            expect(isHiker({ role: 'hiker' })).toBe(true);
+        });
+
+        it('returns false for employee role', () => {
+            expect(isHiker({ role: 'employee' })).toBe(false);
+        });
+
+        it('returns false for warden role', () => {
+            expect(isHiker({ role: 'warden' })).toBe(false);
+        });
+
+        it('returns false for null/undefined user', () => {
+            expect(isHiker(null)).toBe(false);
+            expect(isHiker(undefined)).toBe(false);
+        });
+
+        it('returns false for user without role', () => {
+            expect(isHiker({})).toBe(false);
+            expect(isHiker({ name: 'Test' })).toBe(false);
+        });
+
+        it('returns false for unknown role', () => {
+            expect(isHiker({ role: 'admin' })).toBe(false);
+            expect(isHiker({ role: '' })).toBe(false);
+        });
+
+        it('handles user with additional properties', () => {
+            expect(isHiker({
+                role: 'hiker',
+                user_id: 1,
+                name: 'Hiker User',
+                email: 'hiker@example.com'
             })).toBe(true);
         });
     });

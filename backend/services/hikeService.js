@@ -1,9 +1,9 @@
 import { getHikeTemplates } from '../models/dao/hikeTemplateDAO.js';
 import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
-         getOverdueHikes, getOverdueHikeDetail } from '../models/dao/hikeDAO.js';
+         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
-import { MAX_ALERTS } from '../utils/missingHikeRules.js';
+import { MAX_ALERTS, lateCutoffIso } from '../utils/missingHikeRules.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
 export const isValidMember = (member) =>
@@ -111,6 +111,14 @@ export const confirmArrival = async (userId, hikeId) => {
     return await confirmSafeArrival(Number(userId), Number(hikeId));
 }
 
+
+// Hikes of the hiker late by more than 30 minutes and not confirmed yet, for the pop-up
+export const listLateHikes = async (userId) => {
+    if (!isId(userId)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+    return await getLateHikesOfHiker(userId, lateCutoffIso());
+};
 
 export const listHikersHikes = async (userId) => {
     if (!Number.isInteger(Number(userId)) || Number(userId) < 1) {

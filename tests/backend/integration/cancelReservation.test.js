@@ -204,10 +204,10 @@ describe('DELETE /api/reservations/:reservationId', () => {
     expect(edwardBooks.status).toBe(201);
   });
 
-  it('lets the hiker cancel shortly before the slot starts, but not once it has started', async () => {
+  it('lets the hiker cancel shortly before or after the slot starts', async () => {
     const soon = await annaBooks();
     const started = await annaBooks();
-    // too late to book or change, not to cancel
+    // Cancellation remains available after the booking/change cutoff and slot start.
     moveSlot(soon.slotId, 30);
     moveSlot(started.slotId, -10);
 
@@ -218,8 +218,12 @@ describe('DELETE /api/reservations/:reservationId', () => {
 
     expect(cancelledSoon.status).toBe(200);
     expect(savedStatus(soon.reservation.reservationId)).toBe('cancelled');
-    expect(cancelledStarted).toMatchObject({ status: 409, body: { error: 'RESERVATION_ALREADY_STARTED' } });
-    expect(savedStatus(started.reservation.reservationId)).toBe('confirmed');
+    expect(cancelledStarted.status).toBe(200);
+    expect(cancelledStarted.body).toMatchObject({
+      reservationId: started.reservation.reservationId,
+      status: 'cancelled',
+    });
+    expect(savedStatus(started.reservation.reservationId)).toBe('cancelled');
   });
 
   it('lets the hiker cancel a reservation made for them by an employee, but not the employee', async () => {
