@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useOutletContext } from "react-router";
 import { getHikerReservations, updateHikerReservation, cancelHikerReservation } from "../api/booking_api";
 import { acceptOffer } from "../api/waiting_list_api";
 import { listAvailableSlots } from "../api/reservation_api";
@@ -60,7 +61,23 @@ const statusLabel = {
     cancelled: "cancelled",
 };
 
+const reservationPriority = (reservation, now) => {
+    switch (reservation.status) {
+        case "offered":
+            return 0;
+        case "waiting":
+            return 1;
+        case "confirmed":
+            return new Date(reservation.endAt).getTime() > now ? 2 : 3;
+        case "cancelled":
+            return 4;
+        default:
+            return 5;
+    }
+};
+
 export const MyReservationsPage = () => {
+    const { refreshNotifications, hikerReservations } = useOutletContext();
     const [reservations, setReservations] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
@@ -98,6 +115,7 @@ export const MyReservationsPage = () => {
                 )
             );
             setNotice(`Offer accepted! Reservation #${reservationId} is now confirmed.`);
+            void refreshNotifications();
         } catch (err) {
             setLoadError(err.message || "Could not accept the offer.");
         } finally {
@@ -136,6 +154,12 @@ export const MyReservationsPage = () => {
             cancelled = true;
         };
     }, []);
+
+    useEffect(() => {
+        if (Array.isArray(hikerReservations)) {
+            setReservations(hikerReservations);
+        }
+    }, [hikerReservations]);
 
     useEffect(() => {
         if (!editDate) return;
@@ -215,6 +239,7 @@ export const MyReservationsPage = () => {
 
         try {
             await cancelHikerReservation(reservationToCancel.reservationId);
+            void refreshNotifications();
 
             const cancelledReservationId = reservationToCancel.reservationId;
 
@@ -360,6 +385,40 @@ export const MyReservationsPage = () => {
         }
     };
 
+    const sortedReservations = useMemo(() => {
+        const now = Date.now();
+
+        return [...reservations].sort((a, b) => {
+            const priorityA = reservationPriority(a, now);
+            const priorityB = reservationPriority(b, now);
+
+            if (priorityA !== priorityB) {
+                return priorityA - priorityB;
+            }
+
+            // Pending offers: earliest expiration first.
+            if (a.status === "offered") {
+                const expiresA = Date.parse(a.offer?.expiresAt) || Infinity;
+                const expiresB = Date.parse(b.offer?.expiresAt) || Infinity;
+
+                if (expiresA !== expiresB) {
+                    return expiresA - expiresB;
+                }
+            }
+
+            const dateA = new Date(a.startAt).getTime();
+            const dateB = new Date(b.startAt).getTime();
+
+            // Past and cancelled reservations: most recent first.
+            if (priorityA === 3 || priorityA === 4) {
+                return dateB - dateA;
+            }
+
+            // Upcoming reservations: closest date first.
+            return dateA - dateB;
+        });
+    }, [reservations]);
+
     const today = dateKey(new Date());
     const selectedTimeSlot = slots.find((slot) => String(slot.slotId) === String(slotId));
 
@@ -412,13 +471,16 @@ export const MyReservationsPage = () => {
                     </div>
                 ) : (
                     <div className="space-y-4">
-                        {reservations.map((reservation) => {
+                        {sortedReservations.map((reservation) => {
                             const editable = isEditable(reservation);
                             const isCancelled = reservation.status === "cancelled";
                             return (
                                 <article
                                     key={reservation.reservationId}
-                                    className="rounded-2xl border border-white/10 bg-[#0e1622]/95 p-5 shadow-lg sm:p-6"
+                                    className={`rounded-2xl border-2 bg-[#0e1622]/95 p-5 shadow-lg sm:p-6 transition-colors duration-200 ${reservation.status === "offered"
+                                        ? "border-sky-300 shadow-sky-300/10"
+                                        : "border-white/10"
+                                        }`}
                                 >
                                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                                         <div>
@@ -484,7 +546,7 @@ export const MyReservationsPage = () => {
                                                 </p>
                                             )}
 
-                                            {!editable && isCancellable(reservation) && (
+                                            {reservation.status === "confirmed" && !editable && (
                                                 <p className="w-full text-sm text-slate-400 sm:text-right">
                                                     Changes are no longer allowed less than 48 hours before the booked date.
                                                 </p>
