@@ -1,45 +1,37 @@
-import { useEffect, useState } from "react"
-import hikeAPI from "../api/hike_api";
+import { useState } from "react"
 
-const POLL_MS = Number(import.meta.env.VITE_ALERT_POLL_MS) || 30_000;
 const SEEN_KEY = "seenHikeAlerts";
 const keyOf = (h) => `${h.hikeId}-${h.alertNumber}-${h.lastAlertAt}`;
 const returnedKeyOf = (h) => `${h.hikeId}-returned`;
 
-export const Alert = () => {
-    const [newAlerts, setNewAlerts] = useState([]);
-    // missing hikers who confirmed the safe arrival: the emergency is solved
-    const [newReturns, setNewReturns] = useState([]);
+// returnedHikes: missing hikers who confirmed the safe arrival, the emergency is solved
+export const Alert = ({ missingHikes = [], returnedHikes = [] }) => {
+    const [seenAlerts, setSeenAlerts] = useState(() => {
+        try {
+            return new Set(
+                JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]")
+            );
+        } catch {
+            return new Set();
+        }
+    });
 
-    useEffect(() => {
-        const check = async () => {
-            // independent requests: a failure of the returns must not hide the missing hikers
-            const [missing, returned] = await Promise.allSettled([hikeAPI.getOverdueHikes(), hikeAPI.getReturnedHikes()]);
-            try {
-                const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
-                // a failed request (server non raggiungibile) is tried again at the next polling
-                if (missing.status === "fulfilled") {
-                    setNewAlerts(missing.value.filter((h) => !seen.has(keyOf(h))));
-                }
-                if (returned.status === "fulfilled") {
-                    setNewReturns(returned.value.filter((h) => !seen.has(returnedKeyOf(h))));
-                }
-            } catch {
-                // unreadable list of the alerts already seen: tried again at the next polling
-            }
-        };
-        void check(); // check handles its own errors
-        const id = setInterval(check, POLL_MS);
-        return () => clearInterval(id);
-    }, []);
+    // Only alerts not yet acknowledged by the staff are shown in the pop-up.
+    const newAlerts = missingHikes.filter(
+        (h) => !seenAlerts.has(keyOf(h))
+    );
+    const newReturns = returnedHikes.filter(
+        (h) => !seenAlerts.has(returnedKeyOf(h))
+    );
 
     const dismiss = () => {
-        const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
+        const seen = new Set(seenAlerts);
+
         newAlerts.forEach((h) => seen.add(keyOf(h)));
         newReturns.forEach((h) => seen.add(returnedKeyOf(h)));
+
         localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
-        setNewAlerts([]);
-        setNewReturns([]);
+        setSeenAlerts(seen);
     };
 
     if (newAlerts.length === 0 && newReturns.length === 0) return null;
@@ -55,7 +47,7 @@ export const Alert = () => {
                     aria-labelledby="missing-hikers-title"
                     className={`w-full max-w-md overflow-hidden rounded-xl border bg-slate-900 text-white shadow-2xl ${isEmergency ? "border-red-500/60 shadow-red-900/40" : "border-emerald-500/60 shadow-emerald-900/40"}`}
                 >
-                    {/* Intestazione */}
+                    {/* Header: red while someone is missing */}
                     <div className={`flex items-center gap-3 px-5 py-4 ${isEmergency ? "bg-red-600" : "bg-emerald-600"}`}>
                         <span className="relative flex h-3 w-3">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -68,7 +60,7 @@ export const Alert = () => {
                         </h2>
                     </div>
 
-                    {/* Elenco */}
+                    {/* List */}
                     <ul className="max-h-80 divide-y divide-slate-700 overflow-y-auto px-5">
                         {newAlerts.map((h) => (
                             <li key={keyOf(h)} className="py-3">
@@ -104,7 +96,7 @@ export const Alert = () => {
                         ))}
                     </ul>
 
-                    {/* Pulsante */}
+                    {/* Button */}
                     <div className="border-t border-slate-700 px-5 py-4">
                         <button
                             type="button"
