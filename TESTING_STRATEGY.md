@@ -89,7 +89,7 @@ Most effort goes into **integration tests**. They run the real backend (Express 
 | `createHike.test.js` | `/api/hikes` (POST) |
 | `confirmSafeArrival.test.js` | `/api/hikes/:hikeId/confirm-arrival` (PUT), `/api/hikes` (GET) |
 | `viewActiveHikes.test.js` | `/api/hikes/active` |
-| `identifyOverdueHikers.test.js` | `/api/hikes/missing` + the alerts job (`checkMissingHikes(now, { sendEmail })`) |
+| `identifyOverdueHikers.test.js` | `/api/hikes/missing`, `/api/hikes/returned` + the alerts job (`checkMissingHikes(now, { sendEmail })`) |
 | `wardenEmergencyDetails.test.js` | `/api/hikes/overdue`, `/api/hikes/:hikeId` |
 
 **Each integration test file MUST:**
