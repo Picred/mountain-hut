@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     FIRST_ALERT_AFTER_HOURS,
     MAX_ALERTS,
+    LATE_NOTICE_AFTER_MINUTES,
     getTimeScale,
     alertUnitMs,
+    lateNoticeAfterMs,
+    lateCutoffIso,
     dueAlertNumber,
     checkIntervalMs,
 } from '../../../backend/utils/missingHikeRules.js';
@@ -14,6 +17,7 @@ const MINUTE = 60 * 1000;
 
 afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
 });
 
 describe('missingHikeRules', () => {
@@ -25,6 +29,9 @@ describe('missingHikeRules', () => {
 
         it('defines a maximum of 5 alerts', () => {
             expect(MAX_ALERTS).toBe(5);
+        });
+        it('defines the late notice after 30 minutes', () => {
+            expect(LATE_NOTICE_AFTER_MINUTES).toBe(30);
         });
     });
 
@@ -85,7 +92,67 @@ describe('missingHikeRules', () => {
         });
     });
 
+    describe('lateNoticeAfterMs', () => {
+        it('returns 30 minutes when the time scale is not defined', () => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', undefined);
+
+            expect(lateNoticeAfterMs()).toBe(30 * MINUTE);
+        });
+
+        it.each([
+            ['1', 30 * MINUTE],
+            ['30', MINUTE],
+            ['60', 30 * 1000],
+            ['120', 15 * 1000],
+        ])(
+            'returns the correct late notice duration with time scale %s',
+            (scale, expected) => {
+                vi.stubEnv('MISSING_HIKE_TIME_SCALE', scale);
+
+                expect(lateNoticeAfterMs()).toBe(expected);
+            }
+        );
+    });
+
+    describe('lateCutoffIso', () => {
+        it('subtracts 30 minutes from the given time with the default time scale', () => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
+
+            const now = new Date('2026-12-10T12:00:00.000Z');
+
+            expect(lateCutoffIso(now)).toBe('2026-12-10T11:30:00.000Z');
+        });
+
+        it('uses the configured time scale when calculating the cutoff', () => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '60');
+
+            const now = new Date('2026-12-10T12:00:00.000Z');
+
+            expect(lateCutoffIso(now)).toBe('2026-12-10T11:59:30.000Z');
+        });
+
+        it('handles a cutoff crossing midnight', () => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
+
+            const now = new Date('2026-12-10T00:15:00.000Z');
+
+            expect(lateCutoffIso(now)).toBe('2026-12-09T23:45:00.000Z');
+        });
+
+        it('uses the current time when no date is provided', () => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-12-10T12:00:00.000Z'));
+
+            expect(lateCutoffIso()).toBe('2026-12-10T11:30:00.000Z');
+        });
+    });
+
     describe('dueAlertNumber', () => {
+        beforeEach(() => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', '1');
+        });
+        
         it('returns 0 before the expected arrival time', () => {
             expect(dueAlertNumber(-HOUR)).toBe(0);
         });

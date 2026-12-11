@@ -120,16 +120,15 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     await expect(page.getByRole('heading', { name: 'Active Hikes' })).toBeVisible();
 
-    // La seed hike #4 (Edward Coles, Viso Mozzo) è attiva e overdue nel DB demo
-    const card = page.locator('article').filter({ hasText: 'Edward Coles' }).first();
+    const card = page.locator('article').filter({ hasText: 'Viso Mozzo' }).first();
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Viso Mozzo');
     await expect(card).toContainText('Overdue');
 
     await card.getByRole('button', { name: 'View details' }).click();
     await expect(card.getByRole('heading', { name: 'Route' })).toBeVisible();
     await expect(card.getByRole('heading', { name: 'Hiker information' })).toBeVisible();
-    await expect(card.getByText('edward@mountainhut.test')).toBeVisible();
+    await expect(card.getByText('Ridge route, return through the Vallanta valley')).toBeVisible();
+    await expect(card.getByText('Vallanta pass', { exact: true })).toBeVisible();
 
     await card.getByRole('button', { name: 'Hide details' }).click();
     await expect(card.getByRole('heading', { name: 'Route' })).not.toBeVisible();
@@ -141,7 +140,7 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     await expect(page.getByRole('heading', { name: 'Emergency details' })).toBeVisible();
 
-    const card = page.locator('article').filter({ hasText: 'Edward Coles' }).first();
+    const card = page.locator('article').filter({ hasText: 'Viso Mozzo' }).first();
     await expect(card).toBeVisible();
 
     await card.getByRole('button', { name: 'View emergency details' }).click();
