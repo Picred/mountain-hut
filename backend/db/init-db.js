@@ -34,7 +34,7 @@ const USERS = [
   { id: 6, name: 'Niccolo Cristoforetti', email: 's359369@studenti.polito.it', phone: '+393401234567', role: 'hiker' },
   { id: 7, name: 'Letizia Pontarolo', email: 's352496@studenti.polito.it', phone: '0112345678', role: 'hiker' },
   { id: 8, name: 'Caterina Maccarini', email: 's336160@studenti.polito.it', phone: '+393331234567', role: 'hiker' },
-  //{ id: 9, name: 'Francesco Nicolini', email: 's361082@studenti.polito.it', phone: '000112233', role: 'warden' }
+  { id: 9, name: 'Francesco Nicolini', email: 's361082@studenti.polito.it', phone: '000112233', role: 'hiker' }
 ];
 
 const TABLES = [
@@ -170,7 +170,7 @@ const HIKES = [
   },
   // overdue: scheduled, but the expected arrival has passed
   {
-    id: 4, userId: 5, destination: 'Viso Mozzo', route: 'Ridge route, return through the Vallanta valley',
+    id: 4, userId: 9, destination: 'Viso Mozzo', route: 'Ridge route, return through the Vallanta valley',
     departure: hoursAgo(9), arrival: hoursAgo(0), partySize: 3, status: 'scheduled',
     passages: ['Vallanta pass'],
     members: [{ name: 'Matteo Ferri', phone: '+393334444444' }, { name: 'Chiara Longo', phone: null }]
@@ -323,6 +323,8 @@ CREATE TABLE hikes (
   status              TEXT    NOT NULL DEFAULT 'scheduled'
                       CHECK (status IN ('scheduled', 'returned', 'cancelled')),
   created_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  -- NULL until the hiker has been emailed for being late (see utils/missingHikeRules.js)
+  late_email_sent_at  TEXT,
   CHECK (expected_arrival > scheduled_departure)
 );
 

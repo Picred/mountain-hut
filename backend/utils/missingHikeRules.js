@@ -10,6 +10,13 @@ import { isPositiveNumber } from './validator.js';
 export const FIRST_ALERT_AFTER_HOURS = 2;
 export const MAX_ALERTS = 5;
 
+/**
+ * The hiker is late LATE_NOTICE_AFTER_MINUTES minutes after the expected return time:
+ * if the safe arrival has not been confirmed yet, the hiker is notified by email and
+ * by a pop-up in the application.
+ */
+export const LATE_NOTICE_AFTER_MINUTES = 30;
+
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -38,6 +45,13 @@ export const getTimeScale = () => {
 
 // Duration in milliseconds of one "hour" of the rules
 export const alertUnitMs = () => HOUR_MS / getTimeScale();
+
+// Time in milliseconds after the expected return time from which the hiker is late
+export const lateNoticeAfterMs = () => LATE_NOTICE_AFTER_MINUTES * MINUTE_MS / getTimeScale();
+
+// Instant (ISO 8601, UTC) before which an expected return time means that the hiker is late
+export const lateCutoffIso = (now = new Date()) =>
+    new Date(now.getTime() - lateNoticeAfterMs()).toISOString();
 
 /**
  * Number of the alert due when the expected return time passed elapsedMs ago:

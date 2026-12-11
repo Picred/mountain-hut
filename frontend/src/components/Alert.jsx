@@ -15,7 +15,7 @@ export const Alert = () => {
                 const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
                 setNewAlerts(res.filter((h) => !seen.has(keyOf(h))));
             } catch {
-                // server non raggiungibile: si riprova al prossimo polling
+                // server not reachable
             }
         };
         void check(); // check handles its own errors
@@ -40,7 +40,7 @@ export const Alert = () => {
                     aria-labelledby="missing-hikers-title"
                     className="w-full max-w-md overflow-hidden rounded-xl border border-red-500/60 bg-slate-900 text-white shadow-2xl shadow-red-900/40"
                 >
-                    {/* Intestazione rossa */}
+                    {/* Red header */}
                     <div className="flex items-center gap-3 bg-red-600 px-5 py-4">
                         <span className="relative flex h-3 w-3">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -51,7 +51,7 @@ export const Alert = () => {
                         </h2>
                     </div>
 
-                    {/* Elenco */}
+                    {/* List */}
                     <ul className="max-h-80 divide-y divide-slate-700 overflow-y-auto px-5">
                         {newAlerts.map((h) => (
                             <li key={keyOf(h)} className="py-3">
@@ -72,7 +72,7 @@ export const Alert = () => {
                         ))}
                     </ul>
 
-                    {/* Pulsante */}
+                    {/* Button */}
                     <div className="border-t border-slate-700 px-5 py-4">
                         <button
                             type="button"

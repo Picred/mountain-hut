@@ -107,7 +107,7 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - `reservations` contains reservation_id, slot_id, user_id, guest_name (text), guest_phone (text), created_by (user_id), party_size (number), status (text), created_at (text)
 - `reservation_table` contains reservation_id, slot_table_id, allocated_seats (number)
 - `reservation_requirements` contains id, reservation_id, people_count (number), description (text), is_allergy (boolean)
-- `hikes` contains hike_id, user_id, destination (text), route (text), scheduled_departure (text), expected_arrival (text), party_size (number), status (text), created_at (text)
+- `hikes` contains hike_id, user_id, destination (text), route (text), scheduled_departure (text), expected_arrival (text), party_size (number), status (text), created_at (text), late_email_sent_at (text, nullable): when the hiker was emailed for being late
 - `hike_passages` contains hike_id, position (number), name (text)
 - `hike_alerts` containse hike_id, alert_number (number), created_at (text), email_sent_at (text)
 - `hike_members` contains hike_id, position (number), name (text), phone (text, nullable): the other people of the party of a hike, some or all of them (at most party_size - 1), the hiker who registered the hike is the point of contact
@@ -144,6 +144,7 @@ After a successful `POST /api/reservations`, a confirmation email is sent to the
 After a successful `PATCH /api/reservations/:reservationId`, a confirmation email is sent to the hiker who changed the reservation.
 After a successful `DELETE /api/reservations/:reservationId`, a confirmation email is sent to the hiker who cancelled the reservation.
 After a successful `PUT /api/users/password`, a recovery password email is sent to the hiker who requested the password recovery.
+When the expected return time of a hike has passed by more than 30 minutes without the safe arrival confirmed, a late return email is sent once to the hiker who registered the hike (Subject: Mountain Hut - Late return from your hike to `destination`).
 
 ## APIs
 
