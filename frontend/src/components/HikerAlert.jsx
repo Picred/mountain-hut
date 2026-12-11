@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react"
 import hikeAPI from "../api/hike_api";
 
-const POLL_MS = Number(import.meta.env.VITE_ALERT_POLL_MS) || 30_000;
-
 // How long ago the expected arrival was, e.g. "45 min" or "1 h 20 min"
 const formatDelay = (expectedArrival) => {
     const minutes = Math.max(0, Math.floor((Date.now() - new Date(expectedArrival).getTime()) / 60_000));
@@ -10,47 +8,75 @@ const formatDelay = (expectedArrival) => {
     return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 };
 
-export const HikerAlert = () => {
-    const [lateHikes, setLateHikes] = useState([]);
+export const HikerAlert = ({
+    lateHikes = [],
+    refreshNotifications,
+    notifyHikesChanged
+}) => {
+    const [dismissedHikeIds, setDismissedHikeIds] = useState([]);
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState("");
 
     useEffect(() => {
-        const check = async () => {
-            try {
-                // The server returns only the hikes still unconfirmed, so an empty list closes the pop-up
-                setLateHikes(await hikeAPI.getLateHikes());
-            } catch {
-                // server not reachable: retry at the next polling
-            }
-        };
-        void check(); // check handles its own errors
-        const id = setInterval(check, POLL_MS);
-        return () => clearInterval(id);
-    }, []);
+        if (lateHikes.length === 0) {
+            setError("");
+            setDismissedHikeIds([]);
+        }
+    }, [lateHikes.length]);
 
-    // Hides the pop-up until the next polling, which shows it again if the arrival is still unconfirmed
+    // Hide the pop-up until the next successful polling.
+    // Pending late hikes remain visible in the Navbar.
     const dismiss = () => {
         setError("");
-        setLateHikes([]);
+        setDismissedHikeIds((current) => [
+            ...new Set([
+                ...current,
+                ...lateHikes.map((hike) => hike.hikeId)
+            ])
+        ]);
     };
 
     const confirmAll = async () => {
+        if (confirming) return;
+
         setConfirming(true);
         setError("");
+
         try {
-            await Promise.all(lateHikes.map((h) => hikeAPI.confirmHikeArrival(h.hikeId)));
-            setLateHikes([]);
+            const results = await Promise.allSettled(
+                lateHikes.map((h) =>
+                    hikeAPI.confirmHikeArrival(h.hikeId)
+                )
+            );
+
+            if (results.some((result) => result.status === "fulfilled")) {
+                notifyHikesChanged();
+            }
+
+            await refreshNotifications();
+
+            const failed = results.find(
+                (result) => result.status === "rejected"
+            );
+
+            if (failed) {
+                setError(
+                    failed.reason?.message ||
+                    "Unable to confirm your safe arrival. Please try again."
+                );
+            }
         } catch (err) {
-            // The pop-up stays open so that the hiker can try again
             setError(err.message);
         } finally {
-            // Runs both after success and after an error: the buttons are enabled again
             setConfirming(false);
         }
     };
 
-    if (lateHikes.length === 0) return null;
+    const hasNewLateHikes = lateHikes.some(
+        (hike) => !dismissedHikeIds.includes(hike.hikeId)
+    );
+
+    if (!hasNewLateHikes) return null;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
@@ -109,7 +135,7 @@ export const HikerAlert = () => {
                         disabled={confirming}
                         className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-slate-600 px-5 py-3 font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        Remind me later
+                        Close
                     </button>
                 </div>
             </div>

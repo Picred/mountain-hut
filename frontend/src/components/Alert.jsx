@@ -1,33 +1,31 @@
-import { useEffect, useState } from "react"
-import hikeAPI from "../api/hike_api";
+import { useState } from "react"
 
-const POLL_MS = Number(import.meta.env.VITE_ALERT_POLL_MS) || 30_000;
 const SEEN_KEY = "seenHikeAlerts";
 const keyOf = (h) => `${h.hikeId}-${h.alertNumber}-${h.lastAlertAt}`;
 
-export const Alert = () => {
-    const [newAlerts, setNewAlerts] = useState([]);
+export const Alert = ({ missingHikes = [] }) => {
+    const [seenAlerts, setSeenAlerts] = useState(() => {
+        try {
+            return new Set(
+                JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]")
+            );
+        } catch {
+            return new Set();
+        }
+    });
 
-    useEffect(() => {
-        const check = async () => {
-            try {
-                const res = await hikeAPI.getOverdueHikes()
-                const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
-                setNewAlerts(res.filter((h) => !seen.has(keyOf(h))));
-            } catch {
-                // server not reachable
-            }
-        };
-        void check(); // check handles its own errors
-        const id = setInterval(check, POLL_MS);
-        return () => clearInterval(id);
-    }, []);
+    // Only alerts not yet acknowledged by the staff are shown in the pop-up.
+    const newAlerts = missingHikes.filter(
+        (h) => !seenAlerts.has(keyOf(h))
+    );
 
     const dismiss = () => {
-        const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
+        const seen = new Set(seenAlerts);
+
         newAlerts.forEach((h) => seen.add(keyOf(h)));
+
         localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
-        setNewAlerts([]);
+        setSeenAlerts(seen);
     };
 
     if (newAlerts.length === 0) return null;

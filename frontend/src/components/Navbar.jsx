@@ -2,9 +2,26 @@ import { useNavigate, useLocation } from "react-router"
 import LogoutButton from "./AuthComponents/LogoutButton";
 import { isEmployee, isWarden } from "../utils/roles";
 
-export const Navbar = ({ user, loggedIn, onLogout }) => {
+export const Navbar = ({
+  user,
+  loggedIn,
+  onLogout,
+  offerCount = 0,
+  lateHikeCount = 0,
+  missingHikeCount = 0
+}) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+
+  const hasHikerNotifications =
+    user?.role === "hiker" &&
+    !user?.passwordToChange &&
+    (offerCount > 0 || lateHikeCount > 0);
+
+  const hasStaffNotifications =
+    isEmployee(user) &&
+    !user?.passwordToChange &&
+    missingHikeCount > 0;
 
   const navItemClass = (path) => `
   relative inline-flex items-center justify-center gap-2
@@ -141,13 +158,25 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                       : "border-sky-300/30"}
                   `}
                 >
-                  {isEmployee(user) ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><path d="M12 12h.01" /><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><path d="M22 13a18.15 18.15 0 0 1-20 0" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
-                  ) : (
-                    <div className="">
+                  <div className="relative shrink-0">
+                    {isEmployee(user) ? (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><path d="M12 12h.01" /><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><path d="M22 13a18.15 18.15 0 0 1-20 0" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
+                    ) : (
                       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-sky-300"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></svg>
-                    </div>
-                  )}
+                    )}
+                    {(hasHikerNotifications || hasStaffNotifications) && (
+                      <span
+                        className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-[#080e18] ${hasStaffNotifications ? "bg-red-400" : "bg-yellow-400"
+                          }`}
+                        role="img"
+                        aria-label={
+                          hasStaffNotifications
+                            ? `${missingHikeCount} missing hikes`
+                            : `${offerCount} pending offers and ${lateHikeCount} late hikes`
+                        }
+                      />
+                    )}
+                  </div>
                   {user?.name && (
                     <span className="hidden sm:inline text-sm font-medium text-slate-200">
                       {user.name}
@@ -221,7 +250,15 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                         aria-current={pathname === "/employee/hikes" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
-                        <span>Active Hikes</span>
+                        <span className="flex-1">Active Hikes</span>
+                        {missingHikeCount > 0 && (
+                          <span
+                            className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-400 px-1.5 text-xs font-bold text-slate-950"
+                            aria-label={`${missingHikeCount} missing hikes`}
+                          >
+                            {missingHikeCount}
+                          </span>
+                        )}
                       </button>
                     </li>
                   )}
@@ -254,7 +291,15 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                         aria-current={pathname === "/my-reservations" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></svg>
-                        <span>My reservations</span>
+                        <span className="flex-1">My reservations</span>
+                        {offerCount > 0 && (
+                          <span
+                            className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-yellow-400 px-1.5 text-xs font-bold text-slate-950"
+                            aria-label={`${offerCount} pending offers`}
+                          >
+                            {offerCount}
+                          </span>
+                        )}
                       </button>
                     </li>
                   )}
@@ -268,7 +313,15 @@ export const Navbar = ({ user, loggedIn, onLogout }) => {
                         aria-current={pathname === "/my-hikes" ? "page" : undefined}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></svg>
-                        <span>My hikes</span>
+                        <span className="flex-1">My hikes</span>
+                        {lateHikeCount > 0 && (
+                          <span
+                            className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-yellow-400 px-1.5 text-xs font-bold text-slate-950"
+                            aria-label={`${lateHikeCount} late hikes`}
+                          >
+                            {lateHikeCount}
+                          </span>
+                        )}
                       </button>
                     </li>
                   )}
