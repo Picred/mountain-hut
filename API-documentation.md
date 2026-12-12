@@ -1310,6 +1310,36 @@ Everything is managed by a background job.
   - `401 Unauthorized` — not logged in
   - `403 Forbidden` — the user is not an employee or a warden
 
+### GET `/api/hikes/late`
+Lists the hikes of the logged-in hiker whose expected return time has passed by more than 30 minutes and whose safe arrival has not been confirmed yet (status `scheduled`). It feeds the pop-up shown to the hiker: a hike leaves the list as soon as the hiker confirms the arrival (`PUT /api/hikes/:hikeId/confirm-arrival`).
+
+Besides the pop-up, a background job (the same one of the missing hikers alerts) emails the hiker once per hike, when the hike becomes late. If the email cannot be sent it is tried again at the next check. With `MISSING_HIKE_TIME_SCALE=60` the 30 minutes last 30 seconds.
+
+- **Authentication:** required, role `hiker`.
+- **Request body / query:** none.
+
+- **Response:** `200 OK` — array of hikes, the latest expected return first (empty array if the hiker is not late). Each element has the same fields as `GET /api/hikes`.
+```json
+[
+  {
+    "hikeId": 4,
+    "destination": "Viso Mozzo",
+    "route": "Ridge route, return through the Vallanta valley",
+    "passages": ["Vallanta pass"],
+    "scheduledDeparture": "2026-11-24T13:40:47.185Z",
+    "expectedArrival": "2026-11-24T20:40:47.185Z",
+    "partySize": 3,
+    "members": [],
+    "status": "scheduled",
+    "createdAt": "2026-11-24T10:40:47.515Z"
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker)
+
 ### GET `/api/hikes/overdue`
 Lists the hikes whose expected return time has passed and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
 

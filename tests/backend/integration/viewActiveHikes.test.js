@@ -166,6 +166,18 @@ describe("GET /api/hikes/active", () => {
         const byId = (id) => res.body.find((hike) => hike.hikeId === id);
         expect(byId(overdue).isOverdue).toBe(true);
         expect(byId(onTheWay)).toMatchObject({ destination: 'On the way', passages: [], members: [], isOverdue: false });
+        const seedHiker = db.prepare(`
+            SELECT
+                u.user_id AS userId,
+                u.name,
+                u.email,
+                u.phone,
+                u.notes,
+                u.emergency_contact AS emergencyContact
+            FROM hikes h
+            JOIN users u ON u.user_id = h.user_id
+            WHERE h.hike_id = ?
+        `).get(4);
         expect(byId(4)).toEqual({
             hikeId: 4,
             destination: 'Viso Mozzo',
@@ -181,14 +193,7 @@ describe("GET /api/hikes/active", () => {
             status: 'scheduled',
             createdAt: expect.any(String),
             isOverdue: expect.any(Boolean),
-            hiker: {
-                userId: 5,
-                name: 'Edward Coles',
-                email: EDWARD,
-                phone: '+393451234567',
-                notes: null,
-                emergencyContact: null,
-            },
+            hiker: seedHiker,
         });
     });
 

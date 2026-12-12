@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router";
 import hikeAPI from "../api/hike_api";
 
 const formatDateTime = (value) => {
@@ -22,6 +23,7 @@ const statusClass = {
 };
 
 export const MyHikesPage = () => {
+    const { refreshNotifications, hikesVersion } = useOutletContext();
     const [hikes, setHikes] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
@@ -49,7 +51,7 @@ export const MyHikesPage = () => {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [hikesVersion]);
 
     const confirmSafeArrival = async (hikeId) => {
         if (confirmingHikeId !== null) return;
@@ -68,6 +70,7 @@ export const MyHikesPage = () => {
                 )
             );
             setNotice(`Hike #${hikeId} has been marked as safely returned.`);
+            void refreshNotifications();
         } catch (error) {
             setConfirmError(error.message);
         } finally {

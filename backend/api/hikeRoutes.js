@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
 import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
-         listOverdueHikes, getOverdueHike } from '../services/hikeService.js';
+         listOverdueHikes, getOverdueHike, listLateHikes } from '../services/hikeService.js';
 
 const router = Router();
 
@@ -76,6 +76,18 @@ router.get('/', ensureRole('hiker'), async(req,res) => {
 
     return res.status(200).json(hikes);
 })
+
+/**
+ * GET /api/hikes/late
+ *
+ * Allows a hiker to see their hikes whose expected return time has passed by more than
+ * 30 minutes without the safe arrival confirmed. The web application asks for it to show the pop-up.
+ */
+router.get('/late', ensureRole('hiker'), async (req, res) => {
+    const hikes = await listLateHikes(req.user.user_id);
+
+    return res.status(200).json(hikes);
+});
 
 /**
  * GET /api/hikes/overdue

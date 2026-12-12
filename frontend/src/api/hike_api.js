@@ -231,6 +231,31 @@ async function getOverdueHikeDetail(hikeId) {
     return await response.json();
 }
 
-const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail };
+async function getLateHikes() {
+    const res = await fetch(`${SERVER_URL}/api/hikes/late`, {
+        method: "GET",
+        credentials: "include"
+    });
+
+    if (!res.ok) {
+        if (res.status === 401) {
+            throw new Error("UNAUTHORIZED");
+        }
+
+        if (res.status === 403) {
+            throw new Error("FORBIDDEN");
+        }
+
+        throw new Error(
+            res.status >= 500
+                ? "A server error occurred while loading your late hikes. Please try again."
+                : "Unable to load your late hikes. Please try again."
+        );
+    }
+
+    return await res.json();
+}
+
+const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail, getLateHikes };
 
 export default hikeAPI;

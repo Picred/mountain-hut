@@ -8,6 +8,7 @@ import {
 } from "../models/dao/hikeDAO.js";
 import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from "../utils/missingHikeRules.js";
 import { sendEmail } from "./emailService.js";
+import { notifyLateHikers } from "./lateHikeNotification.js";
 
 let timeoutId = null;
 let isRunning = false;
@@ -22,7 +23,20 @@ export const startMissingHikeJob = () => {
         if (!isRunning) return;
 
         const now = new Date();
-        await checkMissingHikes(now);
+
+        // a failed check must not stop the job, nor the other check
+        try {
+            await checkMissingHikes(now);
+        } catch (err) {
+            console.error('[missing hikes] check failed:', err);
+        }
+
+        // hikers late by more than 30 minutes: email (the pop-up reads GET /api/hikes/late)
+        try {
+            await notifyLateHikers(now);
+        } catch (err) {
+            console.error('[late hikes] check failed:', err);
+        }
 
         if (isRunning) {
             timeoutId = setTimeout(run, intervalMs);
