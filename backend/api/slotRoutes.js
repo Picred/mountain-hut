@@ -9,7 +9,8 @@ import {
     getSlotsByDate,
     getSecondsUntilStart,
     setSlotMenu,
-    getPreviousMenus
+    getPreviousMenus,
+    closeSlot
 } from '../models/dao/slotDAO.js';
 import { getMealBySlotId, getMealsByDate } from '../models/dao/mealDAO.js';
 
@@ -25,6 +26,8 @@ const router = Router();
 
 // only the employee defines the menus
 const employeeOnly = ensureRole('employee');
+// only the warden can close a slot
+const wardenOnly = ensureRole('warden');
 
 const MAX_MENU_LENGTH = 2000;
 
@@ -255,6 +258,22 @@ router.put('/:slotId/allocations', employeeOnly, async (req, res) => {
 
     // The new floor is returned so the frontend does not need another call.
     return res.status(200).json({ ...result, floor: await getSlotFloor(slotId) });
+});
+
+/**
+ * PUT /:slotId/close
+ * Closes an existing slot and deletes all the reservations inside it
+ */
+router.put('/:slotId/close', wardenOnly, async (req, res) => {
+    const slotId = parseId(req.params.slotId);
+
+    if (!isId(slotId)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    await closeSlot(slotId);
+
+    return res.sendStatus(204);
 });
 
 export default router;

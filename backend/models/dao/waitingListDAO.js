@@ -47,7 +47,8 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
         const slot = await dbGet(`
             SELECT
                 slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+                is_open AS isOpen
             FROM slots
             WHERE slot_id = ?
         `, [slotId], connection);
@@ -58,6 +59,10 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
 
         if (slot.secondsUntilStart < 7200) {
             throw new ConflictError('BOOKING_TOO_LATE');
+        }
+
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         // An hiker cannot have multiple active reservations

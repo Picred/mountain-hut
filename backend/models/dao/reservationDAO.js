@@ -255,13 +255,17 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
         const slot = await dbGet(`
             SELECT
                 slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+                is_open AS isOpen
             FROM slots
             WHERE slot_id = ?
         `, [slotId], connection);
 
         if (!slot) {
             throw new NotFoundError('SLOT_NOT_FOUND');
+        }
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         // Hikers book at least 2 hours before the slot, an employee until it starts
@@ -564,13 +568,18 @@ export const updateReservation = async (reservationId, userId, changes) => {
         const targetSlot = await dbGet(`
                     SELECT
                         slot_id AS slotId,
-                        strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+                        strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+                        is_open AS isOpen
                     FROM slots
                     WHERE slot_id = ?
                 `, [newSlotId], connection);
 
         if (!targetSlot) {
             throw new NotFoundError('SLOT_NOT_FOUND');
+        }
+
+        if (!targetSlot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         if (targetSlot.secondsUntilStart < 7200) {

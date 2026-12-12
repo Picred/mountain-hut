@@ -165,8 +165,8 @@ Retrieves the booking slots for the specified date including just the slots with
   - `startTime`
   - `endTime`
   - `availableSeats` (total seats from assigned tables minus seats allocated to confirmed reservations and pending waiting list offers)
-  - `bookingAllowed`
-  - `restrictionReason`
+  - `bookingAllowed` (`false` if the slot is closed or too close to its start)
+  - `restrictionReason` (`null` if booking is allowed, otherwise `Slot closed`, `Less than 2 hours` or, for an employee, `Already started`)
 - **Errors:**
   - `400 Bad Request` — `INVALID_DATE` (missing or invalid date).
 
@@ -522,6 +522,7 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### PUT `/api/slots/:slotId/allocations`
 
@@ -595,6 +596,25 @@ Removes the menu of a slot that has not started yet.
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_CLOSED`
+
+
+### PUT `/api/slots/:slotId/close`
+
+Closes a slot (e.g. water or electricity limitations at the hut) and deletes all its reservations (confirmed, waiting and offered), together with their table allocations, requirements and pending offers. The slot is not deleted: it stays in the database with `is_open = 0`. Both operations are performed in a single transaction.
+
+A closed slot cannot be booked, joined through the waiting list, chosen as the target slot of a reservation change, and its menu cannot be changed (`SLOT_CLOSED`).
+
+- **Authentication:** required (role `warden`)
+- **Path parameter:** `slotId`
+- **Request body:** none
+- **Response:** `204 No Content`
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN`
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_ALREADY_CLOSED`
 
 
 ## Reservations
@@ -807,6 +827,7 @@ If `requirements` is omitted, the response does not include that field.
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### POST `/api/reservations/waiting-list`
 
@@ -864,6 +885,7 @@ No seats are allocated when joining the waiting list.
   - `409 Conflict` — `BOOKING_TOO_LATE` (the slot starts in less than 2 hours)
   - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation for the slot)
   - `409 Conflict` — `SEATS_AVAILABLE` (the requested party can be accommodated through a regular reservation)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### POST `/api/reservations/:reservationId/accept-offer`
 
@@ -985,6 +1007,7 @@ A confirmation email is sent to the registered hiker (also to a new one, but the
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
   - `409 Conflict` — `EMAIL_ALREADY_USED` (new hiker with an email already registered)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### PATCH `/api/reservations/:reservationId` (hiker)
 
@@ -1061,6 +1084,7 @@ If the modification releases seats by reducing the party size or moving the rese
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation in the target slot)
+  - `409 Conflict` — `SLOT_CLOSED` (the target slot is closed)
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
@@ -1151,6 +1175,7 @@ An email with the updated details (including the tables) is sent to the register
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
   - `409 Conflict` — `SLOT_ALREADY_STARTED` (the current slot of the reservation has already started)
   - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
+  - `409 Conflict` — `SLOT_CLOSED` (the target slotId is closed)
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed, waiting or offered reservation in the target slot)
   - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
   - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)

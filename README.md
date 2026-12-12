@@ -90,7 +90,7 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 
 ## Database tables
 - `users` contains user_id, name (text), email (text), phone (text), password_hash (text), salt (text), role (text)
-- `slots` contains slot_id, start_at (text), end_at (text), menu (text, nullable)
+- `slots` contains slot_id, start_at (text), end_at (text), menu (text, nullable), is_open (integer 0/1, default 1)
 - `tables` contains table_id, table_code (text), seats (number)
 - `slot_tables` contains slot_table_id, slot_id, table_id
 - `reservations` contains reservation_id, slot_id, user_id, guest_name (text), guest_phone (text), created_by (user_id), party_size (number), status (text), created_at (text)

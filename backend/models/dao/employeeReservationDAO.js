@@ -174,13 +174,18 @@ const loadEditableReservation = async (reservationId, connection) => {
 // The slot a reservation is moved to: it must exist, not be started, and the hiker must not already be in it.
 const checkTargetSlot = async (reservation, newSlotId, connection) => {
     const target = await dbGet(`
-        SELECT strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+        SELECT
+            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+            is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
     `, [newSlotId], connection);
 
     if (!target) {
         throw new NotFoundError('SLOT_NOT_FOUND');
+    }
+    if (!target.isOpen) {
+        throw new ConflictError('SLOT_CLOSED');
     }
     if (target.secondsUntilStart <= 0) {
         throw new ConflictError('BOOKING_TOO_LATE');
