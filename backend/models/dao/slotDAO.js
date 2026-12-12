@@ -127,8 +127,9 @@ export const getPreviousMenus = (limit = 50) => dbAll(`
 `, [limit]);
 
 /**
- * Closes a slot (is_open = 0) and deletes all its reservations in a single transaction.
- * The rows linked to the reservations are removed by ON DELETE CASCADE.
+ * Closes a slot and cancels all its active reservations in a single transaction.
+ * Releases allocated seats and removes pending offers,
+ * while preserving reservation history and requirements.
  */
 export const closeSlot = (slotId) => inTransaction(async connection => {
     const slot = await dbGet(
@@ -139,10 +140,53 @@ export const closeSlot = (slotId) => inTransaction(async connection => {
     if (!slot) {
         throw new NotFoundError('SLOT_NOT_FOUND');
     }
+
     if (!slot.isOpen) {
         throw new ConflictError('SLOT_ALREADY_CLOSED');
     }
 
-    await dbRun(`UPDATE slots SET is_open = 0 WHERE slot_id = ?`, [slotId], connection);
-    await dbRun(`DELETE FROM reservations WHERE slot_id = ?`, [slotId], connection);
+    // Retrieve confirmed reservations before cancelling them,
+    // so their hikers can be notified after the transaction commits.
+    const confirmedReservations = await dbAll(`
+    SELECT reservation_id AS reservationId
+    FROM reservations
+    WHERE slot_id = ?
+        AND status = 'confirmed'
+        AND user_id IS NOT NULL
+    `, [slotId], connection);
+
+    await dbRun(`
+        UPDATE slots
+        SET is_open = 0
+        WHERE slot_id = ?
+    `, [slotId], connection);
+
+    await dbRun(`
+        DELETE FROM reservation_table
+        WHERE reservation_id IN (
+            SELECT reservation_id
+            FROM reservations
+            WHERE slot_id = ?
+                AND status IN ('confirmed', 'waiting', 'offered')
+        )
+    `, [slotId], connection);
+
+    await dbRun(`
+        DELETE FROM waiting_list_offers
+        WHERE reservation_id IN (
+            SELECT reservation_id
+            FROM reservations
+            WHERE slot_id = ?
+                AND status = 'offered'
+        )
+    `, [slotId], connection);
+
+    await dbRun(`
+    UPDATE reservations
+    SET status = 'cancelled'
+    WHERE slot_id = ?
+        AND status IN ('confirmed', 'waiting', 'offered')
+    `, [slotId], connection);
+
+    return confirmedReservations.map(row => row.reservationId);
 });

@@ -20,6 +20,9 @@ const errorMessage = (status, error) => {
     }
 
     if (status === 409) {
+        if (error === "SLOT_CLOSED") {
+            return "This time slot has been closed and is no longer available for reservations.";
+        }
         if (error === "EDIT_WINDOW_EXPIRED") {
             return "This reservation can no longer be changed because it is less than 48 hours before the booked date.";
         }

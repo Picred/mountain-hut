@@ -241,7 +241,7 @@ const applyRequirements = async (reservationId, operations, newPartySize, connec
             SET people_count = ?, description = ?, is_allergy = ?
             WHERE id = ? AND reservation_id = ?
         `, [requirement.peopleCount, requirement.description.trim(),
-            requirement.isAllergy ? 1 : 0, requirement.id, reservationId], connection);
+        requirement.isAllergy ? 1 : 0, requirement.id, reservationId], connection);
     }
     for (const id of remove) {
         await dbRun('DELETE FROM reservation_requirements WHERE id = ? AND reservation_id = ?',
@@ -344,7 +344,7 @@ export const getReservationDetail = async (reservationId, connection) => {
  */
 export const getSlotFloor = async slotId => {
     const slot = await dbGet(`
-        SELECT slot_id AS slotId, start_at AS startAt, end_at AS endAt, menu
+        SELECT slot_id AS slotId, start_at AS startAt, end_at AS endAt, menu, is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
     `, [slotId]);
@@ -443,7 +443,14 @@ export const getSlotFloor = async slotId => {
             })
     }));
 
-    return { slot, tables, reservations };
+    return {
+        slot: {
+            ...slot,
+            isOpen: slot.isOpen === 1
+        },
+        tables,
+        reservations
+    };
 };
 
 /* ---------- writes ---------- */
@@ -537,8 +544,11 @@ export const employeeUpdateReservation = async (reservationId, { slotId, partySi
  * Returns the ids of the reservations whose seating actually changed.
  */
 export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async connection => {
-        const slot = await dbGet(`
-        SELECT slot_id, strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+    const slot = await dbGet(`
+        SELECT
+            slot_id,
+            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+            is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
     `, [slotId], connection);
@@ -546,6 +556,11 @@ export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async c
     if (!slot) {
         throw new NotFoundError('SLOT_NOT_FOUND');
     }
+
+    if (!slot.isOpen) {
+        throw new ConflictError('SLOT_CLOSED');
+    }
+
     if (slot.secondsUntilStart <= 0) {
         throw new ConflictError('SLOT_ALREADY_STARTED');
     }

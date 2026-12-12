@@ -2,7 +2,7 @@ import { Router } from 'express';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 import { getSlotFloor, rearrangeSlotAllocations } from '../models/dao/employeeReservationDAO.js';
-import { sendChangesConfirmation } from '../services/confirmation.js';
+import { sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
@@ -262,7 +262,8 @@ router.put('/:slotId/allocations', employeeOnly, async (req, res) => {
 
 /**
  * PUT /:slotId/close
- * Closes an existing slot and deletes all the reservations inside it
+ * Closes an existing slot and cancels all its active reservations,
+ * preserving reservation history.
  */
 router.put('/:slotId/close', wardenOnly, async (req, res) => {
     const slotId = parseId(req.params.slotId);
@@ -271,7 +272,16 @@ router.put('/:slotId/close', wardenOnly, async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    await closeSlot(slotId);
+    const cancelledReservationIds = await closeSlot(slotId);
+
+    // Notify registered hikers after the transaction has committed.
+    for (const reservationId of cancelledReservationIds) {
+        void sendCancellationConfirmation(
+            reservationId,
+            true,
+            'The meal slot has been closed due to service unavailability.'
+        );
+    }
 
     return res.sendStatus(204);
 });

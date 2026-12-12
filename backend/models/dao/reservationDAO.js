@@ -32,6 +32,18 @@ export const validateRequirement = requirement => {
  * the same connection.
  */
 export const checkAvailability = async (slotId, partySize, connection = db) => {
+    const slot = await dbGet(`
+        SELECT is_open AS isOpen
+        FROM slots
+        WHERE slot_id = ?
+    `, [slotId], connection);
+
+    if (!slot || !slot.isOpen) {
+        return {
+            available: false,
+            tableAllocation: []
+        };
+    }
     const sql = `
         SELECT
             st.slot_table_id AS slotTableId,
