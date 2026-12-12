@@ -169,7 +169,7 @@ describe('POST /api/slots', () => {
         expect(created).toEqual({
             status: 201,
             body: {
-                slotId: expect.any(Number), startAt, endAt, hasTables: false, tables: [], menu: null,
+                slotId: expect.any(Number), startAt, endAt, hasTables: false, tables: [], menu: null, isOpen: true,
                 totalSeats: 0, bookedSeats: 0, temporarilyReservedSeats: 0, remainingSeats: 0, occupancyPercentage: 0,
             },
         });
