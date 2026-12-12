@@ -4,15 +4,22 @@ import capacityAPI from "../api/capacity_api";
 import Calendar from "../components/Calendar";
 import CopyWeeklySchedule from "../components/CopyWeeklySchedule";
 import SlotMenuEditor from "../components/SlotMenuEditor";
+import { CloseSlotModal } from "../components/CloseSlotModal";
 import { useSlotsByDate } from "../hooks/useSlotsByDate";
+import { isWarden } from "../utils/roles";
 
-// Mark calendar dates according to whether all their slots have both tables and menus configured.
+// Mark calendar dates according to the configuration of their open slots.
 const getCapacityDayStatus = (daySlots) => {
-    const allConfigured = daySlots.every(
+    const openSlots = daySlots.filter(
+        (slot) => slot.isOpen !== false
+    );
+
+    const allConfigured = openSlots.every(
         (slot) =>
             (slot.tables?.length ?? 0) > 0 &&
             Boolean(slot.menu?.trim())
     );
+
     return allConfigured ? "success" : "warning";
 };
 
@@ -31,8 +38,9 @@ const formatTime = (value) =>
         minute: "2-digit",
     });
 
-export const CapacityPage = () => {
+export const CapacityPage = ({ user }) => {
     const navigate = useNavigate();
+    const canCloseSlot = isWarden(user);
 
     // Data fetched from the capacity API and request status.
     const [slots, setSlots] = useState([]);
@@ -61,6 +69,59 @@ export const CapacityPage = () => {
 
     const [showCopyWeeklySchedule, setShowCopyWeeklySchedule] = useState(false);
     const [expandedSection, setExpandedSection] = useState(null);
+
+    const [slotToClose, setSlotToClose] = useState(null);
+    const [closingSlot, setClosingSlot] = useState(false);
+    const [closeSlotError, setCloseSlotError] = useState("");
+
+    // Open the confirmation modal for the selected slot.
+    const handleOpenCloseSlotModal = (slot) => {
+        setCloseSlotError("");
+        setSlotToClose(slot);
+    };
+
+    // Close the confirmation modal unless a request is in progress.
+    const handleCloseSlotModal = () => {
+        if (closingSlot) return;
+
+        setSlotToClose(null);
+        setCloseSlotError("");
+    };
+
+    // Close the selected slot and refresh the capacity data.
+    const handleConfirmCloseSlot = async () => {
+        if (!slotToClose || closingSlot || !canCloseSlot) return;
+
+        setClosingSlot(true);
+        setCloseSlotError("");
+
+        try {
+            await capacityAPI.closeSlot(slotToClose.slotId);
+        } catch (err) {
+            const messages = {
+                SLOT_ALREADY_CLOSED: "This slot is already closed.",
+                SLOT_NOT_FOUND: "This slot no longer exists.",
+                FORBIDDEN: "Only wardens can close a slot.",
+                UNAUTHORIZED: "Please log in again.",
+            };
+
+            setCloseSlotError(messages[err.message] || err.message);
+            setClosingSlot(false);
+            return;
+        }
+
+        setSlotToClose(null);
+        setSelectedSlotId(null);
+        setExpandedSection(null);
+
+        try {
+            setSlots(await capacityAPI.getSlots());
+        } catch {
+            setError("The slot was closed, but the page could not be refreshed. Please reload the page.");
+        } finally {
+            setClosingSlot(false);
+        }
+    };
 
     const handleWeeklyScheduleCopied = async () => {
         try {
@@ -392,6 +453,8 @@ export const CapacityPage = () => {
                     ) : (
                         <div className="space-y-4">
                             {daySlots.map((slot) => {
+                                const isClosed = slot.isOpen === false;
+
                                 // A slot becomes bookable only after tables are assigned.
                                 const configured = (slot.tables?.length ?? 0) > 0;
                                 const menuConfigured = Boolean(slot.menu?.trim());
@@ -401,332 +464,421 @@ export const CapacityPage = () => {
                                 // Only other configured slots can be used as copy sources.
                                 const sourceSlots = slots.filter((other) => other.slotId !== slot.slotId && (other.tables?.length ?? 0) > 0);
                                 return (
-                                    <article key={slot.slotId} className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl">
-                                        <div className="flex items-start justify-between gap-4">
-                                            <div className="min-w-0">
-                                                <p className="text-xl font-semibold text-white">{formatTime(slot.startAt)} – {formatTime(slot.endAt)}</p>
-                                                <p className="mt-2 text-sm text-slate-400">{slot.tables?.length ?? 0} tables <span className="mx-1 text-slate-600">·</span> {slot.totalSeats ?? 0} seats</p>
-                                                <p className={`mt-2 text-xs font-medium ${configured ? "text-emerald-300" : "text-amber-300"}`}>
-                                                    {configured ? "Table set configured" : "No tables assigned · Not bookable"}
-                                                </p>
-                                                <p
-                                                    className={`mt-1 text-xs font-medium ${menuConfigured ? "text-emerald-300" : "text-amber-300"
-                                                        }`}
-                                                >
-                                                    {menuConfigured ? "Menu configured" : "No menu defined"}
-                                                </p>
-                                            </div>
-                                            <div className="flex shrink-0 flex-col items-stretch gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleSlot(slot.slotId, "tables")}
-                                                    aria-label={tablesExpanded ? (configured ? "Close" : "Cancel") : (configured ? "View Tables" : "Assign Tables")}
-                                                    aria-expanded={tablesExpanded}
-                                                    title={tablesExpanded ? (configured ? "Close" : "Cancel") : (configured ? "View Tables" : "Assign Tables")}
-                                                    className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap cursor-pointer h-9 px-4 rounded-xl border font-semibold text-sm transition-colors ${tablesExpanded
-                                                        ? "bg-sky-300 text-slate-950 border-sky-300"
-                                                        : "bg-sky-300/10 border-sky-300/30 text-sky-300 hover:bg-sky-300/20"
-                                                        }`}
-                                                >
-                                                    {tablesExpanded ? (
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-                                                    ) : configured ? (
-                                                        <svg width="35" height="35" className="shrink-0" fill="currentColor" version="1.1" id="Capa_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-30.04 -30.04 274.62 274.62" xml:space="preserve"><g id="SVGRepo_bgCarrier" strokeWidth="0"></g><g id="SVGRepo_tracerCarrier" strokeLinecap="round" strokeLinejoin="round"></g><g id="SVGRepo_iconCarrier"> <g> <g> <path d="M121.164,154.578h-6.625V89.14h38.937c4.014,0,7.269-3.254,7.269-7.269s-3.254-7.269-7.269-7.269h-92.41 c-4.014,0-7.269,3.254-7.269,7.269s3.254,7.269,7.269,7.269h38.936v65.438h-6.625c-4.014,0-7.269,3.254-7.269,7.27 c0,4.015,3.254,7.269,7.269,7.269h27.787c4.015,0,7.27-3.254,7.27-7.269C128.433,157.832,125.179,154.578,121.164,154.578z"></path> <path d="M73.783,120.777c0-4.014-3.254-7.269-7.269-7.269H54.833H34.219c-11.08,0-13.41-16.14-13.509-16.869l-6.239-45.122 c-0.55-3.977-4.217-6.748-8.196-6.205c-3.976,0.55-6.754,4.219-6.205,8.196l6.229,45.053c0.831,6.47,4.167,16.593,11.367,23.133 l-7.485,38.956c-0.758,3.942,1.824,7.752,5.766,8.509c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349 c0.668,3.479,3.714,5.897,7.13,5.897c0.455,0,0.916-0.043,1.379-0.132c3.942-0.757,6.524-4.566,5.766-8.509l-6.265-32.605h2.883 C70.527,128.046,73.783,124.791,73.783,120.777z"></path> <path d="M208.267,45.313c-3.975-0.543-7.646,2.229-8.196,6.205l-6.244,45.165c-0.094,0.687-2.424,16.827-13.504,16.827h-20.614 h-11.681c-4.014,0-7.27,3.254-7.27,7.269s3.255,7.269,7.27,7.269h2.883l-6.265,32.605c-0.758,3.942,1.824,7.752,5.766,8.509 c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349c0.668,3.479,3.714,5.897,7.13,5.897 c0.455,0,0.916-0.043,1.38-0.132c3.941-0.757,6.523-4.566,5.766-8.509l-7.485-38.953c7.198-6.534,10.532-16.64,11.357-23.065 l6.238-45.123C215.021,49.533,212.242,45.863,208.267,45.313z"></path> </g> </g> </g></svg>
-                                                    ) : (
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
-                                                    )}
+                                    <article
+                                        key={slot.slotId}
+                                        className={`rounded-2xl border bg-[#0e1622]/90 p-5 shadow-xl ${isClosed ? "border-rose-400/30" : "border-white/10"
+                                            }`}
+                                    >
+                                        {isClosed ? (
+                                            <>
+                                                <div className="flex items-center justify-between gap-4">
+                                                    <p className="text-xl font-semibold text-slate-400">
+                                                        {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
+                                                    </p>
 
-                                                    <span>
-                                                        {tablesExpanded
-                                                            ? (configured ? "Close" : "Cancel")
-                                                            : (configured ? "View Tables" : "Assign Tables")}
+                                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-3 py-1 text-xs font-semibold text-rose-300">
+                                                        <svg
+                                                            xmlns="http://www.w3.org/2000/svg"
+                                                            width="14"
+                                                            height="14"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            aria-hidden="true"
+                                                        >
+                                                            <rect width="18" height="11" x="3" y="11" rx="2" />
+                                                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                                        </svg>
+                                                        Closed
                                                     </span>
-                                                </button>
+                                                </div>
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleSlot(slot.slotId, "menu")}
-                                                    aria-expanded={menuExpanded}
-                                                    aria-label={
-                                                        menuExpanded
-                                                            ? "Close"
-                                                            : slot.menu
-                                                                ? "Edit Menu"
-                                                                : "Define Menu"
-                                                    }
-                                                    className={`flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-sm font-semibold transition-colors ${menuExpanded
-                                                        ? "border-sky-300 bg-sky-300 text-slate-950"
-                                                        : "border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
-                                                        }`}
-                                                >
-                                                    {menuExpanded ? (
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            width="20"
-                                                            height="20"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            aria-hidden="true"
+                                                <p className="mt-2 text-sm text-slate-400">
+                                                    {slot.tables?.length ?? 0} tables
+                                                    <span className="mx-1 text-slate-600">·</span>
+                                                    {slot.totalSeats ?? 0} seats
+                                                </p>
+
+                                                <p className="mt-4 border-t border-white/10 pt-4 text-sm text-rose-300">
+                                                    This slot is closed and no longer available for reservations.
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="flex items-start justify-between gap-4">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xl font-semibold text-white">{formatTime(slot.startAt)} – {formatTime(slot.endAt)}</p>
+                                                        <p className="mt-2 text-sm text-slate-400">{slot.tables?.length ?? 0} tables <span className="mx-1 text-slate-600">·</span> {slot.totalSeats ?? 0} seats</p>
+                                                        <p className={`mt-2 text-xs font-medium ${configured ? "text-emerald-300" : "text-amber-300"}`}>
+                                                            {configured ? "Table set configured" : "No tables assigned · Not bookable"}
+                                                        </p>
+                                                        <p
+                                                            className={`mt-1 text-xs font-medium ${menuConfigured ? "text-emerald-300" : "text-amber-300"
+                                                                }`}
                                                         >
-                                                            <path d="M18 6 6 18" />
-                                                            <path d="m6 6 12 12" />
-                                                        </svg>
-                                                    ) : (
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            width="20"
-                                                            height="20"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            aria-hidden="true"
+                                                            {menuConfigured ? "Menu configured" : "No menu defined"}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex shrink-0 flex-col items-stretch gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleSlot(slot.slotId, "tables")}
+                                                            aria-label={tablesExpanded ? (configured ? "Close" : "Cancel") : (configured ? "View Tables" : "Assign Tables")}
+                                                            aria-expanded={tablesExpanded}
+                                                            title={tablesExpanded ? (configured ? "Close" : "Cancel") : (configured ? "View Tables" : "Assign Tables")}
+                                                            className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap cursor-pointer h-9 px-4 rounded-xl border font-semibold text-sm transition-colors ${tablesExpanded
+                                                                ? "bg-sky-300 text-slate-950 border-sky-300"
+                                                                : "bg-sky-300/10 border-sky-300/30 text-sky-300 hover:bg-sky-300/20"
+                                                                }`}
                                                         >
-                                                            <path d="M4 3v7a3 3 0 0 0 6 0V3" />
-                                                            <path d="M7 3v19" />
-                                                            <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
-                                                        </svg>
-                                                    )}
-                                                    {menuExpanded
-                                                        ? "Close"
-                                                        : new Date(slot.startAt) <= new Date()
-                                                            ? "View Menu"
-                                                            : slot.menu
-                                                                ? "Edit Menu"
-                                                                : "Define Menu"}
-                                                </button>
+                                                            {tablesExpanded ? (
+                                                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                                                            ) : configured ? (
+                                                                <svg width="35" height="35" className="shrink-0" fill="currentColor" version="1.1" id="Capa_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-30.04 -30.04 274.62 274.62" xml:space="preserve"><g id="SVGRepo_bgCarrier" strokeWidth="0"></g><g id="SVGRepo_tracerCarrier" strokeLinecap="round" strokeLinejoin="round"></g><g id="SVGRepo_iconCarrier"> <g> <g> <path d="M121.164,154.578h-6.625V89.14h38.937c4.014,0,7.269-3.254,7.269-7.269s-3.254-7.269-7.269-7.269h-92.41 c-4.014,0-7.269,3.254-7.269,7.269s3.254,7.269,7.269,7.269h38.936v65.438h-6.625c-4.014,0-7.269,3.254-7.269,7.27 c0,4.015,3.254,7.269,7.269,7.269h27.787c4.015,0,7.27-3.254,7.27-7.269C128.433,157.832,125.179,154.578,121.164,154.578z"></path> <path d="M73.783,120.777c0-4.014-3.254-7.269-7.269-7.269H54.833H34.219c-11.08,0-13.41-16.14-13.509-16.869l-6.239-45.122 c-0.55-3.977-4.217-6.748-8.196-6.205c-3.976,0.55-6.754,4.219-6.205,8.196l6.229,45.053c0.831,6.47,4.167,16.593,11.367,23.133 l-7.485,38.956c-0.758,3.942,1.824,7.752,5.766,8.509c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349 c0.668,3.479,3.714,5.897,7.13,5.897c0.455,0,0.916-0.043,1.379-0.132c3.942-0.757,6.524-4.566,5.766-8.509l-6.265-32.605h2.883 C70.527,128.046,73.783,124.791,73.783,120.777z"></path> <path d="M208.267,45.313c-3.975-0.543-7.646,2.229-8.196,6.205l-6.244,45.165c-0.094,0.687-2.424,16.827-13.504,16.827h-20.614 h-11.681c-4.014,0-7.27,3.254-7.27,7.269s3.255,7.269,7.27,7.269h2.883l-6.265,32.605c-0.758,3.942,1.824,7.752,5.766,8.509 c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349c0.668,3.479,3.714,5.897,7.13,5.897 c0.455,0,0.916-0.043,1.38-0.132c3.941-0.757,6.523-4.566,5.766-8.509l-7.485-38.953c7.198-6.534,10.532-16.64,11.357-23.065 l6.238-45.123C215.021,49.533,212.242,45.863,208.267,45.313z"></path> </g> </g> </g></svg>
+                                                            ) : (
+                                                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+                                                            )}
 
-                                                {/* Only slots with assigned tables have an occupancy to monitor. */}
-                                                {configured && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            navigate("/occupancy", {
-                                                                state: {
-                                                                    date: selectedDate,
-                                                                    slotId: slot.slotId,
-                                                                },
-                                                            })
-                                                        }
-                                                        className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-sky-300/30 bg-sky-300/10 px-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
-                                                    >
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
-                                                        View occupancy
-                                                    </button>
-                                                )}
-                                            </div>
+                                                            <span>
+                                                                {tablesExpanded
+                                                                    ? (configured ? "Close" : "Cancel")
+                                                                    : (configured ? "View Tables" : "Assign Tables")}
+                                                            </span>
+                                                        </button>
 
-                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleSlot(slot.slotId, "menu")}
+                                                            aria-expanded={menuExpanded}
+                                                            aria-label={
+                                                                menuExpanded
+                                                                    ? "Close"
+                                                                    : slot.menu
+                                                                        ? "Edit Menu"
+                                                                        : "Define Menu"
+                                                            }
+                                                            className={`flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-sm font-semibold transition-colors ${menuExpanded
+                                                                ? "border-sky-300 bg-sky-300 text-slate-950"
+                                                                : "border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
+                                                                }`}
+                                                        >
+                                                            {menuExpanded ? (
+                                                                <svg
+                                                                    xmlns="http://www.w3.org/2000/svg"
+                                                                    width="20"
+                                                                    height="20"
+                                                                    viewBox="0 0 24 24"
+                                                                    fill="none"
+                                                                    stroke="currentColor"
+                                                                    strokeWidth="2"
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    aria-hidden="true"
+                                                                >
+                                                                    <path d="M18 6 6 18" />
+                                                                    <path d="m6 6 12 12" />
+                                                                </svg>
+                                                            ) : (
+                                                                <svg
+                                                                    xmlns="http://www.w3.org/2000/svg"
+                                                                    width="20"
+                                                                    height="20"
+                                                                    viewBox="0 0 24 24"
+                                                                    fill="none"
+                                                                    stroke="currentColor"
+                                                                    strokeWidth="2"
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    aria-hidden="true"
+                                                                >
+                                                                    <path d="M4 3v7a3 3 0 0 0 6 0V3" />
+                                                                    <path d="M7 3v19" />
+                                                                    <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
+                                                                </svg>
+                                                            )}
+                                                            {menuExpanded
+                                                                ? "Close"
+                                                                : new Date(slot.startAt) <= new Date()
+                                                                    ? "View Menu"
+                                                                    : slot.menu
+                                                                        ? "Edit Menu"
+                                                                        : "Define Menu"}
+                                                        </button>
 
-                                        {/* Expanded panel: view assigned tables or configure an empty slot. */}
-                                        {tablesExpanded && (
-                                            <div className="mt-5 pt-5 border-t border-white/10">
-                                                {configured ? (
-                                                    <>
-                                                        <h4 className="font-semibold text-white mb-3">Assigned Tables</h4>
-                                                        <div className="grid grid-cols-2 gap-3">
-                                                            {slot.tables.map((table) => (
-                                                                <div key={table.tableId} className="rounded-xl border border-white/10 bg-white/5 p-3">
-                                                                    <p className="text-sm font-semibold text-white">{table.code}</p>
-                                                                    <p className="text-xs text-slate-400 mt-1">{table.seats} seats</p>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <div className="flex gap-2 mb-5">
-                                                            <button type="button" onClick={() => { setTableMode("assign"); setSourceSlotId(""); setTableError(""); }} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === "assign" ? "bg-sky-300 text-slate-950 border-sky-300" : "border-white/15 text-slate-300 hover:bg-white/10"}`}>Assign Tables</button>
-                                                            <button type="button" onClick={() => { setTableMode("copy"); setSelectedTableIds([]); setTableError(""); }} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === "copy" ? "bg-sky-300 text-slate-950 border-sky-300" : "border-white/15 text-slate-300 hover:bg-white/10"}`}>Copy Tables</button>
-                                                        </div>
-
-                                                        {tableError && (
-                                                            <div
-                                                                role="alert"
-                                                                className="mb-4 rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
+                                                        {/* Only slots with assigned tables have an occupancy to monitor. */}
+                                                        {configured && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    navigate("/occupancy", {
+                                                                        state: {
+                                                                            date: selectedDate,
+                                                                            slotId: slot.slotId,
+                                                                        },
+                                                                    })
+                                                                }
+                                                                className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-sky-300/30 bg-sky-300/10 px-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
                                                             >
-                                                                {tableError}
-                                                            </div>
+                                                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
+                                                                View occupancy
+                                                            </button>
                                                         )}
+                                                        {canCloseSlot && slot.isOpen && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenCloseSlotModal(slot)}
+                                                                disabled={saving || closingSlot}
+                                                                className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-400/30 bg-rose-400/10 px-2.5 text-sm font-semibold text-rose-300 transition-colors hover:bg-rose-400/20 disabled:opacity-40"
+                                                            >
+                                                                <svg
+                                                                    xmlns="http://www.w3.org/2000/svg"
+                                                                    width="20"
+                                                                    height="20"
+                                                                    viewBox="0 0 24 24"
+                                                                    fill="none"
+                                                                    stroke="currentColor"
+                                                                    strokeWidth="2"
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    aria-hidden="true"
+                                                                >
+                                                                    <rect width="18" height="11" x="3" y="11" rx="2" />
+                                                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                                                </svg>
+                                                                Close slot
+                                                            </button>
+                                                        )}
+                                                    </div>
 
-                                                        {/* Choose tables manually or copy them from another slot. */}
-                                                        {tableMode === "assign" ? (
-                                                            <>
-                                                                <h4 className="text-sm font-semibold text-white mb-3">Select available tables</h4>
-                                                                <div className="mb-5">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setShowCreateTableForm((current) => !current);
-                                                                            setCreateTableError("");
-                                                                        }}
-                                                                        className="rounded-xl cursor-pointer border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-400/20"
-                                                                    >
-                                                                        {showCreateTableForm ? "Cancel" : "+ Create New Table"}
-                                                                    </button>
+                                                </div>
 
-                                                                    {/* Create a reusable table without leaving this page. */}
-                                                                    {showCreateTableForm && (
-                                                                        <form
-                                                                            onSubmit={handleCreateTable}
-                                                                            className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5"
+                                                {/* Expanded panel: view assigned tables or configure an empty slot. */}
+                                                {
+                                                    tablesExpanded && (
+                                                        <div className="mt-5 pt-5 border-t border-white/10">
+                                                            {configured ? (
+                                                                <>
+                                                                    <h4 className="font-semibold text-white mb-3">Assigned Tables</h4>
+                                                                    <div className="grid grid-cols-2 gap-3">
+                                                                        {slot.tables.map((table) => (
+                                                                            <div key={table.tableId} className="rounded-xl border border-white/10 bg-white/5 p-3">
+                                                                                <p className="text-sm font-semibold text-white">{table.code}</p>
+                                                                                <p className="text-xs text-slate-400 mt-1">{table.seats} seats</p>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <div className="flex gap-2 mb-5">
+                                                                        <button type="button" onClick={() => { setTableMode("assign"); setSourceSlotId(""); setTableError(""); }} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === "assign" ? "bg-sky-300 text-slate-950 border-sky-300" : "border-white/15 text-slate-300 hover:bg-white/10"}`}>Assign Tables</button>
+                                                                        <button type="button" onClick={() => { setTableMode("copy"); setSelectedTableIds([]); setTableError(""); }} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === "copy" ? "bg-sky-300 text-slate-950 border-sky-300" : "border-white/15 text-slate-300 hover:bg-white/10"}`}>Copy Tables</button>
+                                                                    </div>
+
+                                                                    {tableError && (
+                                                                        <div
+                                                                            role="alert"
+                                                                            className="mb-4 rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
                                                                         >
-                                                                            <div>
-                                                                                <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
-                                                                                    Table Code
-                                                                                </label>
-                                                                                <input
-                                                                                    type="text"
-                                                                                    value={newTableCode}
-                                                                                    onChange={(e) => setNewTableCode(e.target.value)}
-                                                                                    maxLength={20}
-                                                                                    placeholder="e.g. T1"
-                                                                                    required
-                                                                                    className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
-                                                                                />
-                                                                            </div>
+                                                                            {tableError}
+                                                                        </div>
+                                                                    )}
 
-                                                                            <div>
-                                                                                <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
-                                                                                    Number of Seats
-                                                                                </label>
-                                                                                <input
-                                                                                    type="number"
-                                                                                    value={newTableSeats}
-                                                                                    onChange={(e) => setNewTableSeats(e.target.value)}
-                                                                                    min={1}
-                                                                                    max={100}
-                                                                                    step={1}
-                                                                                    placeholder="e.g. 4"
-                                                                                    required
-                                                                                    className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
-                                                                                />
-                                                                            </div>
-                                                                            {createTableError && (
-                                                                                <div
-                                                                                    role="alert"
-                                                                                    className="rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
+                                                                    {/* Choose tables manually or copy them from another slot. */}
+                                                                    {tableMode === "assign" ? (
+                                                                        <>
+                                                                            <h4 className="text-sm font-semibold text-white mb-3">Select available tables</h4>
+                                                                            <div className="mb-5">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setShowCreateTableForm((current) => !current);
+                                                                                        setCreateTableError("");
+                                                                                    }}
+                                                                                    className="rounded-xl cursor-pointer border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-400/20"
                                                                                 >
-                                                                                    {createTableError}
+                                                                                    {showCreateTableForm ? "Cancel" : "+ Create New Table"}
+                                                                                </button>
+
+                                                                                {/* Create a reusable table without leaving this page. */}
+                                                                                {showCreateTableForm && (
+                                                                                    <form
+                                                                                        onSubmit={handleCreateTable}
+                                                                                        className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5"
+                                                                                    >
+                                                                                        <div>
+                                                                                            <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
+                                                                                                Table Code
+                                                                                            </label>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={newTableCode}
+                                                                                                onChange={(e) => setNewTableCode(e.target.value)}
+                                                                                                maxLength={20}
+                                                                                                placeholder="e.g. T1"
+                                                                                                required
+                                                                                                className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
+                                                                                            />
+                                                                                        </div>
+
+                                                                                        <div>
+                                                                                            <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
+                                                                                                Number of Seats
+                                                                                            </label>
+                                                                                            <input
+                                                                                                type="number"
+                                                                                                value={newTableSeats}
+                                                                                                onChange={(e) => setNewTableSeats(e.target.value)}
+                                                                                                min={1}
+                                                                                                max={100}
+                                                                                                step={1}
+                                                                                                placeholder="e.g. 4"
+                                                                                                required
+                                                                                                className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
+                                                                                            />
+                                                                                        </div>
+                                                                                        {createTableError && (
+                                                                                            <div
+                                                                                                role="alert"
+                                                                                                className="rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
+                                                                                            >
+                                                                                                {createTableError}
+                                                                                            </div>
+                                                                                        )}
+
+                                                                                        <button
+                                                                                            type="submit"
+                                                                                            disabled={saving}
+                                                                                            className="rounded-xl bg-sky-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:opacity-40"
+                                                                                        >
+                                                                                            {saving ? "Creating..." : "Create Table"}
+                                                                                        </button>
+                                                                                    </form>
+                                                                                )}
+                                                                            </div>
+                                                                            {availableTables.length === 0 ? (
+                                                                                <p className="text-sm text-slate-400">No tables available.</p>
+                                                                            ) : (
+
+                                                                                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                                                                    {availableTables.map((table) => {
+                                                                                        const checkboxId = `table-${slot.slotId}-${table.tableId}`;
+
+                                                                                        return (
+                                                                                            <div
+                                                                                                key={table.tableId}
+                                                                                                className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
+                                                                                            >
+                                                                                                <label htmlFor={checkboxId} className="flex-1 cursor-pointer p-3">
+                                                                                                    <span className="block text-sm font-medium text-white">{table.code}</span>
+                                                                                                    <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
+                                                                                                </label>
+                                                                                                <input
+                                                                                                    id={checkboxId}
+                                                                                                    type="checkbox"
+                                                                                                    className="checkbox checkbox-info checkbox-sm mr-3"
+                                                                                                    checked={selectedTableIds.includes(table.tableId)}
+                                                                                                    onChange={() => handleTableSelection(table.tableId)}
+                                                                                                />
+                                                                                            </div>
+                                                                                        );
+                                                                                    })}
                                                                                 </div>
                                                                             )}
-
-                                                                            <button
-                                                                                type="submit"
-                                                                                disabled={saving}
-                                                                                className="rounded-xl bg-sky-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:opacity-40"
-                                                                            >
-                                                                                {saving ? "Creating..." : "Create Table"}
+                                                                            <button type="button" disabled={saving || selectedTableIds.length === 0} onClick={() => handleSaveTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
+                                                                                {saving ? "Saving..." : "Save Tables"}
                                                                             </button>
-                                                                        </form>
+                                                                        </>
+                                                                    ) : (
+                                                                        <>
+                                                                            <h4 className="text-sm font-semibold text-white mb-3">Copy from another slot</h4>
+                                                                            {sourceSlots.length === 0 ? (
+                                                                                <p className="text-sm text-slate-400">No configured source slots available.</p>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <select value={sourceSlotId} onChange={(event) => setSourceSlotId(event.target.value)} className="select w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300">
+                                                                                        <option value="">Select a source slot</option>
+                                                                                        {sourceSlots.map((other) => (
+                                                                                            <option key={other.slotId} value={other.slotId}>
+                                                                                                {new Date(other.startAt).toLocaleDateString("en-GB")} | {formatTime(other.startAt)} | {other.tables.length} tables
+                                                                                            </option>
+                                                                                        ))}
+                                                                                    </select>
+                                                                                    <button type="button" disabled={saving || !sourceSlotId} onClick={() => handleCopyTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
+                                                                                        {saving ? "Copying..." : "Copy Tables"}
+                                                                                    </button>
+                                                                                </>
+                                                                            )}
+                                                                        </>
                                                                     )}
-                                                                </div>
-                                                                {availableTables.length === 0 ? (
-                                                                    <p className="text-sm text-slate-400">No tables available.</p>
-                                                                ) : (
-
-                                                                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                                                        {availableTables.map((table) => {
-                                                                            const checkboxId = `table-${slot.slotId}-${table.tableId}`;
-
-                                                                            return (
-                                                                                <div
-                                                                                    key={table.tableId}
-                                                                                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
-                                                                                >
-                                                                                    <label htmlFor={checkboxId} className="flex-1 cursor-pointer p-3">
-                                                                                        <span className="block text-sm font-medium text-white">{table.code}</span>
-                                                                                        <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
-                                                                                    </label>
-                                                                                    <input
-                                                                                        id={checkboxId}
-                                                                                        type="checkbox"
-                                                                                        className="checkbox checkbox-info checkbox-sm mr-3"
-                                                                                        checked={selectedTableIds.includes(table.tableId)}
-                                                                                        onChange={() => handleTableSelection(table.tableId)}
-                                                                                    />
-                                                                                </div>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                )}
-                                                                <button type="button" disabled={saving || selectedTableIds.length === 0} onClick={() => handleSaveTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
-                                                                    {saving ? "Saving..." : "Save Tables"}
-                                                                </button>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <h4 className="text-sm font-semibold text-white mb-3">Copy from another slot</h4>
-                                                                {sourceSlots.length === 0 ? (
-                                                                    <p className="text-sm text-slate-400">No configured source slots available.</p>
-                                                                ) : (
-                                                                    <>
-                                                                        <select value={sourceSlotId} onChange={(event) => setSourceSlotId(event.target.value)} className="select w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300">
-                                                                            <option value="">Select a source slot</option>
-                                                                            {sourceSlots.map((other) => (
-                                                                                <option key={other.slotId} value={other.slotId}>
-                                                                                    {new Date(other.startAt).toLocaleDateString("en-GB")} | {formatTime(other.startAt)} | {other.tables.length} tables
-                                                                                </option>
-                                                                            ))}
-                                                                        </select>
-                                                                        <button type="button" disabled={saving || !sourceSlotId} onClick={() => handleCopyTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
-                                                                            {saving ? "Copying..." : "Copy Tables"}
-                                                                        </button>
-                                                                    </>
-                                                                )}
-                                                            </>
-                                                        )}
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
-                                        {menuExpanded && (
-                                            <div className="mt-5 border-t border-white/10 pt-5">
-                                                <SlotMenuEditor
-                                                    key={slot.slotId}
-                                                    slot={slot}
-                                                    onMenuSaved={(savedMenu) => {
-                                                        setSlots((currentSlots) =>
-                                                            currentSlots.map((currentSlot) =>
-                                                                currentSlot.slotId === slot.slotId
-                                                                    ? { ...currentSlot, menu: savedMenu }
-                                                                    : currentSlot
-                                                            )
-                                                        );
-                                                    }}
-                                                    onMenuDeleted={() => {
-                                                        setSlots((currentSlots) =>
-                                                            currentSlots.map((currentSlot) =>
-                                                                currentSlot.slotId === slot.slotId
-                                                                    ? { ...currentSlot, menu: null }
-                                                                    : currentSlot
-                                                            )
-                                                        );
-                                                    }}
-                                                />
-                                            </div>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )
+                                                }
+                                                {
+                                                    menuExpanded && (
+                                                        <div className="mt-5 border-t border-white/10 pt-5">
+                                                            <SlotMenuEditor
+                                                                key={slot.slotId}
+                                                                slot={slot}
+                                                                onMenuSaved={(savedMenu) => {
+                                                                    setSlots((currentSlots) =>
+                                                                        currentSlots.map((currentSlot) =>
+                                                                            currentSlot.slotId === slot.slotId
+                                                                                ? { ...currentSlot, menu: savedMenu }
+                                                                                : currentSlot
+                                                                        )
+                                                                    );
+                                                                }}
+                                                                onMenuDeleted={() => {
+                                                                    setSlots((currentSlots) =>
+                                                                        currentSlots.map((currentSlot) =>
+                                                                            currentSlot.slotId === slot.slotId
+                                                                                ? { ...currentSlot, menu: null }
+                                                                                : currentSlot
+                                                                        )
+                                                                    );
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    )
+                                                }
+                                            </>
                                         )}
                                     </article>
                                 );
                             })}
                         </div>
-                    )}
+                    )
+                    }
                 </div>
             </div>
 
-            {showCopyWeeklySchedule && (
-                <CopyWeeklySchedule
-                    onClose={() => setShowCopyWeeklySchedule(false)}
-                    onSuccess={handleWeeklyScheduleCopied}
-                />
-            )}
+            {
+                showCopyWeeklySchedule && (
+                    <CopyWeeklySchedule
+                        onClose={() => setShowCopyWeeklySchedule(false)}
+                        onSuccess={handleWeeklyScheduleCopied}
+                    />
+                )
+            }
 
-        </section>
+            {
+                slotToClose && (
+                    <CloseSlotModal
+                        slot={slotToClose}
+                        isSubmitting={closingSlot}
+                        error={closeSlotError}
+                        onClose={handleCloseSlotModal}
+                        onConfirm={handleConfirmCloseSlot}
+                    />
+                )
+            }
+
+        </section >
     );
 };

@@ -47,7 +47,8 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
         const slot = await dbGet(`
             SELECT
                 slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+                is_open AS isOpen
             FROM slots
             WHERE slot_id = ?
         `, [slotId], connection);
@@ -58,6 +59,10 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
 
         if (slot.secondsUntilStart < 7200) {
             throw new ConflictError('BOOKING_TOO_LATE');
+        }
+
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         // An hiker cannot have multiple active reservations
@@ -159,13 +164,14 @@ export const processWaitingList = async (slotId, connection, now = new Date()) =
     const slot = await dbGet(`
         SELECT
             slot_id AS slotId,
-            start_at AS startAt
+            start_at AS startAt,
+            is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
     `, [slotId], connection);
 
-    // Do not generate offers for missing or already started slots.
-    if (!slot || new Date(slot.startAt).getTime() <= now.getTime()) {
+    // Do not generate offers for missing, closed or already started slots.
+    if (!slot || !slot.isOpen || new Date(slot.startAt).getTime() <= now.getTime()) {
         return [];
     }
 
@@ -370,13 +376,14 @@ export const runWaitingListMaintenance = async (now = new Date()) => {
             await cancelPendingReservation(row.reservationId, connection);
         }
 
-        // 3. Waiting lists of the future slots
+        // 3. Waiting lists of the future open slots
         const slotRows = await dbAll(`
             SELECT DISTINCT r.slot_id AS slotId
             FROM reservations r
             JOIN slots s ON s.slot_id = r.slot_id
             WHERE r.status = 'waiting'
                 AND s.start_at > ?
+                AND s.is_open = 1
             ORDER BY r.slot_id
         `, [nowIso], connection);
 

@@ -242,6 +242,26 @@ async function deleteSlotMenu(slotId) {
     }
 }
 
-const capacityAPI = { getSlots, createSlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu };
+async function closeSlot(slotId) {
+    const response = await fetch(
+        `${SERVER_URL}/api/slots/${slotId}/close`,
+        {
+            method: "PUT",
+            credentials: "include",
+        }
+    );
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+
+        throw new Error(
+            errorData.message ||
+            errorData.error ||
+            "Unable to close slot"
+        );
+    }
+}
+
+const capacityAPI = { getSlots, createSlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu, closeSlot };
 
 export default capacityAPI;

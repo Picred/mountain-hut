@@ -244,6 +244,7 @@ CREATE TABLE slots (
   end_at   TEXT NOT NULL,
   -- free text with basic Markdown formatting (**bold**, *italic*, lists and sub-items), NULL if not defined
   menu     TEXT,
+  is_open INTEGER NOT NULL DEFAULT 1 CHECK (is_open IN (0, 1)),
   CHECK (end_at > start_at)
 );
 

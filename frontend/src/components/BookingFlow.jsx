@@ -715,6 +715,7 @@ export const BookingFlow = ({
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {slots.map((slot) => {
+                          const isClosed = slot.restrictionReason === "Slot closed";
                           const isBookable = slot.bookingAllowed === true;
                           const isSelected =
                             String(selectedSlotId) ===
@@ -737,12 +738,15 @@ export const BookingFlow = ({
                                 resetRequirements();
                               }}
                               aria-pressed={isSelected}
-                              className={`flex min-h-16 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${!isBookable
-                                ? "cursor-not-allowed border-white/5 bg-[#090f19]/50 text-slate-500 opacity-50"
-                                : isSelected
-                                  ? "cursor-pointer border-sky-300 bg-sky-300/10 text-sky-200"
-                                  : "cursor-pointer border-white/10 bg-[#090f19] text-slate-200 hover:border-sky-300/40 hover:bg-white/5"
-                                }`}
+                              className={`flex min-h-16 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+                                isClosed
+                                    ? "cursor-not-allowed border-rose-400/30 bg-rose-400/5 text-slate-400"
+                                    : !isBookable
+                                        ? "cursor-not-allowed border-white/5 bg-[#090f19]/50 text-slate-500 opacity-50"
+                                        : isSelected
+                                            ? "cursor-pointer border-sky-300 bg-sky-300/10 text-sky-200"
+                                            : "cursor-pointer border-white/10 bg-[#090f19] text-slate-200 hover:border-sky-300/40 hover:bg-white/5"
+                              }`}
                             >
                               <span className="space-y-1">
                                 <span className="block text-sm font-medium">
@@ -750,12 +754,19 @@ export const BookingFlow = ({
                                   {" – "}
                                   {formatTime(slot.endTime)}
                                 </span>
-                                <span className={`block text-xs ${slot.availableSeats === 0 ? "text-red-300" : isBookable ? "text-emerald-300" : "text-slate-400"}`}>
-                                  {slot.availableSeats} {slot.availableSeats === 1 ? "seat" : "seats"} available
-                                </span>
+                                {!isClosed && (
+                                  <span className={`block text-xs ${slot.availableSeats === 0 ? "text-red-300" : isBookable ? "text-emerald-300" : "text-slate-400"}`}>
+                                    {slot.availableSeats} {slot.availableSeats === 1 ? "seat" : "seats"} available
+                                    </span>
+                                )}
                               </span>
 
-                              {!isBookable && (
+                              {isClosed ? (
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-2.5 py-1 text-xs font-semibold text-rose-300">
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+                                  Closed
+                                </span>
+                              ) : !isBookable && (
                                 <span className="text-xs font-medium text-amber-300">
                                   Booking closed
                                 </span>
