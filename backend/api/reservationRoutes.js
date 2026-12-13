@@ -173,7 +173,7 @@ router.get('/:reservationId', ensureRole('employee'), async (req, res) => {
  * PATCH /api/reservations/:reservationId
  *
  * Hiker: updates their own reservation (slotId, partySize, requirements).
- * Employee: updates any confirmed reservation (slotId, partySize, requirements, allocation).
+ * Employee: updates any confirmed reservation (slotId, partySize, requirements).
  */
 router.patch('/:reservationId', async (req, res) => {
     const userId = req.user?.user_id;
@@ -187,7 +187,7 @@ router.patch('/:reservationId', async (req, res) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const { slotId, partySize, requirements, allocation } = req.body ?? {};
+    const { slotId, partySize, requirements } = req.body ?? {};
     const isEmployee = hasRole(req.user, 'employee');
 
     if (slotId !== undefined && (!Number.isInteger(slotId) || slotId <= 0)) {
@@ -214,16 +214,10 @@ router.patch('/:reservationId', async (req, res) => {
         }
     }
 
-    // The allocation (which table each person sits at) is decided by the employee only.
-    if (allocation !== undefined && (!isEmployee || !Array.isArray(allocation))) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
     if (
         slotId === undefined &&
         partySize === undefined &&
-        requirements === undefined &&
-        allocation === undefined
+        requirements === undefined
     ) {
         throw new BadRequestError('INVALID_INPUT');
     }
@@ -241,7 +235,7 @@ router.patch('/:reservationId', async (req, res) => {
     }
 
     const reservation = isEmployee
-        ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements, allocation })
+        ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements })
         : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
 
     // Notify the hiker only if the booking details have actually changed.

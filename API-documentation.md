@@ -603,67 +603,6 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `409 Conflict` — `SLOT_CLOSED`
 
-### PUT `/api/slots/:slotId/allocations`
-
-Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only for open slots and until the slot starts. A table cannot have more people than seats.
-Only confirmed reservations can be rearranged. Seats temporarily reserved for pending waiting list offers must be preserved and are included in the table capacity checks.
-
-- **Authentication:** required (role `employee`)
-- **Path parameter:** `slotId`
-- **Request body:** `reservations` is a non-empty array (at most 200 elements) with the final seating of each reservation to move. The reservations that are not listed stay where they are. Each element has:
-  - `reservationId` (positive integer, not repeated)
-  - `tables` (non-empty array of `tableId` and `seats`, with positive integers and no repeated `tableId`). The sum of `seats` must be equal to the `partySize` of the reservation, and the tables must be tables of the slot
-```json
-{
-  "reservations": [
-    {
-      "reservationId": 4,
-      "tables": [
-        { "tableId": 1, "seats": 2 },
-        { "tableId": 2, "seats": 4 },
-        { "tableId": 3, "seats": 2 }
-      ]
-    },
-    {
-      "reservationId": 5,
-      "tables": [
-        { "tableId": 1, "seats": 2 }
-      ]
-    }
-  ]
-}
-```
-
-- **Response:** `200 OK` — an object containing:
-  - `slotId`
-  - `changedReservationIds` (the reservations whose seating actually changed; the others are left untouched)
-  - `overbookedTables` (always empty, tables cannot be overbooked)
-  - `floor` (the updated floor of the slot, same content of `GET /api/slots/:slotId/floor`, so no other call is needed)
-```json
-{
-  "slotId": 2,
-  "changedReservationIds": [4, 5],
-  "overbookedTables": [],
-  "floor": { "slot": { }, "tables": [ ], "reservations": [ ] }
-}
-```
-
-An email with the updated details (including the tables) is sent to each registered hiker whose reservation changed. Guests have no email: nothing is sent.
-
-- **Errors:**
-  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`, `reservations` empty, too long or malformed, repeated `reservationId`, invalid or repeated `tableId`, invalid `seats`)
-  - `400 Bad Request` — `TABLE_NOT_IN_SLOT` (a table does not belong to the slot)
-  - `400 Bad Request` — `ALLOCATION_MISMATCH` (the seats do not sum to the `partySize` of the reservation)
-  - `400 Bad Request` — `RESERVATION_NOT_IN_SLOT`
-  - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN`
-  - `404 Not Found` — `SLOT_NOT_FOUND`
-  - `404 Not Found` — `RESERVATION_NOT_FOUND`
-  - `409 Conflict` — `SLOT_ALREADY_STARTED`
-  - `409 Conflict` — `SLOT_CLOSED` (the slot has been closed)
-  - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
-
 ### DELETE `/api/slots/:slotId/menu`
 
 Removes the menu of a slot that has not started yet.
@@ -691,7 +630,7 @@ After the transaction commits, a cancellation email is sent to each registered h
 
 No email is sent for temporary guests, waiting list reservations, pending offers or already cancelled reservations. Email failures are logged and do not affect the slot closure.
 
-A closed slot cannot be booked, joined through the waiting list, or chosen as the target slot of a reservation change. Its menu and seating allocations cannot be changed (`SLOT_CLOSED`).
+A closed slot cannot be booked, joined through the waiting list, or chosen as the target slot of a reservation change. Its menu cannot be changed (`SLOT_CLOSED`).
 
 No new waiting list offers are generated for closed slots. Closed slots are excluded from the public Meals page.
 
@@ -771,7 +710,7 @@ An offer is valid for at most 6 hours and cannot remain valid beyond the beginni
 - A background job runs every minute (more often with `WAITING_LIST_TIME_SCALE > 1`) and, in a single transaction:
   1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
   2. cancels the expired offers (status `cancelled`, seats released);
-  3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`). Closed slots are excluded from waiting list processing.
+  3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves. Closed slots are excluded from waiting list processing.
   After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
 
 ### GET `/api/reservations`
@@ -1216,27 +1155,23 @@ If the modification releases seats by reducing the party size or moving the rese
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
-The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies, choose the tables.
+The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies.
 
 If the modification releases seats by reducing the party size or moving the reservation to another slot, the waiting list of the original slot is automatically processed within the same transaction.
 
-Seats temporarily reserved for pending waiting list offers cannot be used when modifying the allocation of a confirmed reservation.
+People cannot be moved to other tables by hand: any change of `slotId` or `partySize` is treated as a new booking, so the seats are released and the whole party is seated again with the usual algorithm, possibly at other tables. Seats temporarily reserved for pending waiting list offers cannot be used.
 
 - **Authentication:** required (role `employee`).
 - **Differences from the hiker:**
   - no ownership check and no 48 hours limit;
   - `slotId` can be changed without the 48 hours limit;
-  - the optional `allocation` field is accepted;
   - the response is the full detail of the reservation (same as `GET /api/reservations/:reservationId`) plus `overbookedTables`.
-- **Request body:** at least one of `slotId`, `partySize`, `requirements`, `allocation`.
+- **Request body:** at least one of `slotId`, `partySize`, `requirements`.
   - `slotId` (positive integer): moves the reservation to another slot that has not started yet (the registered hiker must not already have a `confirmed`, `waiting` or `offered` reservation in the target slot).
   - `partySize` (positive integer)
   - `requirements` (`add`, `update`, `remove`, same format and rules of the hiker). The people with requirements cannot exceed the new `partySize`.
-  - `allocation` (optional): the final seating of the whole party, an array of `tableId` and `seats`. The sum of `seats` must be equal to the new `partySize`, and the tables must belong to the slot.
-- **Tables when `allocation` is not given:**
-  - `slotId` changed: the whole party is seated automatically in the new slot (`NO_AVAILABILITY` if it does not fit). To choose specific tables, pass `allocation`.
-  - `partySize` increased (same slot): the new people take, in order, the free seats of the tables where the party is already seated, then the free seats of the other tables (`NO_AVAILABILITY` if there are not enough). To seat them somewhere else, use `allocation`.
-  - `partySize` decreased (same slot): the seats are removed automatically only if the party is seated at a single table, otherwise `allocation` is required (`ALLOCATION_REQUIRED`).
+- **Tables:**
+  - `slotId` or `partySize` changed: the whole party is seated again automatically (`NO_AVAILABILITY` if it does not fit).
   - `slotId` and `partySize` unchanged: the tables do not change.
 - **All the changes are atomic:** if something fails, nothing is changed.
 ```json
@@ -1248,12 +1183,7 @@ Seats temporarily reserved for pending waiting list offers cannot be used when m
       { "peopleCount": 1, "description": "celiac", "isAllergy": true }
     ],
     "remove": [3]
-  },
-  "allocation": [
-    { "tableId": 1, "seats": 4 },
-    { "tableId": 2, "seats": 4 },
-    { "tableId": 3, "seats": 1 }
-  ]
+  }
 }
 ```
 
@@ -1292,10 +1222,7 @@ Seats temporarily reserved for pending waiting list offers cannot be used when m
 An email with the updated details (including the tables) is sent to the registered hiker. Guests have no email: nothing is sent.
 
 - **Errors:**
-  - `400 Bad Request` — `INVALID_INPUT` (no field, invalid values, `allocation` sent by a non-employee, requirements covering more people than the party)
-  - `400 Bad Request` — `ALLOCATION_REQUIRED` (party reduced in the same slot and seated at more than one table, without `allocation`)
-  - `400 Bad Request` — `ALLOCATION_MISMATCH` (the seats of `allocation` do not sum to the new `partySize`)
-  - `400 Bad Request` — `TABLE_NOT_IN_SLOT`
+  - `400 Bad Request` — `INVALID_INPUT` (no field, invalid values, requirements covering more people than the party)
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `404 Not Found` — `SLOT_NOT_FOUND` (target slotId does not exist)
@@ -1305,7 +1232,7 @@ An email with the updated details (including the tables) is sent to the register
   - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
   - `409 Conflict` — `SLOT_CLOSED` (the target slotId is closed)
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed, waiting or offered reservation in the target slot)
-  - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
+  - `409 Conflict` — `NO_AVAILABILITY` (the party does not fit in the slot)
   - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
 
 ### DELETE `/api/reservations/:reservationId`

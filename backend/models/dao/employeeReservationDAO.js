@@ -6,7 +6,6 @@ import { processWaitingList } from './waitingListDAO.js';
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
-import { isId } from '../../utils/validator.js';
 
 //The employee cannot put more people at a table than it has seats
 export const ALLOW_OVERBOOKING = false;
@@ -39,56 +38,6 @@ const loadSlotTables = (slotId, connection) => dbAll(`
     ORDER BY t.table_id
 `, [slotId], connection);
 
-const loadCurrentAllocation = (reservationId, connection) => dbAll(`
-    SELECT st.slot_table_id AS slotTableId, st.table_id AS tableId, rt.allocated_seats AS seats
-    FROM reservation_table rt
-    JOIN slot_tables st ON st.slot_table_id = rt.slot_table_id
-    WHERE rt.reservation_id = ?
-    ORDER BY st.table_id
-`, [reservationId], connection);
-
-/**
- * Validates [{ tableId, seats }] and maps it to the tables of the slot.
- * Tables not in the slot cannot be used (tables cannot be added to a slot with reservations).
- */
-const normalizeAllocation = (tables, slotTables) => {
-    if (!Array.isArray(tables) || tables.length === 0) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    const byTableId = new Map(slotTables.map(table => [table.tableId, table]));
-    const seen = new Set();
-
-    return tables.map(entry => {
-        if (!isId(entry?.tableId) || !isId(entry?.seats) || seen.has(entry.tableId)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-        seen.add(entry.tableId);
-
-        const slotTable = byTableId.get(entry.tableId);
-        if (!slotTable) {
-            throw new BadRequestError('TABLE_NOT_IN_SLOT');
-        }
-        return { slotTableId: slotTable.slotTableId, tableId: entry.tableId, seats: entry.seats };
-    });
-};
-
-const totalSeats = allocation => allocation.reduce((sum, entry) => sum + entry.seats, 0);
-
-const allocationKey = allocation =>
-    allocation.map(entry => `${entry.tableId}:${entry.seats}`).sort().join('|');
-
-const replaceAllocation = async (reservationId, allocation, connection) => {
-    await dbRun('DELETE FROM reservation_table WHERE reservation_id = ?', [reservationId], connection);
-
-    for (const entry of allocation) {
-        await dbRun(`
-            INSERT INTO reservation_table (reservation_id, slot_table_id, allocated_seats)
-            VALUES (?, ?, ?)
-        `, [reservationId, entry.slotTableId, entry.seats], connection);
-    }
-};
-
 /**
  * Final check of the slot, after all the changes: returns the overbooked tables,
  * or throws if overbooking is not allowed.
@@ -108,37 +57,6 @@ const checkCapacity = async (slotId, connection) => {
         throw new ConflictError('TABLE_OVERBOOKED');
     }
     return overbooked;
-};
-
-/**
- * Seats `extra` more people using the current tables of the reservation first,
- * then the other tables with free seats (by table id).
- */
-const extendAllocation = (current, slotTables, extra) => {
-    const result = new Map(current.map(entry => [entry.tableId, { ...entry }]));
-    let remaining = extra;
-
-    const ordered = [...slotTables].sort((a, b) =>
-        (Number(result.has(b.tableId)) - Number(result.has(a.tableId))) || (a.tableId - b.tableId));
-
-    for (const table of ordered) {
-        if (remaining === 0) break;
-
-        const free = table.seats - table.occupied - table.temporarilyReserved;
-        if (free <= 0) continue;
-
-        const added = Math.min(free, remaining);
-        const entry = result.get(table.tableId)
-            ?? { slotTableId: table.slotTableId, tableId: table.tableId, seats: 0 };
-        entry.seats += added;
-        result.set(table.tableId, entry);
-        remaining -= added;
-    }
-
-    if (remaining > 0) {
-        throw new ConflictError('NO_AVAILABILITY');
-    }
-    return [...result.values()];
 };
 
 /**
@@ -456,18 +374,13 @@ export const getSlotFloor = async slotId => {
 /* ---------- writes ---------- */
 
 /**
- * Employee update of a confirmed reservation: slot, party size, requirements and/or tables.
+ * Employee update of a confirmed reservation: slot, party size and/or requirements.
  *
- * - slotId (optional): moves the reservation to another slot; the people are seated
- *   again in the new slot (automatically, or as given by allocation)
- * - allocation (optional, [{ tableId, seats }]): final seating in the (new) slot,
- *   must sum to the new party size
- * - party size increased without allocation: the new people take the free seats
- *   (NO_AVAILABILITY if there are not enough)
- * - party size decreased without allocation: automatic only if the party is at a single
- *   table, otherwise the employee chooses (ALLOCATION_REQUIRED)
+ * Any change of slot or party size is treated as a new booking (#48, #60): the seats are
+ * released and the usual algorithm seats the whole party again, possibly at other tables
+ * (NO_AVAILABILITY if it does not fit). People cannot be moved to other tables by hand.
  */
-export const employeeUpdateReservation = async (reservationId, { slotId, partySize, requirements, allocation }) => {
+export const employeeUpdateReservation = async (reservationId, { slotId, partySize, requirements }) => {
     const operations = requirements === undefined ? null : validateRequirementOperations(requirements);
 
     return inTransaction(async connection => {
@@ -479,45 +392,27 @@ export const employeeUpdateReservation = async (reservationId, { slotId, partySi
             await checkTargetSlot(reservation, newSlotId, connection);
         }
 
-        const slotTables = await loadSlotTables(newSlotId, connection);
         const newPartySize = partySize ?? reservation.partySize;
 
         await applyRequirements(reservationId, operations, newPartySize, connection);
 
-        const current = await loadCurrentAllocation(reservationId, connection);
-        let finalAllocation = null;
+        if (slotChanged || newPartySize !== reservation.partySize) {
+            await dbRun('DELETE FROM reservation_table WHERE reservation_id = ?', [reservationId], connection);
 
-        if (allocation !== undefined) {
-            finalAllocation = normalizeAllocation(allocation, slotTables);
-            if (totalSeats(finalAllocation) !== newPartySize) {
-                throw new BadRequestError('ALLOCATION_MISMATCH');
-            }
-        } else if (slotChanged) {
-            // new slot: the whole party is seated again with the usual algorithm
             const automatic = await checkAvailability(newSlotId, newPartySize, connection);
             if (!automatic.available) {
                 throw new ConflictError('NO_AVAILABILITY');
             }
-            finalAllocation = automatic.tableAllocation.map(table => ({
-                slotTableId: table.slotTableId,
-                tableId: table.tableId,
-                seats: table.allocatedSeats
-            }));
-        } else if (newPartySize > reservation.partySize) {
-            finalAllocation = extendAllocation(current, slotTables, newPartySize - reservation.partySize);
-        } else if (newPartySize < reservation.partySize) {
-            if (current.length !== 1) {
-                throw new BadRequestError('ALLOCATION_REQUIRED');
-            }
-            finalAllocation = [{ ...current[0], seats: newPartySize }];
-        }
 
-        if (slotChanged || newPartySize !== reservation.partySize) {
+            for (const table of automatic.tableAllocation) {
+                await dbRun(`
+                    INSERT INTO reservation_table (reservation_id, slot_table_id, allocated_seats)
+                    VALUES (?, ?, ?)
+                `, [reservationId, table.slotTableId, table.allocatedSeats], connection);
+            }
+
             await dbRun('UPDATE reservations SET slot_id = ?, party_size = ? WHERE reservation_id = ?',
                 [newSlotId, newPartySize, reservationId], connection);
-        }
-        if (finalAllocation) {
-            await replaceAllocation(reservationId, finalAllocation, connection);
         }
 
         const overbookedTables = await checkCapacity(newSlotId, connection);
@@ -533,76 +428,3 @@ export const employeeUpdateReservation = async (reservationId, { slotId, partySi
         return { ...detail, overbookedTables };
     });
 };
-
-/**
- * Rearranges people across the tables of a slot in one transaction.
- *
- * moves: [{ reservationId, tables: [{ tableId, seats }] }] is the FINAL seating of the
- * listed reservations (the others stay where they are). Capacity is checked only at the
- * end, so a group can take the seats another group frees in the same request.
- *
- * Returns the ids of the reservations whose seating actually changed.
- */
-export const rearrangeSlotAllocations = (slotId, moves) => inTransaction(async connection => {
-    const slot = await dbGet(`
-        SELECT
-            slot_id,
-            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
-            is_open AS isOpen
-        FROM slots
-        WHERE slot_id = ?
-    `, [slotId], connection);
-
-    if (!slot) {
-        throw new NotFoundError('SLOT_NOT_FOUND');
-    }
-
-    if (!slot.isOpen) {
-        throw new ConflictError('SLOT_CLOSED');
-    }
-
-    if (slot.secondsUntilStart <= 0) {
-        throw new ConflictError('SLOT_ALREADY_STARTED');
-    }
-
-    const reservationIds = moves.map(move => move.reservationId);
-    if (new Set(reservationIds).size !== reservationIds.length) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    const slotTables = await loadSlotTables(slotId, connection);
-    const changedReservationIds = [];
-
-    for (const move of moves) {
-        const reservation = await dbGet(`
-            SELECT reservation_id, slot_id, party_size, status
-            FROM reservations
-            WHERE reservation_id = ?
-        `, [move.reservationId], connection);
-
-        if (!reservation) {
-            throw new NotFoundError('RESERVATION_NOT_FOUND');
-        }
-        if (reservation.slot_id !== slotId) {
-            throw new BadRequestError('RESERVATION_NOT_IN_SLOT');
-        }
-        if (reservation.status !== 'confirmed') {
-            throw new ConflictError('RESERVATION_NOT_EDITABLE');
-        }
-
-        const allocation = normalizeAllocation(move.tables, slotTables);
-        if (totalSeats(allocation) !== reservation.party_size) {
-            throw new BadRequestError('ALLOCATION_MISMATCH');
-        }
-
-        const current = await loadCurrentAllocation(move.reservationId, connection);
-        if (allocationKey(current) !== allocationKey(allocation)) {
-            await replaceAllocation(move.reservationId, allocation, connection);
-            changedReservationIds.push(move.reservationId);
-        }
-    }
-
-    const overbookedTables = await checkCapacity(slotId, connection);
-
-    return { slotId, changedReservationIds, overbookedTables };
-});
