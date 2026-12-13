@@ -673,6 +673,31 @@ Returns which reservations will be affected if the slot is closed. This is used 
 - **Path parameter:** `slotId`
 - **Request body:** none
 - **Response:** `200 OK`
+```json
+{
+  "slotId": 12,
+  "affectedReservations": [
+    {
+      "reservationId": 41,
+      "slotId": 12,
+      "userId": 3,
+      "partySize": 2,
+      "status": "confirmed",
+      "createdAt": "2026-12-10T08:15:00.000Z"
+    },
+    {
+      "reservationId": 45,
+      "slotId": 12,
+      "userId": null,
+      "partySize": 4,
+      "status": "waiting",
+      "createdAt": "2026-12-11T17:40:12.000Z"
+    }
+  ],
+  "count": 2,
+  "message": "These are the reservations that will be affected if the slot is closed."
+}
+```
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
   - `401 Unauthorized` — `UNAUTHORIZED`
