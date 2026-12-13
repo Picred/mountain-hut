@@ -52,7 +52,7 @@ const getJson = async (url, cookie) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-function insertHike({ email = ANNA, departure = fromNow(-4), arrival = fromNow(-0.25), status = 'scheduled', partySize = 1, passages = [], members = [] } = {}) {
+function insertHike({ email = ANNA, departure = fromNow(-4), arrival = fromNow(-3), status = 'scheduled', partySize = 1, passages = [], members = [] } = {}) {
   const { lastInsertRowid } = db.prepare(
     `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
      VALUES (?, 'Monte Viso', 'Via the Chiaretto lake', ?, ?, ?, ?)`,
@@ -73,6 +73,7 @@ beforeAll(async () => {
   const dbPath = path.join(tmpDir, 'test.sqlite');
   execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
   db = new DatabaseSync(dbPath, { timeout: 5000 });
+  db.exec('PRAGMA busy_timeout = 5000');
   db.prepare("UPDATE hikes SET status = 'returned' WHERE hike_id = ?").run(OVERDUE_SEED_HIKE);
   server = await startServer(dbPath);
 }, 20000);
@@ -108,12 +109,12 @@ describe('Overdue hikes e2e (warden only)', () => {
 
   it('lists overdue scheduled hikes ordered by expectedArrival with latest alert info, excluding non-overdue/returned/cancelled', async () => {
     const cookie = await loginAs(JULIA);
-    const later = insertHike({ email: ANNA, arrival: fromNow(-0.1) });
-    const sooner = insertHike({ email: BRUNO, arrival: fromNow(-0.5) });
+    const later = insertHike({ email: ANNA, arrival: fromNow(-2.1) });
+    const sooner = insertHike({ email: BRUNO, arrival: fromNow(-2.5) });
     insertAlert(later, 1, fromNow(-0.2), fromNow(-0.2));
     insertAlert(later, 2, fromNow(-0.05), fromNow(-0.05));
 
-    insertHike({ arrival: fromNow(2) }); // not overdue
+    insertHike({ arrival: fromNow(-1) }); // late, but not missing yet (MH-24: 2 hours)
     insertHike({ status: 'returned' });
     insertHike({ status: 'cancelled' });
 
@@ -156,9 +157,9 @@ describe('Overdue hikes e2e (warden only)', () => {
     expect((await getJson('/api/hikes/abc', cookie)).status).toBe(400);
     expect((await getJson('/api/hikes/999999', cookie)).status).toBe(404);
 
-    const futureHike = insertHike({ arrival: fromNow(2) });
+    const lateHike = insertHike({ arrival: fromNow(-1) });
     const returnedHike = insertHike({ status: 'returned' });
-    expect((await getJson(`/api/hikes/${futureHike}`, cookie)).body.error).toBe('HIKE_NOT_OVERDUE');
+    expect((await getJson(`/api/hikes/${lateHike}`, cookie)).body.error).toBe('HIKE_NOT_OVERDUE');
     expect((await getJson(`/api/hikes/${returnedHike}`, cookie)).body.error).toBe('HIKE_NOT_OVERDUE');
   });
 });

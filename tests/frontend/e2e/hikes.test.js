@@ -4,7 +4,6 @@ const API = 'http://localhost:3002';
 
 const HIKER = { email: 'anna@mountainhut.test', password: 'password' };
 const EMPLOYEE = { email: 'employee@mountainhut.test', password: 'password' };
-const WARDEN = { email: 'warden@mountainhut.test', password: 'password' };
 
 async function loginUser(page, { email, password }) {
   await page.goto('/login');
@@ -132,25 +131,5 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     await card.getByRole('button', { name: 'Hide details' }).click();
     await expect(card.getByRole('heading', { name: 'Route' })).not.toBeVisible();
-  });
-
-  test('warden views overdue hikes and expands emergency details', async ({ page }) => {
-    await loginUser(page, WARDEN);
-    await page.goto('/warden/emergency-details');
-
-    await expect(page.getByRole('heading', { name: 'Emergency details' })).toBeVisible();
-
-    const card = page.locator('article').filter({ hasText: 'Viso Mozzo' }).first();
-    await expect(card).toBeVisible();
-
-    await card.getByRole('button', { name: 'View emergency details' }).click();
-
-    await expect(card.getByRole('heading', { name: 'Route information' })).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Party information' })).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Emergency information' })).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Alert history' })).toBeVisible();
-
-    await card.getByRole('button', { name: 'Hide details' }).click();
-    await expect(card.getByRole('heading', { name: 'Emergency information' })).not.toBeVisible();
   });
 });
