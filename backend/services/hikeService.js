@@ -1,9 +1,11 @@
 import { getHikeTemplates } from '../models/dao/hikeTemplateDAO.js';
 import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
-         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker } from '../models/dao/hikeDAO.js';
+         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker, getReturnedMissingHikes,
+         getHikeOfHiker, updateHikeParty } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
-import { MAX_ALERTS, lateCutoffIso } from '../utils/missingHikeRules.js';
+import { MAX_ALERTS, lateCutoffIso, overdueCutoffIso, returnedNoticeSinceIso } from '../utils/missingHikeRules.js';
+import { sendHikerReturnedEmail } from './missingHikeJob.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
 export const isValidMember = (member) =>
@@ -12,6 +14,29 @@ export const isValidMember = (member) =>
     !Array.isArray(member) &&
     isNonEmptyString(member.name) &&
     (member.phone == null || isNonEmptyString(member.phone));
+
+/**
+ * Checks the party of a hike and returns it normalized: partySize people, and the members are
+ * the other people of the party, some or all of them (none too), because the hiker who registers
+ * the hike is the point of contact.
+ */
+const parseParty = (partySize, members) => {
+    if (!isPositiveInt(partySize) || !Array.isArray(members) || members.some(member => !isValidMember(member))) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    if (members.length > partySize - 1) {
+        throw new BadRequestError('PARTY_SIZE_MISMATCH');
+    }
+
+    return {
+        partySize,
+        members: members.map(member => ({
+            name: member.name.trim(),
+            phone: member.phone == null ? null : member.phone.trim()
+        }))
+    };
+};
 
 export const registerHike = async (userId, data) => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -63,27 +88,34 @@ export const registerHike = async (userId, data) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    // the other people of the party, some or all of them (none too): the hiker who registers the hike is the point of contact
-    if (!Array.isArray(members) || members.some(member => !isValidMember(member))) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    if (members.length > partySize - 1) {
-        throw new BadRequestError('PARTY_SIZE_MISMATCH');
-    }
+    const party = parseParty(partySize, members);
 
     return await createHike(userId, {
         destination: destination.trim(),
         route: route.trim(),
         scheduledDeparture: new Date(departureTime).toISOString(),
         expectedArrival: new Date(arrivalTime).toISOString(),
-        partySize,
         passages: passages.map(passage => passage.trim()),
-        members: members.map(member => ({
-            name: member.name.trim(),
-            phone: member.phone == null ? null : member.phone.trim()
-        }))
+        ...party
     });
+};
+
+/**
+ * Replaces the party of a hike of the hiker (MH-23): the same rules of the registration,
+ * until the hike starts. Returns the updated hike.
+ */
+export const updateParty = async (userId, hikeId, data) => {
+    const id = parseId(hikeId);
+
+    if (!isId(id) || !data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const { partySize = 1, members = [] } = data;
+
+    await updateHikeParty(userId, id, parseParty(partySize, members));
+
+    return await getHikeOfHiker(userId, id);
 };
 
 // Predefined hikes to choose from when registering a hike
@@ -108,8 +140,20 @@ export const confirmArrival = async (userId, hikeId) => {
         !Number.isInteger(Number(hikeId)) || Number(hikeId) < 1) {
         throw new BadRequestError("INVALID_INPUT")
     }
-    return await confirmSafeArrival(Number(userId), Number(hikeId));
+    const confirmed = await confirmSafeArrival(Number(userId), Number(hikeId));
+
+    // if the hiker was considered missing, the wardens are told that the emergency is solved
+    // (not awaited: the hiker does not wait for the email)
+    if (confirmed.status === 'returned') {
+        void sendHikerReturnedEmail(confirmed.hikeId);
+    }
+
+    return confirmed;
 }
+
+// Missing hikers who confirmed the safe arrival recently, for the pop-up of the staff
+export const listReturnedMissingHikes = async () =>
+    await getReturnedMissingHikes({ sinceIso: returnedNoticeSinceIso() });
 
 
 // Hikes of the hiker late by more than 30 minutes and not confirmed yet, for the pop-up
@@ -127,9 +171,9 @@ export const listHikersHikes = async (userId) => {
     return await getHikersHikes(Number(userId));
 }
 
-// Hikes with the expected return time passed, also those without alerts yet
+// Overdue hikes, as missing in MH-24: 2 hours after the expected return time, also those without alerts yet
 export const listOverdueHikes = async () => {
-    const hikes = await getOverdueHikes();
+    const hikes = await getOverdueHikes(overdueCutoffIso());
 
     return hikes.map(hike => ({ ...hike, totalAlerts: MAX_ALERTS }));
 };
@@ -142,7 +186,7 @@ export const getOverdueHike = async (hikeId) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const hike = await getOverdueHikeDetail(id);
+    const hike = await getOverdueHikeDetail(id, overdueCutoffIso());
 
     return { ...hike, totalAlerts: MAX_ALERTS };
 };

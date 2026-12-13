@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
 import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
-         listOverdueHikes, getOverdueHike, listLateHikes } from '../services/hikeService.js';
+         listOverdueHikes, getOverdueHike, listLateHikes, listReturnedMissingHikes, updateParty } from '../services/hikeService.js';
 
 const router = Router();
 
@@ -25,6 +25,18 @@ router.get('/active', ensureRole('employee'), async (req, res) => {
  */
 router.get('/missing', ensureRole('employee'), async (req, res) => {
     const hikes = await listMissingHikes();
+
+    return res.status(200).json(hikes);
+});
+
+/**
+ * GET /api/hikes/returned
+ *
+ * Allows an employee to see the hikers considered missing who confirmed the safe arrival
+ * in the last 24 hours. The web application asks for it to show the pop-up.
+ */
+router.get('/returned', ensureRole('employee'), async (req, res) => {
+    const hikes = await listReturnedMissingHikes();
 
     return res.status(200).json(hikes);
 });
@@ -68,6 +80,17 @@ router.put('/:hikeId/confirm-arrival',ensureRole('hiker'), async (req,res) => {
 })
 
 /**
+ * PUT /api/hikes/:hikeId/party
+ *
+ * Allows a hiker to change the party (size and members) of their hike until it starts (MH-23).
+ */
+router.put('/:hikeId/party', ensureRole('hiker'), async (req, res) => {
+    const hike = await updateParty(req.user.user_id, req.params.hikeId, req.body);
+
+    return res.status(200).json(hike);
+});
+
+/**
  * GET /api/hikes
  */
 
@@ -92,8 +115,8 @@ router.get('/late', ensureRole('hiker'), async (req, res) => {
 /**
  * GET /api/hikes/overdue
  *
- * Allows the warden to see the hikes whose expected return time has passed
- * (with or without alerts), to open their details.
+ * Allows the warden to see the overdue hikes (2 hours after the expected return
+ * time, as missing in MH-24, with or without alerts), to open their details.
  */
 router.get('/overdue', ensureRole('warden'), async (req, res) => {
     const hikes = await listOverdueHikes();

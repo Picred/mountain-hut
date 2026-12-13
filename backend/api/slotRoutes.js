@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
-import { getSlotFloor, rearrangeSlotAllocations } from '../models/dao/employeeReservationDAO.js';
-import { sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
-import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
+import { getSlotFloor } from '../models/dao/employeeReservationDAO.js';
+import { sendCancellationConfirmation } from '../services/confirmation.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
     getSlotsByDate,
@@ -18,6 +17,7 @@ import { checkAvailability } from '../models/dao/reservationDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import NotFoundError from '../models/errors/NotFoundError.js';
 import { isString, isValidDate, isId, parseId } from '../utils/validator.js';
+import { getAffectedReservations } from '../services/affectedReservations.js';
 
 
 dayjs.extend(customParseFormat);
@@ -54,8 +54,8 @@ router.get('/', async (req, res) => {
 /**
  * GET /api/slots/meals?date=YYYY-MM-DD
  *
- * Public endpoint: returns meal times and menus for bookable slots
- * (filtered by date if provided, otherwise all upcoming slots from today).
+ * Public endpoint: returns meal times and menus of the slots with at least
+ * one table on the given date (required).
  */
 router.get('/meals', async (req, res) => {
     const { date } = req.query;
@@ -182,8 +182,6 @@ router.delete('/:slotId/menu', employeeOnly, async (req, res) => {
     return res.status(204).end();
 });
 
-const MAX_MOVES_PER_REQUEST = 200;
-
 /**
  * GET /api/slots/:slotId/floor
  *
@@ -199,65 +197,6 @@ router.get('/:slotId/floor', employeeOnly, async (req, res) => {
     }
 
     return res.status(200).json(await getSlotFloor(slotId));
-});
-
-/**
- * PUT /api/slots/:slotId/allocations
- *
- * Employee only: rearranges people across tables, all or nothing.
- * Body: { reservations: [{ reservationId, tables: [{ tableId, seats }] }] }
- * Each item is the FINAL seating of that reservation; the ones not listed do not move.
- */
-router.put('/:slotId/allocations', employeeOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
-    const moves = req.body?.reservations;
-
-    if (
-        !isId(slotId) ||
-        !Array.isArray(moves) ||
-        moves.length === 0 ||
-        moves.length > MAX_MOVES_PER_REQUEST ||
-        !moves.every(move => isId(move?.reservationId) && Array.isArray(move?.tables))
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    // Retrieve the previous booking details for each affected reservation.
-    const previousBookings = new Map();
-
-    for (const move of moves) {
-        const reservationId = move?.reservationId;
-
-        if (!Number.isInteger(reservationId) || reservationId <= 0) continue;
-
-        if (previousBookings.has(reservationId)) continue
-
-        try {
-            previousBookings.set(
-                reservationId,
-                await getBookingConfirmationData(reservationId)
-            );
-        } catch (err) {
-            console.error(
-                `[mail] previous details of reservation ${reservationId} not retrieved:`,
-                err.message
-            );
-        }
-    }
-
-    const result = await rearrangeSlotAllocations(slotId, moves);
-
-    // Notify only the hikers whose table allocation has changed.
-    for (const reservationId of result.changedReservationIds) {
-        void sendChangesConfirmation(
-            reservationId,
-            previousBookings.get(reservationId),
-            true
-        );
-    }
-
-    // The new floor is returned so the frontend does not need another call.
-    return res.status(200).json({ ...result, floor: await getSlotFloor(slotId) });
 });
 
 /**
@@ -284,6 +223,29 @@ router.put('/:slotId/close', wardenOnly, async (req, res) => {
     }
 
     return res.sendStatus(204);
+});
+
+
+/**
+ * GET /:slotId/affected-reservations
+ *
+ * Returns which reservations will be affected if the slot is closed.
+ * This is used by wardens to see the impact before proceeding with closure.
+ *
+ * Returns a list of reservation IDs and details that will be cancelled
+ * when the slot is closed.
+ */
+router.get('/:slotId/affected-reservations', wardenOnly, async (req, res) => {
+    const slotId = parseId(req.params.slotId);
+
+    const affectedReservations = await getAffectedReservations(slotId);
+
+    return res.status(200).json({
+        slotId,
+        affectedReservations,
+        count: affectedReservations.length,
+        message: 'These are the reservations that will be affected if the slot is closed.'
+    });
 });
 
 export default router;
