@@ -681,6 +681,18 @@ No new waiting list offers are generated for closed slots. Closed slots are excl
 - **Authentication:** required (role `warden`)
 - **Path parameter:** `slotId`
 - **Request body:** none
+- **Response:** `200 OK`
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `401 Unauthorized` — `UNAUTHORIZED`
+
+
+### GET /api/slots/:slodId/affected-reservations
+Returns which reservations will be affected if the slot is closed. This is used by wardens to see the impact before proceeding with closure. Returns a list of reservation IDs and details that will be cancelled when the slot is closed.
+
+- **Authentication:** required (role `warden`)
+- **Path parameter:** `slotId`
+- **Request body:** none
 - **Response:** `204 No Content`
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
