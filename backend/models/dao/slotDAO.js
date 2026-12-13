@@ -190,3 +190,23 @@ export const closeSlot = (slotId) => inTransaction(async connection => {
 
     return confirmedReservations.map(row => row.reservationId);
 });
+
+/**
+ * Retrieves all active reservations for a slot that would be affected
+ * if the slot were to be closed. This is used to show the warden which
+ * bookings will be impacted before proceeding with the closure.
+ *
+ * Returns reservation IDs and basic details that can be displayed to the warden.
+ */
+export const listAffectedReservationsBySlotId = (slotId) => dbAll(`
+    SELECT reservation_id AS reservationId,
+           slot_id AS slotId,
+           user_id AS userId,
+           party_size AS partySize,
+           status,
+           created_at AS createdAt
+    FROM reservations
+    WHERE slot_id = ?
+        AND status IN ('confirmed', 'waiting', 'offered')
+    ORDER BY created_at
+`, [slotId]);
