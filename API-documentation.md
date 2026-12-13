@@ -165,8 +165,8 @@ Retrieves the booking slots for the specified date including just the slots with
   - `startTime`
   - `endTime`
   - `availableSeats` (total seats from assigned tables minus seats allocated to confirmed reservations and pending waiting list offers)
-  - `bookingAllowed`
-  - `restrictionReason`
+  - `bookingAllowed` (`false` if the slot is closed or too close to its start)
+  - `restrictionReason` (`null` if booking is allowed, otherwise `Slot closed`, `Less than 2 hours` or, for an employee, `Already started`)
 - **Errors:**
   - `400 Bad Request` — `INVALID_DATE` (missing or invalid date).
 
@@ -181,6 +181,7 @@ Retrieves all the slots ordered by start time.
   - `startAt`
   - `endAt`
   - `menu` (text, `null` if not defined, see MH-10)
+  - `isOpen` (boolean, `false` if the slot has been closed)
   - `hasTables`
   - `totalSeats`
   - `bookedSeats` (seats allocated to confirmed reservations)
@@ -198,6 +199,7 @@ Only confirmed reservations contribute to the occupancy percentage. Pending wait
     "startAt": "2026-11-02T11:00:00.000Z",
     "endAt": "2026-11-02T12:00:00.000Z",
     "menu": "**Lunch menu**\n- Polenta\n- Apple strudel",
+    "isOpen": true,
     "hasTables": true,
     "totalSeats": 8,
     "bookedSeats": 3,
@@ -230,6 +232,7 @@ Only confirmed reservations contribute to the occupancy percentage. Pending wait
     "startAt": "2026-11-02T12:00:00.000Z",
     "endAt": "2026-11-02T13:00:00.000Z",
     "menu": null,
+    "isOpen": true,
     "hasTables": false,
     "totalSeats": 0,
     "bookedSeats": 0,
@@ -249,7 +252,7 @@ Only confirmed reservations contribute to the occupancy percentage. Pending wait
 
 ### GET `/api/slots/:slotId/availability?partySize=N`
 
-Checks whether a party fits in the slot (free seats and table layout, at least 2 hours before it starts) and how it would be split over the tables.
+Checks whether a party fits in an open slot (free seats and table layout, at least 2 hours before it starts for hikers, or until it starts for employees) and how it would be split over the tables.
 
 - **Authentication:** not required (public).
 - **Path parameter:** `slotId` (positive integer), from `GET /api/slots?date=YYYY-MM-DD`.
@@ -269,7 +272,7 @@ Checks whether a party fits in the slot (free seats and table layout, at least 2
 }
 ```
 
-If the party does not fit, `available` is `false` and `tableAllocation` is empty.
+If the party does not fit, the slot is closed or the booking deadline has passed, `available` is `false` and `tableAllocation` is empty.
 
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId` or `partySize`)
@@ -323,7 +326,7 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
 - **Authentication:** required (role `employee`)
 - **Path parameter:** `slotId`
 - **Response:** `200 OK` — an object containing:
-  - `slot` (`slotId`, `startAt`, `endAt`, `menu`)
+  - `slot` (`slotId`, `startAt`, `endAt`, `menu`, `isOpen` — boolean, `false` if the slot has been closed)
   - `tables` (all the tables of the slot, ordered by `tableId`), each with:
     - `tableId`, `code`, `seats`
     - `bookedSeats` (seats allocated to confirmed reservations)
@@ -345,13 +348,16 @@ Retrieves, in a single call, everything needed to draw the floor map of a slot: 
 
 Pending offers must be visually distinguished from confirmed reservations. Their seats are temporarily reserved and cannot be assigned to other reservations. Waiting and offered reservations cannot be edited by the employee.
 
+Closed slots can still be retrieved, but their reservations have been cancelled and their table allocations released. The frontend uses `isOpen` to prevent further seating and reservation changes.
+
 ```json
 {
   "slot": {
     "slotId": 2,
     "startAt": "2026-11-29T12:00:00.000Z",
     "endAt": "2026-11-29T13:00:00.000Z",
-    "menu": null
+    "menu": null,
+    "isOpen": true
   },
   "tables": [
     {
@@ -423,6 +429,37 @@ Pending offers must be visually distinguished from confirmed reservations. Their
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
 
+
+### GET `/api/slots/meals?date=YYYY-MM-DD`
+
+Retrieves meal times and menus for open slots with at least one assigned table on the selected date. Closed slots are excluded.
+
+- **Authentication:** not required (public).
+- **Query parameter:** `date` (required, format: `YYYY-MM-DD`).
+- **Response:** `200 OK` — an array of meals containing:
+  - `slotId`
+  - `date`
+  - `startAt`
+  - `endAt`
+  - `startTime`
+  - `endTime`
+  - `menu` (text, `null` if not defined)
+- **Errors:**
+  - `400 Bad Request` — `INVALID_DATE`
+
+
+### GET `/api/slots/:slotId/menu`
+
+Retrieves meal times and menu for a specific open slot.
+
+- **Authentication:** not required (public).
+- **Path parameter:** `slotId` (positive integer).
+- **Response:** `200 OK` — an object with the same fields as an element of `GET /api/slots/meals`.
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT`
+  - `404 Not Found` — `SLOT_NOT_FOUND` (the slot does not exist or is closed)
+
+
 ### GET `/api/slots/menus`
 
 Retrieves the menus already defined (distinct texts), to reuse and change them in another slot.
@@ -467,6 +504,7 @@ Creates a slot without tables.
   "startAt": "2026-11-02T12:00:00.000Z",
   "endAt": "2026-11-02T13:00:00.000Z",
   "menu": null,
+  "isOpen": true,
   "hasTables": false,
   "totalSeats": 0,
   "bookedSeats": 0,
@@ -563,10 +601,11 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### PUT `/api/slots/:slotId/allocations`
 
-Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only until the slot starts. A table cannot have more people than seats.
+Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only for open slots and until the slot starts. A table cannot have more people than seats.
 Only confirmed reservations can be rearranged. Seats temporarily reserved for pending waiting list offers must be preserved and are included in the table capacity checks.
 
 - **Authentication:** required (role `employee`)
@@ -621,6 +660,7 @@ An email with the updated details (including the tables) is sent to each registe
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `SLOT_ALREADY_STARTED`
+  - `409 Conflict` — `SLOT_CLOSED` (the slot has been closed)
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
   - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
 
@@ -636,6 +676,73 @@ Removes the menu of a slot that has not started yet.
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_CLOSED`
+
+
+### PUT `/api/slots/:slotId/close`
+
+Closes a slot (e.g. water or electricity limitations at the hut) and cancels all its active reservations (`confirmed`, `waiting` and `offered`).
+
+The slot is not deleted: it stays in the database with `is_open = 0`. All active reservations are updated to status `cancelled`, their table allocations are released and pending waiting list offers are removed. Reservation history and requirements are preserved. Already cancelled reservations remain unchanged.
+
+All operations are performed in a single transaction.
+
+After the transaction commits, a cancellation email is sent to each registered hiker whose reservation was previously `confirmed`, informing them that the meal slot has been closed due to service unavailability.
+
+No email is sent for temporary guests, waiting list reservations, pending offers or already cancelled reservations. Email failures are logged and do not affect the slot closure.
+
+A closed slot cannot be booked, joined through the waiting list, or chosen as the target slot of a reservation change. Its menu and seating allocations cannot be changed (`SLOT_CLOSED`).
+
+No new waiting list offers are generated for closed slots. Closed slots are excluded from the public Meals page.
+
+- **Authentication:** required (role `warden`)
+- **Path parameter:** `slotId`
+- **Request body:** none
+- **Response:** `204 No Content`
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN`
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_ALREADY_CLOSED`
+
+
+### GET /api/slots/:slodId/affected-reservations
+Returns which reservations will be affected if the slot is closed. This is used by wardens to see the impact before proceeding with closure. Returns a list of reservation IDs and details that will be cancelled when the slot is closed.
+
+- **Authentication:** required (role `warden`)
+- **Path parameter:** `slotId`
+- **Request body:** none
+- **Response:** `200 OK`
+```json
+{
+  "slotId": 12,
+  "affectedReservations": [
+    {
+      "reservationId": 41,
+      "slotId": 12,
+      "userId": 3,
+      "partySize": 2,
+      "status": "confirmed",
+      "createdAt": "2026-12-10T08:15:00.000Z"
+    },
+    {
+      "reservationId": 45,
+      "slotId": 12,
+      "userId": null,
+      "partySize": 4,
+      "status": "waiting",
+      "createdAt": "2026-12-11T17:40:12.000Z"
+    }
+  ],
+  "count": 2,
+  "message": "These are the reservations that will be affected if the slot is closed."
+}
+```
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` - `FORBIDDEN`
 
 
 ## Reservations
@@ -664,7 +771,7 @@ An offer is valid for at most 6 hours and cannot remain valid beyond the beginni
 - A background job runs every minute (more often with `WAITING_LIST_TIME_SCALE > 1`) and, in a single transaction:
   1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
   2. cancels the expired offers (status `cancelled`, seats released);
-  3. processes the waiting list of every future slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`).
+  3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`). Closed slots are excluded from waiting list processing.
   After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
 
 ### GET `/api/reservations`
@@ -848,6 +955,7 @@ If `requirements` is omitted, the response does not include that field.
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### POST `/api/reservations/waiting-list`
 
@@ -905,6 +1013,7 @@ No seats are allocated when joining the waiting list.
   - `409 Conflict` — `BOOKING_TOO_LATE` (the slot starts in less than 2 hours)
   - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation for the slot)
   - `409 Conflict` — `SEATS_AVAILABLE` (the requested party can be accommodated through a regular reservation)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### POST `/api/reservations/:reservationId/accept-offer`
 
@@ -1026,6 +1135,7 @@ A confirmation email is sent to the registered hiker (also to a new one, but the
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a `confirmed`, `waiting` or `offered` reservation for the slot)
   - `409 Conflict` — `EMAIL_ALREADY_USED` (new hiker with an email already registered)
+  - `409 Conflict` — `SLOT_CLOSED`
 
 ### PATCH `/api/reservations/:reservationId` (hiker)
 
@@ -1102,6 +1212,7 @@ If the modification releases seats by reducing the party size or moving the rese
   - `409 Conflict` — `BOOKING_TOO_LATE`
   - `409 Conflict` — `NO_AVAILABILITY`
   - `409 Conflict` — `ALREADY_BOOKED` (the hiker already has a confirmed, waiting or offered reservation in the target slot)
+  - `409 Conflict` — `SLOT_CLOSED` (the target slot is closed)
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
@@ -1192,6 +1303,7 @@ An email with the updated details (including the tables) is sent to the register
   - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
   - `409 Conflict` — `SLOT_ALREADY_STARTED` (the current slot of the reservation has already started)
   - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
+  - `409 Conflict` — `SLOT_CLOSED` (the target slotId is closed)
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed, waiting or offered reservation in the target slot)
   - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
   - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
