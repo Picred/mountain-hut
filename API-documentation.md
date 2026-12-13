@@ -676,6 +676,7 @@ Returns which reservations will be affected if the slot is closed. This is used 
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
   - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` - `FORBIDDEN`
 
 
 ## Reservations
