@@ -71,46 +71,9 @@ export const CapacityPage = ({ user }) => {
     const [expandedSection, setExpandedSection] = useState(null);
 
     const [slotToClose, setSlotToClose] = useState(null);
-    const [closingSlot, setClosingSlot] = useState(false);
-    const [closeSlotError, setCloseSlotError] = useState("");
 
-    // Open the confirmation modal for the selected slot.
-    const handleOpenCloseSlotModal = (slot) => {
-        setCloseSlotError("");
-        setSlotToClose(slot);
-    };
-
-    // Close the confirmation modal unless a request is in progress.
-    const handleCloseSlotModal = () => {
-        if (closingSlot) return;
-
-        setSlotToClose(null);
-        setCloseSlotError("");
-    };
-
-    // Close the selected slot and refresh the capacity data.
-    const handleConfirmCloseSlot = async () => {
-        if (!slotToClose || closingSlot || !canCloseSlot) return;
-
-        setClosingSlot(true);
-        setCloseSlotError("");
-
-        try {
-            await capacityAPI.closeSlot(slotToClose.slotId);
-        } catch (err) {
-            const messages = {
-                SLOT_ALREADY_CLOSED: "This slot is already closed.",
-                SLOT_NOT_FOUND: "This slot no longer exists.",
-                FORBIDDEN: "Only wardens can close a slot.",
-                UNAUTHORIZED: "Please log in again.",
-            };
-
-            setCloseSlotError(messages[err.message] || err.message);
-            setClosingSlot(false);
-            return;
-        }
-
-        setSlotToClose(null);
+    // Refresh the capacity data after a closure. The modal stays open to show the summary.
+    const handleSlotClosed = async () => {
         setSelectedSlotId(null);
         setExpandedSection(null);
 
@@ -118,8 +81,6 @@ export const CapacityPage = ({ user }) => {
             setSlots(await capacityAPI.getSlots());
         } catch {
             setError("The slot was closed, but the page could not be refreshed. Please reload the page.");
-        } finally {
-            setClosingSlot(false);
         }
     };
 
@@ -629,8 +590,8 @@ export const CapacityPage = ({ user }) => {
                                                         {canCloseSlot && slot.isOpen && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => handleOpenCloseSlotModal(slot)}
-                                                                disabled={saving || closingSlot}
+                                                                onClick={() => setSlotToClose(slot)}
+                                                                disabled={saving}
                                                                 className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-400/30 bg-rose-400/10 px-2.5 text-sm font-semibold text-rose-300 transition-colors hover:bg-rose-400/20 disabled:opacity-40"
                                                             >
                                                                 <svg
@@ -868,13 +829,12 @@ export const CapacityPage = ({ user }) => {
             }
 
             {
-                slotToClose && (
+                canCloseSlot && slotToClose && (
                     <CloseSlotModal
+                        key={slotToClose.slotId}
                         slot={slotToClose}
-                        isSubmitting={closingSlot}
-                        error={closeSlotError}
-                        onClose={handleCloseSlotModal}
-                        onConfirm={handleConfirmCloseSlot}
+                        onClose={() => setSlotToClose(null)}
+                        onClosed={handleSlotClosed}
                     />
                 )
             }
