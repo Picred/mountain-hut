@@ -657,10 +657,13 @@ No new waiting list offers are generated for closed slots. Closed slots are excl
 - **Authentication:** required (role `warden`)
 - **Path parameter:** `slotId`
 - **Request body:** none
-- **Response:** `200 OK`
+- **Response:** `204 No Content`
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
   - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN`
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+  - `409 Conflict` — `SLOT_ALREADY_CLOSED`
 
 
 ### GET /api/slots/:slodId/affected-reservations
@@ -669,13 +672,10 @@ Returns which reservations will be affected if the slot is closed. This is used 
 - **Authentication:** required (role `warden`)
 - **Path parameter:** `slotId`
 - **Request body:** none
-- **Response:** `204 No Content`
+- **Response:** `200 OK`
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
   - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN`
-  - `404 Not Found` — `SLOT_NOT_FOUND`
-  - `409 Conflict` — `SLOT_ALREADY_CLOSED`
 
 
 ## Reservations
