@@ -2,14 +2,15 @@ import { Router } from 'express';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 import { getSlotFloor, rearrangeSlotAllocations } from '../models/dao/employeeReservationDAO.js';
-import { sendChangesConfirmation } from '../services/confirmation.js';
+import { sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
     getSlotsByDate,
     getSecondsUntilStart,
     setSlotMenu,
-    getPreviousMenus
+    getPreviousMenus,
+    closeSlot
 } from '../models/dao/slotDAO.js';
 import { getMealBySlotId, getMealsByDate } from '../models/dao/mealDAO.js';
 
@@ -25,6 +26,8 @@ const router = Router();
 
 // only the employee defines the menus
 const employeeOnly = ensureRole('employee');
+// only the warden can close a slot
+const wardenOnly = ensureRole('warden');
 
 const MAX_MENU_LENGTH = 2000;
 
@@ -255,6 +258,32 @@ router.put('/:slotId/allocations', employeeOnly, async (req, res) => {
 
     // The new floor is returned so the frontend does not need another call.
     return res.status(200).json({ ...result, floor: await getSlotFloor(slotId) });
+});
+
+/**
+ * PUT /:slotId/close
+ * Closes an existing slot and cancels all its active reservations,
+ * preserving reservation history.
+ */
+router.put('/:slotId/close', wardenOnly, async (req, res) => {
+    const slotId = parseId(req.params.slotId);
+
+    if (!isId(slotId)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const cancelledReservationIds = await closeSlot(slotId);
+
+    // Notify registered hikers after the transaction has committed.
+    for (const reservationId of cancelledReservationIds) {
+        void sendCancellationConfirmation(
+            reservationId,
+            true,
+            'The meal slot has been closed due to service unavailability.'
+        );
+    }
+
+    return res.sendStatus(204);
 });
 
 export default router;

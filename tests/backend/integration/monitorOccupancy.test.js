@@ -287,6 +287,7 @@ describe('Monitor Occupancy (Backend Integration)', () => {
             startAt: empty.startAt,
             endAt: empty.endAt,
             menu: 'Test menu',
+            isOpen: true,
             hasTables: true,
             totalSeats: 10,
             ...occupancy(10, 0),

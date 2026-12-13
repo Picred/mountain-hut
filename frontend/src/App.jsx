@@ -404,7 +404,7 @@ export const App = () => {
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
-                <CapacityPage />
+                <CapacityPage user={user} />
               )
             }
           />

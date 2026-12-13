@@ -86,6 +86,7 @@ Most effort goes into **integration tests**. They run the real backend (Express 
 | `reservation.test.js` | `/api/slots`, `/api/reservations` (POST, hiker and employee), `/api/hikers` |
 | `reservationChanges.test.js` | `/api/reservations` (GET, PATCH), `/api/reservations/:id`, `/api/slots/:slotId/floor`, `/api/slots/:slotId/allocations` |
 | `cancelReservation.test.js` | `/api/reservations/:id` (DELETE) |
+| `closeSlot.test.js` | `/api/slots/:slotId/close` |
 | `createHike.test.js` | `/api/hikes` (POST) |
 | `confirmSafeArrival.test.js` | `/api/hikes/:hikeId/confirm-arrival` (PUT), `/api/hikes` (GET) |
 | `viewActiveHikes.test.js` | `/api/hikes/active` |
