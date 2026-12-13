@@ -1410,7 +1410,7 @@ Besides the pop-up, a background job (the same one of the missing hikers alerts)
   - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker)
 
 ### GET `/api/hikes/overdue`
-Lists the hikes whose expected return time has passed and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
+Lists the overdue hikes: as missing hikers in MH-24, those whose expected return time passed more than 2 hours ago and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. The 2 hours are scaled by `MISSING_HIKE_TIME_SCALE`. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
 
 - **Authentication:** required, role `warden` (the employee cannot use it).
 - **Request body / query:** none.
@@ -1530,7 +1530,7 @@ Gives the warden all the information of an overdue hike (route, party, emergency
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
   - `404 Not Found` — `HIKE_NOT_FOUND`
-  - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time has not passed yet, or the hike is `returned` or `cancelled`)
+  - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time passed less than 2 hours ago, or the hike is `returned` or `cancelled`)
   
 ##### POST `/api/hikes`
 

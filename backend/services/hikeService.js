@@ -4,7 +4,7 @@ import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHik
          getHikeOfHiker, updateHikeParty } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
-import { MAX_ALERTS, lateCutoffIso, returnedNoticeSinceIso } from '../utils/missingHikeRules.js';
+import { MAX_ALERTS, lateCutoffIso, overdueCutoffIso, returnedNoticeSinceIso } from '../utils/missingHikeRules.js';
 import { sendHikerReturnedEmail } from './missingHikeJob.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
@@ -171,9 +171,9 @@ export const listHikersHikes = async (userId) => {
     return await getHikersHikes(Number(userId));
 }
 
-// Hikes with the expected return time passed, also those without alerts yet
+// Overdue hikes, as missing in MH-24: 2 hours after the expected return time, also those without alerts yet
 export const listOverdueHikes = async () => {
-    const hikes = await getOverdueHikes();
+    const hikes = await getOverdueHikes(overdueCutoffIso());
 
     return hikes.map(hike => ({ ...hike, totalAlerts: MAX_ALERTS }));
 };
@@ -186,7 +186,7 @@ export const getOverdueHike = async (hikeId) => {
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    const hike = await getOverdueHikeDetail(id);
+    const hike = await getOverdueHikeDetail(id, overdueCutoffIso());
 
     return { ...hike, totalAlerts: MAX_ALERTS };
 };

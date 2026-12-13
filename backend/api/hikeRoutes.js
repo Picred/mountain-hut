@@ -115,8 +115,8 @@ router.get('/late', ensureRole('hiker'), async (req, res) => {
 /**
  * GET /api/hikes/overdue
  *
- * Allows the warden to see the hikes whose expected return time has passed
- * (with or without alerts), to open their details.
+ * Allows the warden to see the overdue hikes (2 hours after the expected return
+ * time, as missing in MH-24, with or without alerts), to open their details.
  */
 router.get('/overdue', ensureRole('warden'), async (req, res) => {
     const hikes = await listOverdueHikes();

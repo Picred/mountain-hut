@@ -63,6 +63,10 @@ export const lateNoticeAfterMs = () => LATE_NOTICE_AFTER_MINUTES * MINUTE_MS / g
 export const lateCutoffIso = (now = new Date()) =>
     new Date(now.getTime() - lateNoticeAfterMs()).toISOString();
 
+// Instant (ISO 8601, UTC) before which an expected return time means that the hiker is missing (overdue, MH-25)
+export const overdueCutoffIso = (now = new Date()) =>
+    new Date(now.getTime() - FIRST_ALERT_AFTER_HOURS * alertUnitMs()).toISOString();
+
 /**
  * Number of the alert due when the expected return time passed elapsedMs ago:
  * 0 before the hiker is missing, then 1, 2, ... and MAX_ALERTS from then on.

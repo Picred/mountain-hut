@@ -461,10 +461,8 @@ export const getWardenEmails = async () => {
     return rows.map(row => row.email);
 };
 
-// Summary of the hikes not over whose expected return time has passed, with the number of their last alert (0 if none)
-export const getOverdueHikes = async () => {
-    const nowIso = new Date().toISOString();
-
+// Summary of the hikes not over whose expected return time is before cutoffIso, with the number of their last alert (0 if none)
+export const getOverdueHikes = async (cutoffIso) => {
     return dbAll(`
         SELECT
             h.hike_id AS hikeId,
@@ -487,7 +485,7 @@ export const getOverdueHikes = async () => {
         WHERE h.status = 'scheduled'
           AND h.expected_arrival < ?
         ORDER BY h.expected_arrival ASC
-    `, [nowIso]).then(rows => rows.map(row => ({
+    `, [cutoffIso]).then(rows => rows.map(row => ({
         hikeId: row.hikeId,
         destination: row.destination,
         scheduledDeparture: row.scheduledDeparture,
@@ -499,8 +497,8 @@ export const getOverdueHikes = async () => {
     })));
 };
 
-// All the information of an overdue hike, with the history of its alerts
-export const getOverdueHikeDetail = async (hikeId) => {
+// All the information of an overdue hike (expected return time before cutoffIso), with the history of its alerts
+export const getOverdueHikeDetail = async (hikeId, cutoffIso) => {
     const row = await dbGet(`
         SELECT ${HIKE_COLUMNS}
         FROM hikes h
@@ -514,7 +512,7 @@ export const getOverdueHikeDetail = async (hikeId) => {
 
     const nowMs = Date.now();
 
-    if (row.status !== 'scheduled' || Date.parse(row.expectedArrival) >= nowMs) {
+    if (row.status !== 'scheduled' || Date.parse(row.expectedArrival) >= Date.parse(cutoffIso)) {
         throw new ConflictError('HIKE_NOT_OVERDUE');
     }
 
