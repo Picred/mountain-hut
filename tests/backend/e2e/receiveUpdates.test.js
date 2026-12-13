@@ -80,24 +80,21 @@ describe('Receive updates e2e', () => {
     expect(email).toContain('Requirements: None -> 1 person: peanuts (allergy)');
   });
 
-  it('emails only the hikers whose tables were rearranged by staff', async () => {
+  it('emails only the hiker whose party was seated again by staff', async () => {
     const slotId = await newSlot();
     const moved = await newHiker();
     const stayed = await newHiker();
+    // both parties at T1 (4 seats)
     const movedId = await book(moved.agent, { slotId, partySize: 2 });
     const stayedId = await book(stayed.agent, { slotId, partySize: 2 });
 
-    const res = await employee.put(`/api/slots/${slotId}/allocations`).send({
-      reservations: [
-        { reservationId: movedId, tables: [{ tableId: 2, seats: 2 }] },
-        { reservationId: stayedId, tables: [{ tableId: 1, seats: 2 }] },
-      ],
-    });
+    // 3 people no longer fit at T1: the party is seated again at T2
+    const res = await employee.patch(`/api/reservations/${movedId}`).send({ partySize: 3 });
     expect(res.status).toBe(200);
 
     const email = await updateEmail(movedId);
     expect(email).toContain(`To: ${moved.email}`);
-    expect(email).toContain('Tables: T1 (2) -> T2 (2)');
+    expect(email).toContain('Tables: T1 (2) -> T2 (3)');
     expect(updatesOf(stayedId)).toHaveLength(0);
   });
 
