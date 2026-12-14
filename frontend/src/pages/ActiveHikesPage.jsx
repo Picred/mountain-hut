@@ -183,7 +183,11 @@ export const ActiveHikesPage = () => {
                                         aria-expanded={expanded}
                                         className="shrink-0 rounded-xl border border-sky-300/30 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 hover:bg-sky-300/20 transition-colors cursor-pointer"
                                     >
-                                        {expanded ? "Hide details" : "View details"}
+                                        {expanded
+                                            ? "Hide details"
+                                            : hike.hasEmergencyDetails
+                                                ? "View emergency details"
+                                                : "View details"}
                                     </button>
                                 </div>
 
@@ -214,6 +218,22 @@ export const ActiveHikesPage = () => {
                                         </p>
                                     </div>
                                 </div>
+
+                                {hike.hasEmergencyDetails && (
+                                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                        <p className="text-sm font-semibold text-red-300">
+                                            {hike.alertNumber === 0
+                                                ? "No alerts yet"
+                                                : `${hike.alertNumber} of ${hike.totalAlerts} alerts`}
+                                        </p>
+
+                                        {hike.lastAlertAt && (
+                                            <p className="text-xs text-slate-400">
+                                                Last alert: {formatDateTime(hike.lastAlertAt)}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
 
                                 {expanded && (
                                     <div className="mt-5 border-t border-white/10 pt-5 space-y-5">
@@ -258,27 +278,31 @@ export const ActiveHikesPage = () => {
                                                 </div>
 
                                                 <div>
-                                                    <p className="text-slate-400">Email</p>
-                                                    <p className="text-white mt-1 break-all">
-                                                        {hike.hiker.email}
-                                                    </p>
-                                                </div>
-
-                                                <div>
                                                     <p className="text-slate-400">Phone</p>
                                                     <p className="text-white mt-1">
                                                         {hike.hiker.phone || "Not provided"}
                                                     </p>
                                                 </div>
 
-                                                <div>
-                                                    <p className="text-slate-400">
-                                                        Emergency contact
-                                                    </p>
-                                                    <p className="text-white mt-1">
-                                                        {hike.hiker.emergencyContact || "Not provided"}
-                                                    </p>
-                                                </div>
+                                                {hike.hasEmergencyDetails && (
+                                                    <>
+                                                        <div>
+                                                            <p className="text-slate-400">Email</p>
+                                                            <p className="text-white mt-1 break-all">
+                                                                {hike.hiker.email}
+                                                            </p>
+                                                        </div>
+
+                                                        <div>
+                                                            <p className="text-slate-400">
+                                                                Emergency contact
+                                                            </p>
+                                                            <p className="text-white mt-1">
+                                                                {hike.hiker.emergencyContact || "Not provided"}
+                                                            </p>
+                                                        </div>
+                                                    </>
+                                                )}
                                             </div>
 
                                             {hike.hiker.notes && (
@@ -290,7 +314,7 @@ export const ActiveHikesPage = () => {
                                                 </div>
                                             )}
                                         </div>
-                                        {hike.partySize > 1 && (
+                                        {hike.hasEmergencyDetails && hike.partySize > 1 && (
                                             <div>
                                                 <h3 className="text-sm font-semibold text-white mb-3">
                                                     Party members
@@ -327,6 +351,88 @@ export const ActiveHikesPage = () => {
                                                     </p>
                                                 )}
                                             </div>
+                                        )}
+
+                                        {hike.hasEmergencyDetails && (
+                            <div>
+                                <h3 className="text-sm font-semibold text-white mb-3">
+                                    Alert history
+                                </h3>
+
+                                <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                                    <div className="flex items-center justify-between gap-3 mb-3">
+                                        <p className="text-sm font-semibold text-white">
+                                            {hike.alertNumber} of {hike.totalAlerts} alerts
+                                        </p>
+
+                                        <p className="text-xs text-slate-400">
+                                            {hike.totalAlerts > 0
+                                                ? Math.round((hike.alertNumber / hike.totalAlerts) * 100)
+                                                : 0}
+                                            %
+                                        </p>
+                                    </div>
+
+                                    <div
+                                        role="progressbar"
+                                        aria-label="Alerts raised"
+                                        aria-valuemin={0}
+                                        aria-valuemax={hike.totalAlerts}
+                                        aria-valuenow={hike.alertNumber}
+                                        className="h-2 rounded-full bg-white/10 overflow-hidden mb-4"
+                                    >
+                                        <div
+                                            className="h-full rounded-full bg-red-400"
+                                            style={{
+                                                width: `${hike.totalAlerts > 0
+                                                    ? Math.min(100, (hike.alertNumber / hike.totalAlerts) * 100)
+                                                    : 0}%`,
+                                            }}
+                                        />
+                                    </div>
+
+                                    {hike.alerts?.length > 0 ? (
+                                        <div className="divide-y divide-white/10">
+                                            {hike.alerts.map((alert) => (
+                                                <div
+                                                    key={alert.alertNumber}
+                                                    className="py-3 first:pt-0 last:pb-0"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <p className="text-sm font-semibold text-white">
+                                                            Alert {alert.alertNumber}
+                                                        </p>
+
+                                                        {alert.emailSentAt ? (
+                                                            <span className="rounded-full bg-emerald-400/10 border border-emerald-400/20 px-3 py-1 text-xs text-emerald-300">
+                                                                Email sent
+                                                            </span>
+                                                        ) : (
+                                                            <span className="rounded-full bg-amber-400/10 border border-amber-400/20 px-3 py-1 text-xs text-amber-300">
+                                                                Email not sent yet
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <p className="text-xs text-slate-400 mt-2">
+                                                        Raised: {formatDateTime(alert.createdAt)}
+                                                    </p>
+
+                                                    {alert.emailSentAt && (
+                                                        <p className="text-xs text-slate-400 mt-1">
+                                                            Email sent: {formatDateTime(alert.emailSentAt)}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-sm text-slate-400">
+                                            No alerts have been raised for this hike yet.
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
                                         )}
                                     </div>
                                 )}

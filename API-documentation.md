@@ -1269,11 +1269,13 @@ A cancellation email is sent only when the previous status of the reservation wa
 
 ## Hikes
 
-##### GET `/api/hikes/active`
+### GET `/api/hikes/active`
 
-Retrieves all hikers currently registered as being on a hike, including overdue hikes, ordered by expected arrival time ascending. Completed (`returned`) and `cancelled` hikes are excluded.
+Retrieves all hikers currently registered as being on a hike (scheduled and already started), including overdue hikes, ordered by expected arrival time ascending. Completed (`returned`) and `cancelled` hikes are excluded.
 
-- **Authentication:** required (role `employee`).
+For a warden, the hikes that are overdue also include the party, the emergency information of the hiker and the history of the alerts. The other hikes have the same fields for everybody. Note that `isOverdue` is `true` as soon as the expected return time has passed, while the emergency details are available from 2 hours later (with or without alerts).
+
+- **Authentication:** required (role `employee` or `warden`).
 - **Response:** `200 OK` — an array of active hikes ordered by `expectedArrival` ascending (empty if none), each containing:
   - `hikeId`
   - `destination`
@@ -1282,43 +1284,77 @@ Retrieves all hikers currently registered as being on a hike, including overdue 
   - `scheduledDeparture` (ISO 8601, UTC)
   - `expectedArrival` (ISO 8601, UTC)
   - `partySize`
-  - `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
   - `status` (`scheduled`)
   - `createdAt` (ISO 8601, UTC)
   - `isOverdue` (boolean, `true` if `expectedArrival` is in the past)
-  - `hiker` (an object containing `userId`, `name`, `email`, `phone`, `notes`, `emergencyContact`; `notes` and `emergencyContact` are `null` if not defined)
+  - `hasEmergencyDetails` (boolean, `true` only for a warden and for the hikes with the emergency details below)
+  - `hiker` (an object containing `userId`, `name`, `phone`)
+
+Employee (and warden, for a hike without emergency details):
 
 ```json
-[
-  {
-    "hikeId": 4,
-    "destination": "Viso Mozzo",
-    "route": "Ridge route, return through the Vallanta valley",
-    "passages": [
-      "Vallanta pass"
-    ],
-    "scheduledDeparture": "2026-11-18T08:00:00.000Z",
-    "expectedArrival": "2026-11-18T15:00:00.000Z",
-    "partySize": 1,
-    "members": [],
-    "status": "scheduled",
-    "createdAt": "2026-11-18T07:45:00.000Z",
-    "isOverdue": true,
-    "hiker": {
-      "userId": 5,
-      "name": "Edward Coles",
-      "email": "edward@mountainhut.test",
-      "phone": "+393451234567",
-      "notes": null,
-      "emergencyContact": null
-    }
-  },
-]
+{
+  "hikeId": 4,
+  "destination": "Viso Mozzo",
+  "route": "Ridge route, return through the Vallanta valley",
+  "passages": ["Vallanta pass"],
+  "scheduledDeparture": "2026-11-18T08:00:00.000Z",
+  "expectedArrival": "2026-11-18T15:00:00.000Z",
+  "partySize": 3,
+  "status": "scheduled",
+  "createdAt": "2026-11-18T07:45:00.000Z",
+  "isOverdue": true,
+  "hasEmergencyDetails": false,
+  "hiker": { "userId": 5, "name": "Edward Coles", "phone": "+393451234567" }
+}
 ```
-* **Errors:**
-* `401 Unauthorized` — `UNAUTHORIZED`
-* `401 Forbidden` — `FORBIDDEN` (the authenticated user is not an employee)
 
+For a **warden**, a hike with `hasEmergencyDetails` `true` has these additional fields:
+  - `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
+  - `hiker` also contains `email`, `notes` and `emergencyContact` (`notes` and `emergencyContact` are `null` if not defined)
+  - `alertNumber` (number of the last alert, `0` if no alert has been created yet)
+  - `lastAlertAt` (ISO 8601, UTC, `null` if no alert)
+  - `totalAlerts` (the number of alerts that are sent before the alerts stop)
+  - `alerts` (history of the alerts, the first one first, empty if none): each `{ alertNumber, createdAt, emailSentAt }`, where `emailSentAt` is `null` until the email to the wardens has been sent
+
+```json
+{
+  "hikeId": 4,
+  "destination": "Viso Mozzo",
+  "route": "Ridge route, return through the Vallanta valley",
+  "passages": ["Vallanta pass"],
+  "scheduledDeparture": "2026-11-18T08:00:00.000Z",
+  "expectedArrival": "2026-11-18T15:00:00.000Z",
+  "partySize": 3,
+  "status": "scheduled",
+  "createdAt": "2026-11-18T07:45:00.000Z",
+  "isOverdue": true,
+  "hasEmergencyDetails": true,
+  "hiker": {
+    "userId": 5,
+    "name": "Edward Coles",
+    "email": "edward@mountainhut.test",
+    "phone": "+393451234567",
+    "notes": null,
+    "emergencyContact": null
+  },
+  "members": [
+    { "name": "Matteo Ferri", "phone": "+393334444444" },
+    { "name": "Chiara Longo", "phone": null }
+  ],
+  "alertNumber": 2,
+  "lastAlertAt": "2026-11-18T18:00:00.000Z",
+  "totalAlerts": 5,
+  "alerts": [
+    { "alertNumber": 1, "createdAt": "2026-11-18T17:00:00.000Z", "emailSentAt": "2026-11-18T17:00:01.000Z" },
+    { "alertNumber": 2, "createdAt": "2026-11-18T18:00:00.000Z", "emailSentAt": null }
+  ]
+}
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is neither an employee nor a warden)
 
 ### GET `/api/hikes/missing`
 Lists the hikers considered missing: hikes still `scheduled` for which at least one alert has been raised. It feeds the pop-up shown to employees and wardens.

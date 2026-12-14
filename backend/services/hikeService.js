@@ -1,6 +1,6 @@
 import { getHikeTemplates } from '../models/dao/hikeTemplateDAO.js';
 import { createHike, getActiveHikes, getMissingHikes, confirmSafeArrival, getHikersHikes,
-         getOverdueHikes, getOverdueHikeDetail, getLateHikesOfHiker, getReturnedMissingHikes,
+         getLateHikesOfHiker, getReturnedMissingHikes,
          getHikeOfHiker, updateHikeParty } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import { isNonEmptyString, isPositiveInt, isValidIsoDateTime, isId, parseId } from '../utils/validator.js';
@@ -123,8 +123,17 @@ export const listHikeTemplates = async () => {
     return await getHikeTemplates();
 };
 
-export const listActiveHikes = async () => {
-    return await getActiveHikes();
+/**
+ * Hikes in progress, for the employees to monitor the expected return times. For the wardens the
+ * overdue hikes (2 hours after the expected return time, as missing in MH-24) also have the party,
+ * the emergency information and the history of the alerts.
+ */
+export const listActiveHikes = async ({ withEmergencyDetails = false } = {}) => {
+    const hikes = await getActiveHikes({
+        emergencyCutoffIso: withEmergencyDetails ? overdueCutoffIso() : null
+    });
+
+    return hikes.map(hike => (hike.hasEmergencyDetails ? { ...hike, totalAlerts: MAX_ALERTS } : hike));
 };
 
 // Hikers considered missing, each with the number of its last alert and the total number of alerts
@@ -170,23 +179,3 @@ export const listHikersHikes = async (userId) => {
     }
     return await getHikersHikes(Number(userId));
 }
-
-// Overdue hikes, as missing in MH-24: 2 hours after the expected return time, also those without alerts yet
-export const listOverdueHikes = async () => {
-    const hikes = await getOverdueHikes(overdueCutoffIso());
-
-    return hikes.map(hike => ({ ...hike, totalAlerts: MAX_ALERTS }));
-};
-
-// Details of an overdue hike (route, party, emergency information, alerts) for the warden
-export const getOverdueHike = async (hikeId) => {
-    const id = parseId(hikeId);
-
-    if (!isId(id)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    const hike = await getOverdueHikeDetail(id, overdueCutoffIso());
-
-    return { ...hike, totalAlerts: MAX_ALERTS };
-};

@@ -1,6 +1,6 @@
 import { useNavigate, useLocation } from "react-router"
 import LogoutButton from "./AuthComponents/LogoutButton";
-import { isEmployee, isWarden } from "../utils/roles";
+import { isEmployee } from "../utils/roles";
 
 export const Navbar = ({
   user,
@@ -48,7 +48,6 @@ export const Navbar = ({
     "/occupancy",
     "/employee/seating-reservations",
     "/employee/hikes",
-    "/warden/emergency-details",
     "/my-reservations",
     "/my-hikes"
   ].includes(pathname);
@@ -259,25 +258,6 @@ export const Navbar = ({
                             {missingHikeCount}
                           </span>
                         )}
-                      </button>
-                    </li>
-                  )}
-
-                  {isWarden(user) && !user?.passwordToChange && (
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => navigate("/warden/emergency-details")}
-                        className={`rounded-lg transition-colors duration-200
-                          hover:bg-red-300/10 hover:text-red-300
-                          ${pathname === "/warden/emergency-details"
-                            ? "bg-red-300/10 text-red-300 font-medium"
-                            : "text-slate-200"}
-                        `}
-                        aria-current={pathname === "/warden/emergency-details" ? "page" : undefined}
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></svg>
-                        <span>Emergency details</span>
                       </button>
                     </li>
                   )}
