@@ -52,6 +52,30 @@ async function createSlot(startAt, endAt) {
     return await response.json();
 }
 
+// Modifies the time and/or the tables of a slot (MH-19)
+async function modifySlot(slotId, changes) {
+    const response = await fetch(`${SERVER_URL}/api/slots/${slotId}`, {
+        method: "PATCH",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(changes),
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+
+        throw new Error(
+            errorData.message ||
+            errorData.error ||
+            "Unable to modify slot"
+        );
+    }
+
+    return await response.json();
+}
+
 // Recupera i tavoli disponibili
 async function getTables() {
     const response = await fetch(`${SERVER_URL}/api/tables`, {
@@ -309,6 +333,6 @@ async function getReservation(reservationId) {
     return await response.json();
 }
 
-const capacityAPI = { getSlots, createSlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu, closeSlot, getAffectedReservations, getReservation };
+const capacityAPI = { getSlots, createSlot, modifySlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu, closeSlot, getAffectedReservations, getReservation };
 
 export default capacityAPI;

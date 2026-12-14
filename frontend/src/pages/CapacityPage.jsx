@@ -25,6 +25,20 @@ const getCapacityDayStatus = (daySlots) => {
     return allConfigured ? "success" : "warning";
 };
 
+// Error message for an invalid slot time interval, or null when it is valid.
+const timeRangeError = (start, end) => {
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        return "Please enter valid times.";
+    }
+    if (end <= start) {
+        return "End time must be after start time.";
+    }
+    if (start <= new Date()) {
+        return "The slot must start in the future.";
+    }
+    return null;
+};
+
 export const CapacityPage = ({ user }) => {
     const navigate = useNavigate();
     const canCloseSlot = isWarden(user);
@@ -45,6 +59,9 @@ export const CapacityPage = ({ user }) => {
     const [selectedSlotId, setSelectedSlotId] = useState(null);
     const [selectedTableIds, setSelectedTableIds] = useState([]);
     const [sourceSlotId, setSourceSlotId] = useState("");
+    // New times of the slot being modified.
+    const [editStartTime, setEditStartTime] = useState("");
+    const [editEndTime, setEditEndTime] = useState("");
     const [tableMode, setTableMode] = useState("assign");
     // Validation messages and new-table form state.
     const [tableError, setTableError] = useState("");
@@ -146,17 +163,10 @@ export const CapacityPage = ({ user }) => {
 
         const start = new Date(`${selectedDate}T${startTime}`);
         const end = new Date(`${selectedDate}T${endTime}`);
+        const invalidTimes = timeRangeError(start, end);
 
-        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-            setSlotError("Please enter valid times.");
-            return;
-        }
-        if (end <= start) {
-            setSlotError("End time must be after start time.");
-            return;
-        }
-        if (start <= new Date()) {
-            setSlotError("The slot must start in the future.");
+        if (invalidTimes) {
+            setSlotError(invalidTimes);
             return;
         }
 
@@ -174,6 +184,51 @@ export const CapacityPage = ({ user }) => {
                     ? "This time slot overlaps with an existing slot."
                     : err.message
             );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // Open the modify panel prefilled with the current times and tables of the slot.
+    const toggleEdit = (slot) => {
+        toggleSlot(slot.slotId, "edit");
+        setSelectedTableIds(slot.tables.map((table) => table.tableId));
+        setEditStartTime(formatTime(slot.startAt));
+        setEditEndTime(formatTime(slot.endAt));
+    };
+
+    // Validate the new times, then modify the slot and reload slots.
+    const handleModifySlot = async (event, slot) => {
+        event.preventDefault();
+        setTableError("");
+
+        const start = new Date(`${selectedDate}T${editStartTime}`);
+        const end = new Date(`${selectedDate}T${editEndTime}`);
+        const invalidTimes = timeRangeError(start, end);
+
+        if (invalidTimes) {
+            setTableError(invalidTimes);
+            return;
+        }
+
+        setSaving(true);
+
+        try {
+            await capacityAPI.modifySlot(slot.slotId, {
+                startAt: start.toISOString(),
+                endAt: end.toISOString(),
+                tableIds: selectedTableIds,
+            });
+            setSlots(await capacityAPI.getSlots());
+            toggleSlot(null);
+        } catch (err) {
+            const messages = {
+                SLOT_OVERLAP: "This time slot overlaps with an existing slot.",
+                SLOT_ALREADY_STARTED: "The slot has already started and cannot be modified.",
+                INSUFFICIENT_CAPACITY: "The selected tables do not have enough seats for the existing reservations.",
+                DUPLICATE_TABLE_CODE: "You cannot assign two tables with the same code to the same slot.",
+            };
+            setTableError(messages[err.message] ?? err.message);
         } finally {
             setSaving(false);
         }
@@ -284,6 +339,34 @@ export const CapacityPage = ({ user }) => {
             setSaving(false);
         }
     };
+
+    // Checkbox list of the reusable tables, shared by table assignment and slot modification.
+    const renderTableCheckboxes = (idPrefix) => (
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {availableTables.map((table) => {
+                const checkboxId = `${idPrefix}-${table.tableId}`;
+
+                return (
+                    <div
+                        key={table.tableId}
+                        className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
+                    >
+                        <label htmlFor={checkboxId} className="flex-1 cursor-pointer p-3">
+                            <span className="block text-sm font-medium text-white">{table.code}</span>
+                            <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
+                        </label>
+                        <input
+                            id={checkboxId}
+                            type="checkbox"
+                            className="checkbox checkbox-info checkbox-sm mr-3"
+                            checked={selectedTableIds.includes(table.tableId)}
+                            onChange={() => handleTableSelection(table.tableId)}
+                        />
+                    </div>
+                );
+            })}
+        </div>
+    );
 
     // Render the calendar, slot creation form, and per-slot table controls.
     return (
@@ -409,6 +492,8 @@ export const CapacityPage = ({ user }) => {
                                 const expanded = selectedSlotId === slot.slotId;
                                 const tablesExpanded = expanded && expandedSection === "tables";
                                 const menuExpanded = expanded && expandedSection === "menu";
+                                const editExpanded = expanded && expandedSection === "edit";
+                                const started = new Date(slot.startAt) <= new Date();
                                 // Only other configured slots can be used as copy sources.
                                 const sourceSlots = slots.filter((other) => other.slotId !== slot.slotId && (other.tables?.length ?? 0) > 0);
                                 if (isClosed) {
@@ -519,6 +604,26 @@ export const CapacityPage = ({ user }) => {
                                                                         ? "Edit Menu"
                                                                         : "Define Menu"}
                                                         </button>
+
+                                                        {/* A slot can be modified only before it starts (MH-19). */}
+                                                        {!started && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleEdit(slot)}
+                                                                aria-expanded={editExpanded}
+                                                                className={`flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-sm font-semibold transition-colors ${editExpanded
+                                                                    ? "border-sky-300 bg-sky-300 text-slate-950"
+                                                                    : "border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
+                                                                    }`}
+                                                            >
+                                                                {editExpanded ? (
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                                                                ) : (
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                                                                )}
+                                                                {editExpanded ? "Close" : "Modify slot"}
+                                                            </button>
+                                                        )}
 
                                                         {/* Only slots with assigned tables have an occupancy to monitor. */}
                                                         {configured && (
@@ -674,31 +779,7 @@ export const CapacityPage = ({ user }) => {
                                                                             {availableTables.length === 0 ? (
                                                                                 <p className="text-sm text-slate-400">No tables available.</p>
                                                                             ) : (
-
-                                                                                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                                                                    {availableTables.map((table) => {
-                                                                                        const checkboxId = `table-${slot.slotId}-${table.tableId}`;
-
-                                                                                        return (
-                                                                                            <div
-                                                                                                key={table.tableId}
-                                                                                                className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
-                                                                                            >
-                                                                                                <label htmlFor={checkboxId} className="flex-1 cursor-pointer p-3">
-                                                                                                    <span className="block text-sm font-medium text-white">{table.code}</span>
-                                                                                                    <span className="block text-xs text-slate-400 mt-1">{table.seats} seats</span>
-                                                                                                </label>
-                                                                                                <input
-                                                                                                    id={checkboxId}
-                                                                                                    type="checkbox"
-                                                                                                    className="checkbox checkbox-info checkbox-sm mr-3"
-                                                                                                    checked={selectedTableIds.includes(table.tableId)}
-                                                                                                    onChange={() => handleTableSelection(table.tableId)}
-                                                                                                />
-                                                                                            </div>
-                                                                                        );
-                                                                                    })}
-                                                                                </div>
+                                                                                renderTableCheckboxes(`table-${slot.slotId}`)
                                                                             )}
                                                                             <button type="button" disabled={saving || selectedTableIds.length === 0} onClick={() => handleSaveTables(slot)} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
                                                                                 {saving ? "Saving..." : "Save Tables"}
@@ -729,6 +810,37 @@ export const CapacityPage = ({ user }) => {
                                                                 </>
                                                             )}
                                                         </div>
+                                                    )
+                                                }
+                                                {/* Modify panel: new times and the complete new set of tables. */}
+                                                {
+                                                    editExpanded && (
+                                                        <form onSubmit={(event) => handleModifySlot(event, slot)} className="mt-5 pt-5 border-t border-white/10">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                                                                <div>
+                                                                    <label htmlFor={`edit-start-${slot.slotId}`} className="block text-sm text-slate-300 mb-2">Start Time</label>
+                                                                    <input id={`edit-start-${slot.slotId}`} type="time" required value={editStartTime} onChange={(event) => setEditStartTime(event.target.value)} className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
+                                                                </div>
+                                                                <div>
+                                                                    <label htmlFor={`edit-end-${slot.slotId}`} className="block text-sm text-slate-300 mb-2">End Time</label>
+                                                                    <input id={`edit-end-${slot.slotId}`} type="time" required value={editEndTime} onChange={(event) => setEditEndTime(event.target.value)} className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300" />
+                                                                </div>
+                                                            </div>
+                                                            <h4 className="text-sm font-semibold text-white mb-3">Tables</h4>
+                                                            {renderTableCheckboxes(`edit-table-${slot.slotId}`)}
+                                                            <p className="mt-4 text-sm text-slate-400">Existing reservations are kept. If the time changes, the hikers who reserved are notified by email.</p>
+                                                            {tableError && (
+                                                                <div
+                                                                    role="alert"
+                                                                    className="mt-4 rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
+                                                                >
+                                                                    {tableError}
+                                                                </div>
+                                                            )}
+                                                            <button type="submit" disabled={saving} className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40">
+                                                                {saving ? "Saving..." : "Save Changes"}
+                                                            </button>
+                                                        </form>
                                                     )
                                                 }
                                                 {
