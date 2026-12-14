@@ -87,7 +87,7 @@ test.describe('Close Slot (Frontend E2E)', () => {
         const dialog = page.getByRole('dialog', { name: 'Close this slot?' });
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText('12:00 – 13:00');
-        await expect(dialog).toContainText('All existing reservations will be cancelled.');
+        await expect(dialog).toContainText('All the reservations below will be cancelled.');
 
         await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(dialog).not.toBeVisible();
