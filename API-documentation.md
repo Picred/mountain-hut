@@ -302,6 +302,47 @@ If the party does not fit, the slot is closed or the booking deadline has passed
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId` or `partySize`)
   - `404 Not Found` — `SLOT_NOT_FOUND`
 
+### GET `/api/slots/meals?date=YYYY-MM-DD`
+
+Retrieves the meal times and menus of the specified date, only for the slots with at least one table, ordered by start time.
+
+- **Authentication:** not required (public).
+- **Query parameter:** `date` (required, format: `YYYY-MM-DD`).
+- **Response:** `200 OK` — an array of meals containing:
+  - `slotId`
+  - `date` (`YYYY-MM-DD`)
+  - `startAt`, `endAt` (ISO 8601, UTC)
+  - `startTime`, `endTime` (`HH:mm`, timezone of the server)
+  - `menu` (text with basic Markdown formatting, `null` if not defined, see MH-10)
+
+```json
+[
+  {
+    "slotId": 1,
+    "date": "2026-12-15",
+    "startAt": "2026-12-15T11:00:00.000Z",
+    "endAt": "2026-12-15T13:00:00.000Z",
+    "startTime": "12:00",
+    "endTime": "14:00",
+    "menu": "**Lunch menu**\n- Polenta\n- Apple strudel"
+  }
+]
+```
+
+- **Errors:**
+  - `400 Bad Request` — `INVALID_DATE` (missing or invalid date)
+
+### GET `/api/slots/:slotId/menu`
+
+Retrieves the meal time and menu of a single slot, also if it has no tables.
+
+- **Authentication:** not required (public).
+- **Path parameter:** `slotId` (positive integer).
+- **Response:** `200 OK` — a single meal, with the same fields of `GET /api/slots/meals`.
+- **Errors:**
+  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
+  - `404 Not Found` — `SLOT_NOT_FOUND`
+
 ### GET `/api/slots/:slotId/floor`
 
 Retrieves, in a single call, everything needed to draw the floor map of a slot: confirmed reservations, pending waiting list offers, and their table allocations.
@@ -586,67 +627,6 @@ Sets (or replaces) the menu of a slot that has not started yet. Changing a reuse
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `409 Conflict` — `SLOT_CLOSED`
 
-### PUT `/api/slots/:slotId/allocations`
-
-Rearranges people across the tables of a slot (e.g. to make room after a cancellation). All the changes are applied in a single transaction: either all of them or none. The capacity of the tables is checked only at the end, so a party can take the seats that another party frees in the same request. Allowed only for open slots and until the slot starts. A table cannot have more people than seats.
-Only confirmed reservations can be rearranged. Seats temporarily reserved for pending waiting list offers must be preserved and are included in the table capacity checks.
-
-- **Authentication:** required (role `employee`)
-- **Path parameter:** `slotId`
-- **Request body:** `reservations` is a non-empty array (at most 200 elements) with the final seating of each reservation to move. The reservations that are not listed stay where they are. Each element has:
-  - `reservationId` (positive integer, not repeated)
-  - `tables` (non-empty array of `tableId` and `seats`, with positive integers and no repeated `tableId`). The sum of `seats` must be equal to the `partySize` of the reservation, and the tables must be tables of the slot
-```json
-{
-  "reservations": [
-    {
-      "reservationId": 4,
-      "tables": [
-        { "tableId": 1, "seats": 2 },
-        { "tableId": 2, "seats": 4 },
-        { "tableId": 3, "seats": 2 }
-      ]
-    },
-    {
-      "reservationId": 5,
-      "tables": [
-        { "tableId": 1, "seats": 2 }
-      ]
-    }
-  ]
-}
-```
-
-- **Response:** `200 OK` — an object containing:
-  - `slotId`
-  - `changedReservationIds` (the reservations whose seating actually changed; the others are left untouched)
-  - `overbookedTables` (always empty, tables cannot be overbooked)
-  - `floor` (the updated floor of the slot, same content of `GET /api/slots/:slotId/floor`, so no other call is needed)
-```json
-{
-  "slotId": 2,
-  "changedReservationIds": [4, 5],
-  "overbookedTables": [],
-  "floor": { "slot": { }, "tables": [ ], "reservations": [ ] }
-}
-```
-
-An email with the updated details (including the tables) is sent to each registered hiker whose reservation changed. Guests have no email: nothing is sent.
-
-- **Errors:**
-  - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`, `reservations` empty, too long or malformed, repeated `reservationId`, invalid or repeated `tableId`, invalid `seats`)
-  - `400 Bad Request` — `TABLE_NOT_IN_SLOT` (a table does not belong to the slot)
-  - `400 Bad Request` — `ALLOCATION_MISMATCH` (the seats do not sum to the `partySize` of the reservation)
-  - `400 Bad Request` — `RESERVATION_NOT_IN_SLOT`
-  - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN`
-  - `404 Not Found` — `SLOT_NOT_FOUND`
-  - `404 Not Found` — `RESERVATION_NOT_FOUND`
-  - `409 Conflict` — `SLOT_ALREADY_STARTED`
-  - `409 Conflict` — `SLOT_CLOSED` (the slot has been closed)
-  - `409 Conflict` — `RESERVATION_NOT_EDITABLE` (the reservation is not `confirmed`)
-  - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
-
 ### DELETE `/api/slots/:slotId/menu`
 
 Removes the menu of a slot that has not started yet.
@@ -674,7 +654,7 @@ After the transaction commits, a cancellation email is sent to each registered h
 
 No email is sent for temporary guests, waiting list reservations, pending offers or already cancelled reservations. Email failures are logged and do not affect the slot closure.
 
-A closed slot cannot be booked, joined through the waiting list, or chosen as the target slot of a reservation change. Its menu and seating allocations cannot be changed (`SLOT_CLOSED`).
+A closed slot cannot be booked, joined through the waiting list, or chosen as the target slot of a reservation change. Its menu cannot be changed (`SLOT_CLOSED`).
 
 No new waiting list offers are generated for closed slots. Closed slots are excluded from the public Meals page.
 
@@ -754,7 +734,7 @@ An offer is valid for at most 6 hours and cannot remain valid beyond the beginni
 - A background job runs every minute (more often with `WAITING_LIST_TIME_SCALE > 1`) and, in a single transaction:
   1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
   2. cancels the expired offers (status `cancelled`, seats released);
-  3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves (e.g. `PUT /api/slots/:slotId/allocations`). Closed slots are excluded from waiting list processing.
+  3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves. Closed slots are excluded from waiting list processing.
   After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
 
 ### GET `/api/reservations`
@@ -1199,27 +1179,23 @@ If the modification releases seats by reducing the party size or moving the rese
 
 ### PATCH `/api/reservations/:reservationId` (employee)
 
-The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies, choose the tables.
+The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee. The employee can modify any `confirmed` reservation (also of a guest), until the slot starts (no late changes), to manage last minute issues: change the slot, add or remove people, change dietary requirements or allergies.
 
 If the modification releases seats by reducing the party size or moving the reservation to another slot, the waiting list of the original slot is automatically processed within the same transaction.
 
-Seats temporarily reserved for pending waiting list offers cannot be used when modifying the allocation of a confirmed reservation.
+People cannot be moved to other tables by hand: any change of `slotId` or `partySize` is treated as a new booking, so the seats are released and the whole party is seated again with the usual algorithm, possibly at other tables. Seats temporarily reserved for pending waiting list offers cannot be used.
 
 - **Authentication:** required (role `employee`).
 - **Differences from the hiker:**
   - no ownership check and no 48 hours limit;
   - `slotId` can be changed without the 48 hours limit;
-  - the optional `allocation` field is accepted;
   - the response is the full detail of the reservation (same as `GET /api/reservations/:reservationId`) plus `overbookedTables`.
-- **Request body:** at least one of `slotId`, `partySize`, `requirements`, `allocation`.
+- **Request body:** at least one of `slotId`, `partySize`, `requirements`.
   - `slotId` (positive integer): moves the reservation to another slot that has not started yet (the registered hiker must not already have a `confirmed`, `waiting` or `offered` reservation in the target slot).
   - `partySize` (positive integer)
   - `requirements` (`add`, `update`, `remove`, same format and rules of the hiker). The people with requirements cannot exceed the new `partySize`.
-  - `allocation` (optional): the final seating of the whole party, an array of `tableId` and `seats`. The sum of `seats` must be equal to the new `partySize`, and the tables must belong to the slot.
-- **Tables when `allocation` is not given:**
-  - `slotId` changed: the whole party is seated automatically in the new slot (`NO_AVAILABILITY` if it does not fit). To choose specific tables, pass `allocation`.
-  - `partySize` increased (same slot): the new people take, in order, the free seats of the tables where the party is already seated, then the free seats of the other tables (`NO_AVAILABILITY` if there are not enough). To seat them somewhere else, use `allocation`.
-  - `partySize` decreased (same slot): the seats are removed automatically only if the party is seated at a single table, otherwise `allocation` is required (`ALLOCATION_REQUIRED`).
+- **Tables:**
+  - `slotId` or `partySize` changed: the whole party is seated again automatically (`NO_AVAILABILITY` if it does not fit).
   - `slotId` and `partySize` unchanged: the tables do not change.
 - **All the changes are atomic:** if something fails, nothing is changed.
 ```json
@@ -1231,12 +1207,7 @@ Seats temporarily reserved for pending waiting list offers cannot be used when m
       { "peopleCount": 1, "description": "celiac", "isAllergy": true }
     ],
     "remove": [3]
-  },
-  "allocation": [
-    { "tableId": 1, "seats": 4 },
-    { "tableId": 2, "seats": 4 },
-    { "tableId": 3, "seats": 1 }
-  ]
+  }
 }
 ```
 
@@ -1275,10 +1246,7 @@ Seats temporarily reserved for pending waiting list offers cannot be used when m
 An email with the updated details (including the tables) is sent to the registered hiker. Guests have no email: nothing is sent.
 
 - **Errors:**
-  - `400 Bad Request` — `INVALID_INPUT` (no field, invalid values, `allocation` sent by a non-employee, requirements covering more people than the party)
-  - `400 Bad Request` — `ALLOCATION_REQUIRED` (party reduced in the same slot and seated at more than one table, without `allocation`)
-  - `400 Bad Request` — `ALLOCATION_MISMATCH` (the seats of `allocation` do not sum to the new `partySize`)
-  - `400 Bad Request` — `TABLE_NOT_IN_SLOT`
+  - `400 Bad Request` — `INVALID_INPUT` (no field, invalid values, requirements covering more people than the party)
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `404 Not Found` — `SLOT_NOT_FOUND` (target slotId does not exist)
@@ -1288,7 +1256,7 @@ An email with the updated details (including the tables) is sent to the register
   - `409 Conflict` — `BOOKING_TOO_LATE` (the target slotId has already started)
   - `409 Conflict` — `SLOT_CLOSED` (the target slotId is closed)
   - `409 Conflict` — `ALREADY_BOOKED` (the registered hiker already has a confirmed, waiting or offered reservation in the target slot)
-  - `409 Conflict` — `NO_AVAILABILITY` (not enough free seats when `allocation` is not given)
+  - `409 Conflict` — `NO_AVAILABILITY` (the party does not fit in the slot)
   - `409 Conflict` — `TABLE_OVERBOOKED` (the sum of confirmed and temporarily reserved seats would exceed the capacity of a table)
 
 ### DELETE `/api/reservations/:reservationId`
@@ -1325,11 +1293,13 @@ A cancellation email is sent only when the previous status of the reservation wa
 
 ## Hikes
 
-##### GET `/api/hikes/active`
+### GET `/api/hikes/active`
 
-Retrieves all hikers currently registered as being on a hike, including overdue hikes, ordered by expected arrival time ascending. Completed (`returned`) and `cancelled` hikes are excluded.
+Retrieves all hikers currently registered as being on a hike (scheduled and already started), including overdue hikes, ordered by expected arrival time ascending. Completed (`returned`) and `cancelled` hikes are excluded.
 
-- **Authentication:** required (role `employee`).
+For a warden, the hikes that are overdue also include the party, the emergency information of the hiker and the history of the alerts. The other hikes have the same fields for everybody. Note that `isOverdue` is `true` as soon as the expected return time has passed, while the emergency details are available from 2 hours later (with or without alerts).
+
+- **Authentication:** required (role `employee` or `warden`).
 - **Response:** `200 OK` — an array of active hikes ordered by `expectedArrival` ascending (empty if none), each containing:
   - `hikeId`
   - `destination`
@@ -1338,43 +1308,77 @@ Retrieves all hikers currently registered as being on a hike, including overdue 
   - `scheduledDeparture` (ISO 8601, UTC)
   - `expectedArrival` (ISO 8601, UTC)
   - `partySize`
-  - `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
   - `status` (`scheduled`)
   - `createdAt` (ISO 8601, UTC)
   - `isOverdue` (boolean, `true` if `expectedArrival` is in the past)
-  - `hiker` (an object containing `userId`, `name`, `email`, `phone`, `notes`, `emergencyContact`; `notes` and `emergencyContact` are `null` if not defined)
+  - `hasEmergencyDetails` (boolean, `true` only for a warden and for the hikes with the emergency details below)
+  - `hiker` (an object containing `userId`, `name`, `phone`)
+
+Employee (and warden, for a hike without emergency details):
 
 ```json
-[
-  {
-    "hikeId": 4,
-    "destination": "Viso Mozzo",
-    "route": "Ridge route, return through the Vallanta valley",
-    "passages": [
-      "Vallanta pass"
-    ],
-    "scheduledDeparture": "2026-11-18T08:00:00.000Z",
-    "expectedArrival": "2026-11-18T15:00:00.000Z",
-    "partySize": 1,
-    "members": [],
-    "status": "scheduled",
-    "createdAt": "2026-11-18T07:45:00.000Z",
-    "isOverdue": true,
-    "hiker": {
-      "userId": 5,
-      "name": "Edward Coles",
-      "email": "edward@mountainhut.test",
-      "phone": "+393451234567",
-      "notes": null,
-      "emergencyContact": null
-    }
-  },
-]
+{
+  "hikeId": 4,
+  "destination": "Viso Mozzo",
+  "route": "Ridge route, return through the Vallanta valley",
+  "passages": ["Vallanta pass"],
+  "scheduledDeparture": "2026-11-18T08:00:00.000Z",
+  "expectedArrival": "2026-11-18T15:00:00.000Z",
+  "partySize": 3,
+  "status": "scheduled",
+  "createdAt": "2026-11-18T07:45:00.000Z",
+  "isOverdue": true,
+  "hasEmergencyDetails": false,
+  "hiker": { "userId": 5, "name": "Edward Coles", "phone": "+393451234567" }
+}
 ```
-* **Errors:**
-* `401 Unauthorized` — `UNAUTHORIZED`
-* `401 Forbidden` — `FORBIDDEN` (the authenticated user is not an employee)
 
+For a **warden**, a hike with `hasEmergencyDetails` `true` has these additional fields:
+  - `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
+  - `hiker` also contains `email`, `notes` and `emergencyContact` (`notes` and `emergencyContact` are `null` if not defined)
+  - `alertNumber` (number of the last alert, `0` if no alert has been created yet)
+  - `lastAlertAt` (ISO 8601, UTC, `null` if no alert)
+  - `totalAlerts` (the number of alerts that are sent before the alerts stop)
+  - `alerts` (history of the alerts, the first one first, empty if none): each `{ alertNumber, createdAt, emailSentAt }`, where `emailSentAt` is `null` until the email to the wardens has been sent
+
+```json
+{
+  "hikeId": 4,
+  "destination": "Viso Mozzo",
+  "route": "Ridge route, return through the Vallanta valley",
+  "passages": ["Vallanta pass"],
+  "scheduledDeparture": "2026-11-18T08:00:00.000Z",
+  "expectedArrival": "2026-11-18T15:00:00.000Z",
+  "partySize": 3,
+  "status": "scheduled",
+  "createdAt": "2026-11-18T07:45:00.000Z",
+  "isOverdue": true,
+  "hasEmergencyDetails": true,
+  "hiker": {
+    "userId": 5,
+    "name": "Edward Coles",
+    "email": "edward@mountainhut.test",
+    "phone": "+393451234567",
+    "notes": null,
+    "emergencyContact": null
+  },
+  "members": [
+    { "name": "Matteo Ferri", "phone": "+393334444444" },
+    { "name": "Chiara Longo", "phone": null }
+  ],
+  "alertNumber": 2,
+  "lastAlertAt": "2026-11-18T18:00:00.000Z",
+  "totalAlerts": 5,
+  "alerts": [
+    { "alertNumber": 1, "createdAt": "2026-11-18T17:00:00.000Z", "emailSentAt": "2026-11-18T17:00:01.000Z" },
+    { "alertNumber": 2, "createdAt": "2026-11-18T18:00:00.000Z", "emailSentAt": null }
+  ]
+}
+```
+
+- **Errors:**
+  - `401 Unauthorized` — `UNAUTHORIZED`
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is neither an employee nor a warden)
 
 ### GET `/api/hikes/missing`
 Lists the hikers considered missing: hikes still `scheduled` for which at least one alert has been raised. It feeds the pop-up shown to employees and wardens.
@@ -1422,6 +1426,19 @@ Everything is managed by a background job.
   - `401 Unauthorized` — not logged in
   - `403 Forbidden` — the user is not an employee or a warden
 
+### GET `/api/hikes/returned`
+Lists the hikers considered missing (at least one alert raised) who confirmed the safe arrival in the last 24 hours, the latest return first. It feeds the pop-up that tells employees and wardens that the emergency is solved. With `MISSING_HIKE_TIME_SCALE=60` the 24 hours last 24 minutes.
+
+- **Authentication:** required, role `employee` (the warden can use it too).
+- **Request body / query:** none.
+
+- **Response:** `200 OK` — array of hikes (empty array if nobody returned). Each element has the same fields as `GET /api/hikes/active` (with `status` `returned`), plus:
+  - `returnedAt`: ISO date of the safe arrival confirmation
+
+- **Errors:**
+  - `401 Unauthorized` — not logged in
+  - `403 Forbidden` — the user is not an employee or a warden
+
 ### GET `/api/hikes/late`
 Lists the hikes of the logged-in hiker whose expected return time has passed by more than 30 minutes and whose safe arrival has not been confirmed yet (status `scheduled`). It feeds the pop-up shown to the hiker: a hike leaves the list as soon as the hiker confirms the arrival (`PUT /api/hikes/:hikeId/confirm-arrival`).
 
@@ -1453,7 +1470,7 @@ Besides the pop-up, a background job (the same one of the missing hikers alerts)
   - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker)
 
 ### GET `/api/hikes/overdue`
-Lists the hikes whose expected return time has passed and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
+Lists the overdue hikes: as missing hikers in MH-24, those whose expected return time passed more than 2 hours ago and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. The 2 hours are scaled by `MISSING_HIKE_TIME_SCALE`. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
 
 - **Authentication:** required, role `warden` (the employee cannot use it).
 - **Request body / query:** none.
@@ -1573,7 +1590,7 @@ Gives the warden all the information of an overdue hike (route, party, emergency
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
   - `404 Not Found` — `HIKE_NOT_FOUND`
-  - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time has not passed yet, or the hike is `returned` or `cancelled`)
+  - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time passed less than 2 hours ago, or the hike is `returned` or `cancelled`)
   
 ##### POST `/api/hikes`
 
@@ -1634,3 +1651,85 @@ Registers a planned hike for the authenticated hiker.
   - `401 Unauthorized` - `UNAUTHORIZED`.
   - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
   - `409 Conflict` - `HIKE_TIME_CONFLICT` (the hiker already has a `scheduled` hike overlapping the requested time interval).
+
+### GET `/api/hikes`
+
+Lists the hikes registered by the authenticated hiker, ordered by `scheduledDeparture` ascending.
+
+- **Authentication:** required (role `hiker`).
+- **Response:** `200 OK` — an array of hikes (empty if none), each containing `hikeId`, `destination`, `route`, `passages`, `scheduledDeparture`, `expectedArrival`, `partySize`, `members`, `status` (`scheduled`, `returned` or `cancelled`) and `createdAt`, with the same format of `GET /api/hikes/active`.
+
+```json
+[
+  {
+    "hikeId": 7,
+    "destination": "Monte Viso",
+    "route": "Pian del Re - Colle delle Traversette - Monte Viso",
+    "passages": ["Pian del Re", "Colle delle Traversette"],
+    "scheduledDeparture": "2026-11-26T08:00:00.000Z",
+    "expectedArrival": "2026-11-26T17:00:00.000Z",
+    "partySize": 3,
+    "members": [{ "name": "Marco Rossi", "phone": "+393331111111" }],
+    "status": "scheduled",
+    "createdAt": "2026-11-20T10:15:00.000Z"
+  }
+]
+```
+
+- **Errors:**
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+
+### PUT `/api/hikes/:hikeId/party`
+
+Replaces the party of a hike of the authenticated hiker: the party size and the details of some or all of the other members. The party can be changed until the hike starts (MH-23); the route and the timing are not changed here.
+
+- **Authentication:** required (role `hiker`).
+- **Path parameter:** `hikeId` (positive integer).
+- **Request body:** `partySize` and `members`, with the same rules and defaults of `POST /api/hikes` (`partySize` default `1`, `members` default `[]`, at most `partySize - 1` objects `{ name, phone }`). The members given replace the previous ones.
+
+```json
+{
+  "partySize": 3,
+  "members": [
+    { "name": "Marco Rossi", "phone": "+393331111111" },
+    { "name": "Giulia Bianchi" }
+  ]
+}
+```
+
+- **Response:** `200 OK` — the updated hike, with the same fields as an element of `GET /api/hikes`.
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (invalid `hikeId`, party size or members).
+  - `400 Bad Request` - `PARTY_SIZE_MISMATCH` (more `members` than `partySize - 1`).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `404 Not Found` - `HIKE_NOT_FOUND` (no hike with this id belongs to the hiker).
+  - `409 Conflict` - `HIKE_ALREADY_STARTED` (the scheduled departure has passed).
+  - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).
+
+### PUT `/api/hikes/:hikeId/confirm-arrival`
+
+Declares a `scheduled` hike of the authenticated hiker as completed, so the hut knows that no follow-up action is required. If the hike has already started its status becomes `returned` (safe arrival); if it has not started yet it becomes `cancelled`. In both cases the hike is no longer monitored: only `scheduled` hikes appear in the active, late and missing hikes.
+
+If the hiker was considered missing (at least one alert raised), a "hiker returned" email is sent to the wardens and the return appears in `GET /api/hikes/returned`, so the staff know that the emergency is solved. A failed email is only logged and does not affect the confirmation.
+
+- **Authentication:** required (role `hiker`).
+- **Path parameter:** `hikeId` (positive integer).
+- **Request body:** none.
+- **Response:** `200 OK`
+
+```json
+{
+  "hikeId": 7,
+  "userId": 3,
+  "status": "returned"
+}
+```
+
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (invalid `hikeId`).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `404 Not Found` - `HIKE_NOT_FOUND` (no hike with this id belongs to the hiker).
+  - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).

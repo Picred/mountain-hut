@@ -315,7 +315,7 @@ const cancelPendingReservation = async (reservationId, connection) => {
  * 3. The waiting list of every future slot with 'waiting' reservations is
  *    processed: this gives the seats of the expired offers to the next parties,
  *    and also catches seats freed by operations that do not trigger the waiting
- *    list (e.g. a rearrangement of the tables by an employee).
+ *    list.
  *
  * Returns the ids of the cancelled reservations and the offers created.
  * The emails of the new offers must be sent after the commit.

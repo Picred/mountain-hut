@@ -1,5 +1,6 @@
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import { sendEmail } from './emailService.js';
+import { sanitizeLog } from '../utils/validator.js';
 
 export const formatBookingReference = (reservationId) => `#${reservationId}`
 
@@ -284,7 +285,10 @@ export const sendBookingConfirmation = async (reservationId) => {
 
         await sendEmail({ to: booking.hikerEmail, ...buildBookingEmail(booking) });
     } catch (err) {
-        console.error(`[mail] confirmation email of reservation ${reservationId} not sent:`, err.message);
+        console.error(
+            `[mail] confirmation email of reservation ${sanitizeLog(reservationId)} not sent:`,
+            sanitizeLog(err?.message)
+        );
     }
 };
 
@@ -318,8 +322,8 @@ export const sendChangesConfirmation = async (
         });
     } catch (err) {
         console.error(
-            `[mail] update email of reservation ${reservationId} not sent:`,
-            err.message
+            `[mail] update email of reservation ${sanitizeLog(reservationId)} not sent:`,
+            sanitizeLog(err?.message)
         );
     }
 };
@@ -353,8 +357,8 @@ export const sendCancellationConfirmation = async (
 
     } catch (err) {
         console.error(
-            `[mail] cancellation email of reservation ${reservationId} not sent:`,
-            err.message
+            `[mail] cancellation email of reservation ${sanitizeLog(reservationId)} not sent:`,
+            sanitizeLog(err?.message)
         );
     }
 };

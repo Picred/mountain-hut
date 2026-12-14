@@ -4,6 +4,26 @@ import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import ConflictError from '../errors/ConflictError.js';
 
+// Party members of a hike, in the order they were given
+const insertMembers = async (hikeId, members, connection) => {
+    for (const [index, member] of members.entries()) {
+        await dbRun(`
+            INSERT INTO hike_members (
+                hike_id,
+                position,
+                name,
+                phone
+            )
+            VALUES (?, ?, ?, ?)
+        `, [
+            hikeId,
+            index + 1,
+            member.name,
+            member.phone
+        ], connection);
+    }
+};
+
 export const createHike = (userId, hike) => inTransaction(async connection => {
     const overlappingHike = await dbGet(`
         SELECT hike_id
@@ -59,22 +79,7 @@ export const createHike = (userId, hike) => inTransaction(async connection => {
         ], connection);
     }
 
-    for (const [index, member] of hike.members.entries()) {
-        await dbRun(`
-            INSERT INTO hike_members (
-                hike_id,
-                position,
-                name,
-                phone
-            )
-            VALUES (?, ?, ?, ?)
-        `, [
-            hikeId,
-            index + 1,
-            member.name,
-            member.phone
-        ], connection);
-    }
+    await insertMembers(hikeId, hike.members, connection);
 
     return {
         hikeId,
@@ -194,7 +199,45 @@ const buildHikes = async (hikeRows, nowMs) => {
     }));
 };
 
-export const getActiveHikes = async () => {
+// Alerts of the given hikes, the first alert first: Map hikeId -> [{ alertNumber, createdAt, emailSentAt }]
+const getAlertsByHikeId = async (hikeIds) => {
+    const alertsByHikeId = new Map();
+
+    if (hikeIds.length === 0) {
+        return alertsByHikeId;
+    }
+
+    const placeholders = hikeIds.map(() => '?').join(', ');
+
+    const alertRows = await dbAll(`
+        SELECT hike_id AS hikeId,
+               alert_number AS alertNumber,
+               created_at AS createdAt,
+               email_sent_at AS emailSentAt
+        FROM hike_alerts
+        WHERE hike_id IN (${placeholders})
+        ORDER BY hike_id ASC, alert_number ASC
+    `, hikeIds);
+
+    for (const { hikeId, ...alert } of alertRows) {
+        if (!alertsByHikeId.has(hikeId)) {
+            alertsByHikeId.set(hikeId, []);
+        }
+        alertsByHikeId.get(hikeId).push(alert);
+    }
+
+    return alertsByHikeId;
+};
+
+/**
+ * Hikes in progress (scheduled and already started), including the overdue ones, ordered by
+ * expected return time. Everybody gets the information of the hike and the name and phone of the hiker.
+ *
+ * If emergencyCutoffIso is given (wardens), the hikes with the expected return time before it
+ * have hasEmergencyDetails true and also the party members, the emergency information of the hiker
+ * and the history of the alerts (alertNumber, lastAlertAt, alerts).
+ */
+export const getActiveHikes = async ({ emergencyCutoffIso = null } = {}) => {
     const nowIso = new Date().toISOString();
 
     const hikeRows = await dbAll(`
@@ -206,13 +249,46 @@ export const getActiveHikes = async () => {
         ORDER BY h.expected_arrival ASC
     `, [nowIso]);
 
-    return buildHikes(hikeRows, Date.parse(nowIso));
+    const hikes = await buildHikes(hikeRows, Date.parse(nowIso));
+
+    const hasEmergencyDetails = hike =>
+        emergencyCutoffIso !== null && Date.parse(hike.expectedArrival) < Date.parse(emergencyCutoffIso);
+
+    const alertsByHikeId = await getAlertsByHikeId(
+        hikes.filter(hasEmergencyDetails).map(hike => hike.hikeId)
+    );
+
+    return hikes.map(({ members, hiker, ...hike }) => {
+        const basicHike = {
+            ...hike,
+            hasEmergencyDetails: false,
+            hiker: { userId: hiker.userId, name: hiker.name, phone: hiker.phone }
+        };
+
+        if (!hasEmergencyDetails(hike)) {
+            return basicHike;
+        }
+
+        const alerts = alertsByHikeId.get(hike.hikeId) ?? [];
+        const lastAlert = alerts[alerts.length - 1];
+
+        return {
+            ...basicHike,
+            hasEmergencyDetails: true,
+            members,
+            hiker,
+            alertNumber: lastAlert?.alertNumber ?? 0,
+            lastAlertAt: lastAlert?.createdAt ?? null,
+            alerts
+        };
+    });
 };
 
 
+// A hike declared completed before its departure is cancelled (MH-22 clarification)
 export const confirmSafeArrival = async (userId, hikeId) => {
     const hike = await dbGet(`
-        SELECT status
+        SELECT scheduled_departure AS scheduledDeparture
         FROM hikes
         WHERE hike_id = ? AND user_id = ?
     `, [hikeId, userId]);
@@ -221,13 +297,16 @@ export const confirmSafeArrival = async (userId, hikeId) => {
         throw new NotFoundError('HIKE_NOT_FOUND');
     }
 
+    const nowIso = new Date().toISOString();
+    const status = hike.scheduledDeparture > nowIso ? 'cancelled' : 'returned';
+
     const result = await dbRun(`
         UPDATE hikes
-        SET status = 'returned'
+        SET status = ?, returned_at = ?
         WHERE hike_id = ?
           AND user_id = ?
           AND status = 'scheduled'
-    `, [hikeId, userId]);
+    `, [status, status === 'returned' ? nowIso : null, hikeId, userId]);
 
     if (result.changes !== 1) {
         throw new ConflictError('HIKE_ALREADY_CONFIRMED');
@@ -236,7 +315,7 @@ export const confirmSafeArrival = async (userId, hikeId) => {
     return {
         hikeId,
         userId,
-        status: 'returned'
+        status
     };
 };
 
@@ -264,6 +343,45 @@ export const getHikersHikes = async (userId) => {
 
     return buildBaseHikes(hikeRows);
 };
+
+
+// A hike of the given hiker, or null if it does not exist or belongs to another hiker
+export const getHikeOfHiker = async (userId, hikeId) => {
+    const hikeRows = await dbAll(`
+        SELECT ${BASE_HIKE_COLUMNS}
+        FROM hikes
+        WHERE hike_id = ? AND user_id = ?
+    `, [hikeId, userId]);
+
+    const [hike] = await buildBaseHikes(hikeRows);
+    return hike ?? null;
+};
+
+/**
+ * Replaces the party (size and members) of a hike of the given hiker, allowed only
+ * while the hike is scheduled and has not started yet (MH-23).
+ */
+export const updateHikeParty = (userId, hikeId, party) => inTransaction(async connection => {
+    const hike = await dbGet(`
+        SELECT status, scheduled_departure AS scheduledDeparture
+        FROM hikes
+        WHERE hike_id = ? AND user_id = ?
+    `, [hikeId, userId], connection);
+
+    if (!hike) {
+        throw new NotFoundError('HIKE_NOT_FOUND');
+    }
+    if (hike.status !== 'scheduled') {
+        throw new ConflictError('HIKE_ALREADY_CONFIRMED');
+    }
+    if (hike.scheduledDeparture <= new Date().toISOString()) {
+        throw new ConflictError('HIKE_ALREADY_STARTED');
+    }
+
+    await dbRun('UPDATE hikes SET party_size = ? WHERE hike_id = ?', [party.partySize, hikeId], connection);
+    await dbRun('DELETE FROM hike_members WHERE hike_id = ?', [hikeId], connection);
+    await insertMembers(hikeId, party.members, connection);
+});
 
 
 // Notices for the late hikers (see utils/missingHikeRules.js)
@@ -377,6 +495,27 @@ const getHikesWithLastAlert = async ({ onlyEmailToSend = false } = {}) => {
 // Hikers considered missing: not back yet and with at least one alert
 export const getMissingHikes = () => getHikesWithLastAlert();
 
+/**
+ * Hikes returned after being considered missing (with at least one alert), the latest
+ * return first: those returned since sinceIso, or only hikeId if given.
+ */
+export const getReturnedMissingHikes = async ({ sinceIso = '', hikeId = null } = {}) => {
+    const hikeRows = await dbAll(`
+        SELECT ${HIKE_COLUMNS}, h.returned_at AS returnedAt
+        FROM hikes h
+        JOIN users u ON u.user_id = h.user_id
+        WHERE h.status = 'returned'
+          AND h.returned_at >= ?
+          AND (? IS NULL OR h.hike_id = ?)
+          AND EXISTS (SELECT 1 FROM hike_alerts a WHERE a.hike_id = h.hike_id)
+        ORDER BY h.returned_at DESC
+    `, [sinceIso, hikeId, hikeId]);
+
+    const hikes = await buildHikes(hikeRows, Date.now());
+
+    return hikes.map((hike, index) => ({ ...hike, returnedAt: hikeRows[index].returnedAt }));
+};
+
 // Hikes whose last alert has not been emailed yet (the email is tried again until it is sent)
 export const getHikesWithEmailToSend = () => getHikesWithLastAlert({ onlyEmailToSend: true });
 
@@ -390,82 +529,4 @@ export const getWardenEmails = async () => {
     `);
 
     return rows.map(row => row.email);
-};
-
-// Summary of the hikes not over whose expected return time has passed, with the number of their last alert (0 if none)
-export const getOverdueHikes = async () => {
-    const nowIso = new Date().toISOString();
-
-    return dbAll(`
-        SELECT
-            h.hike_id AS hikeId,
-            h.destination,
-            h.scheduled_departure AS scheduledDeparture,
-            h.expected_arrival AS expectedArrival,
-            h.party_size AS partySize,
-            u.user_id AS userId,
-            u.name AS hikerName,
-            u.phone AS hikerPhone,
-            COALESCE(a.alert_number, 0) AS alertNumber,
-            a.created_at AS lastAlertAt
-        FROM hikes h
-        JOIN users u ON u.user_id = h.user_id
-        LEFT JOIN hike_alerts a
-               ON a.hike_id = h.hike_id
-              AND a.alert_number = (
-                  SELECT MAX(alert_number) FROM hike_alerts WHERE hike_id = h.hike_id
-              )
-        WHERE h.status = 'scheduled'
-          AND h.expected_arrival < ?
-        ORDER BY h.expected_arrival ASC
-    `, [nowIso]).then(rows => rows.map(row => ({
-        hikeId: row.hikeId,
-        destination: row.destination,
-        scheduledDeparture: row.scheduledDeparture,
-        expectedArrival: row.expectedArrival,
-        partySize: row.partySize,
-        hiker: { userId: row.userId, name: row.hikerName, phone: row.hikerPhone },
-        alertNumber: row.alertNumber,
-        lastAlertAt: row.lastAlertAt ?? null
-    })));
-};
-
-// All the information of an overdue hike, with the history of its alerts
-export const getOverdueHikeDetail = async (hikeId) => {
-    const row = await dbGet(`
-        SELECT ${HIKE_COLUMNS}
-        FROM hikes h
-        JOIN users u ON u.user_id = h.user_id
-        WHERE h.hike_id = ?
-    `, [hikeId]);
-
-    if (!row) {
-        throw new NotFoundError('HIKE_NOT_FOUND');
-    }
-
-    const nowMs = Date.now();
-
-    if (row.status !== 'scheduled' || Date.parse(row.expectedArrival) >= nowMs) {
-        throw new ConflictError('HIKE_NOT_OVERDUE');
-    }
-
-    const [hike] = await buildHikes([row], nowMs);
-
-    const alerts = await dbAll(`
-        SELECT alert_number AS alertNumber,
-               created_at AS createdAt,
-               email_sent_at AS emailSentAt
-        FROM hike_alerts
-        WHERE hike_id = ?
-        ORDER BY alert_number ASC
-    `, [hikeId]);
-
-    const lastAlert = alerts[alerts.length - 1];
-
-    return {
-        ...hike,
-        alertNumber: lastAlert?.alertNumber ?? 0,
-        lastAlertAt: lastAlert?.createdAt ?? null,
-        alerts
-    };
 };

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import hikeAPI from "../api/hike_api";
+import { PartyFields } from "../components/PartyFields";
+import { partyError, partyPayload } from "../utils/party";
 
 const initialForm = {
     destination: "",
@@ -16,9 +18,6 @@ const initialForm = {
 const CUSTOM_HIKE = "";
 
 const toISOString = (value) => new Date(value).toISOString();
-
-// the party size is optional: if not given, the hiker alone
-const partySizeOf = (value) => (value === "" ? 1 : Number(value));
 
 const toLocalDateTimeInputValue = (date) => {
     const pad = (value) => String(value).padStart(2, "0");
@@ -112,46 +111,6 @@ export const HikeRegistrationPage = () => {
         }));
     };
 
-    const maxMembers = Math.max(0, partySizeOf(formData.partySize) - 1);
-
-    const updateMember = (index, field, value) => {
-        setFormData((current) => ({
-            ...current,
-            members: current.members.map((member, memberIndex) =>
-                memberIndex === index
-                    ? { ...member, [field]: value }
-                    : member
-            ),
-        }));
-    };
-
-    const addMember = () => {
-        setFormData((current) => {
-            const partySize = partySizeOf(current.partySize);
-
-            if (
-                !Number.isInteger(partySize) ||
-                current.members.length >= partySize - 1
-            ) {
-                return current;
-            }
-
-            return {
-                ...current,
-                members: [...current.members, { name: "", phone: "" }],
-            };
-        });
-    };
-
-    const removeMember = (index) => {
-        setFormData((current) => ({
-            ...current,
-            members: current.members.filter(
-                (_, memberIndex) => memberIndex !== index
-            ),
-        }));
-    };
-
     const validate = () => {
         if (
             !formData.destination.trim() ||
@@ -164,7 +123,6 @@ export const HikeRegistrationPage = () => {
 
         const departure = new Date(formData.scheduledDeparture);
         const arrival = new Date(formData.expectedArrival);
-        const partySize = partySizeOf(formData.partySize);
 
         if (Number.isNaN(departure.getTime()) || Number.isNaN(arrival.getTime())) {
             return "Enter valid departure and arrival dates.";
@@ -178,23 +136,11 @@ export const HikeRegistrationPage = () => {
             return "Expected arrival must be after departure.";
         }
 
-        if (!Number.isInteger(partySize) || partySize <= 0) {
-            return "Party size must be a positive whole number.";
-        }
-
         if (formData.passages.some((passage) => !passage.trim())) {
             return "Remove empty passage fields or enter a passage name.";
         }
 
-        if (formData.members.length > partySize - 1) {
-            return "The number of party members cannot exceed the party size minus one.";
-        }
-
-        if (formData.members.some((member) => !member.name.trim())) {
-            return "Remove empty party member fields or enter a member name.";
-        }
-
-        return "";
+        return partyError(formData);
     };
 
     const handleSubmit = async (event) => {
@@ -215,14 +161,10 @@ export const HikeRegistrationPage = () => {
                 route: formData.route.trim(),
                 scheduledDeparture: toISOString(formData.scheduledDeparture),
                 expectedArrival: toISOString(formData.expectedArrival),
-                ...(formData.partySize !== "" && { partySize: Number(formData.partySize) }),
                 passages: formData.passages
                     .map((passage) => passage.trim())
                     .filter(Boolean),
-                members: formData.members.map((member) => ({
-                    name: member.name.trim(),
-                    phone: member.phone.trim() || null,
-                })),
+                ...partyPayload(formData),
             });
             setFormData(initialForm);
             setRegisteredHike(hike);
@@ -440,107 +382,10 @@ export const HikeRegistrationPage = () => {
                         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">2</span>
                         <h2 className="text-lg font-semibold text-white">Party details</h2>
                     </div>
-                    <label className="block max-w-xs">
-                        <span className="mb-2 block text-sm font-medium text-slate-200">
-                            Party size <span className="font-normal text-slate-400">(optional)</span>
-                        </span>
-                        <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={formData.partySize}
-                            onChange={(event) => updateField("partySize", event.target.value)}
-                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
-                        />
-                    </label>
-
-                    <fieldset className="space-y-3">
-                        <legend className="text-sm font-medium text-slate-200">
-                            Party members <span className="font-normal text-slate-400">(optional)</span>
-                        </legend>
-
-                        <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
-                            <p>
-                                Provide details for some or all of the other members of your party.
-                            </p>
-                            <span className="shrink-0">
-                                {formData.members.length} / {maxMembers}
-                            </span>
-                        </div>
-
-                        {formData.members.map((member, index) => (
-                            <div
-                                key={index}
-                                className="space-y-3 rounded-xl border border-white/10 bg-[#090f19] p-4"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-slate-200">
-                                        Member {index + 1}
-                                    </span>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => removeMember(index)}
-                                        className="rounded-xl border border-white/10 px-3 py-1 text-slate-400 transition-colors hover:border-red-400/40 hover:text-red-300"
-                                        aria-label={`Remove member ${index + 1}`}
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <label className="block">
-                                        <span className="mb-2 block text-sm font-medium text-slate-200">
-                                            Name
-                                        </span>
-                                        <input
-                                            type="text"
-                                            value={member.name}
-                                            onChange={(event) =>
-                                                updateMember(index, "name", event.target.value)
-                                            }
-                                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
-                                            placeholder="Full name"
-                                            required
-                                        />
-                                    </label>
-
-                                    <label className="block">
-                                        <span className="mb-2 block text-sm font-medium text-slate-200">
-                                            Phone <span className="font-normal text-slate-400">(optional)</span>
-                                        </span>
-                                        <input
-                                            type="tel"
-                                            value={member.phone}
-                                            onChange={(event) =>
-                                                updateMember(index, "phone", event.target.value)
-                                            }
-                                            className="w-full rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-400 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30"
-                                            placeholder="Phone number"
-                                        />
-                                    </label>
-                                </div>
-                            </div>
-                        ))}
-
-                        <button
-                            type="button"
-                            onClick={addMember}
-                            disabled={
-                                !Number.isInteger(partySizeOf(formData.partySize)) ||
-                                formData.members.length >= maxMembers
-                            }
-                            className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            + Add member
-                        </button>
-
-                        {formData.members.length > maxMembers && (
-                            <p className="text-sm text-red-300">
-                                Remove extra party members or increase the party size.
-                            </p>
-                        )}
-                    </fieldset>
+                    <PartyFields
+                        party={{ partySize: formData.partySize, members: formData.members }}
+                        onChange={(party) => setFormData((current) => ({ ...current, ...party }))}
+                    />
 
                 </section>
                 <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">

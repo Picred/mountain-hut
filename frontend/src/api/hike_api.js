@@ -133,7 +133,7 @@ async function confirmHikeArrival(hikeId) {
             throw new Error("This hike could not be found.");
         }
         if (errorData.error === "HIKE_ALREADY_CONFIRMED") {
-            throw new Error("This hike has already been marked as returned.");
+            throw new Error("This hike has already been completed or cancelled.");
         }
 
         throw new Error(
@@ -169,65 +169,45 @@ async function getOverdueHikes() {
     return await response.json()
 }
 
-async function getWardenOverdueHikes() {
-    const response = await fetch(`${SERVER_URL}/api/hikes/overdue`, {
-        method: "GET",
+// Replaces the party (size and members) of a hike of the hiker, until the hike starts (MH-23)
+async function updateHikeParty(hikeId, party) {
+    const response = await fetch(`${SERVER_URL}/api/hikes/${hikeId}/party`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify(party),
     });
 
     if (!response.ok) {
-        if (response.status === 401) {
-            throw new Error("Please log in to view overdue hikes.");
-        }
-
-        if (response.status === 403) {
-            throw new Error("Only wardens can access emergency details.");
-        }
+        const errorData = await response.json().catch(() => ({}));
+        const messages = {
+            HIKE_NOT_FOUND: "This hike could not be found.",
+            HIKE_ALREADY_STARTED: "This hike has already started: its party can no longer be changed.",
+            HIKE_ALREADY_CONFIRMED: "This hike has already been completed or cancelled.",
+            PARTY_SIZE_MISMATCH: "The number of party members cannot exceed the party size minus one.",
+        };
 
         throw new Error(
-            response.status >= 500
-                ? "A server error occurred while loading overdue hikes. Please try again."
-                : "Unable to load overdue hikes. Please try again."
+            messages[errorData.error] ??
+            (response.status >= 500
+                ? "A server error occurred while saving the party. Please try again."
+                : "Unable to save the party. Please try again.")
         );
     }
 
     return await response.json();
 }
 
-async function getOverdueHikeDetail(hikeId) {
-    const response = await fetch(`${SERVER_URL}/api/hikes/${hikeId}`, {
+// Missing hikers who confirmed the safe arrival in the last 24 hours (pop-up of the staff)
+async function getReturnedHikes() {
+    const response = await fetch(`${SERVER_URL}/api/hikes/returned`, {
         method: "GET",
-        credentials: "include",
+        credentials: "include"
     });
 
     if (!response.ok) {
-        if (response.status === 400) {
-            throw new Error("Invalid hike identifier.");
-        }
-
-        if (response.status === 401) {
-            throw new Error("Please log in to view emergency details.");
-        }
-
-        if (response.status === 403) {
-            throw new Error("Only wardens can access emergency details.");
-        }
-
-        if (response.status === 404) {
-            throw new Error("This hike could not be found.");
-        }
-
-        if (response.status === 409) {
-            throw new Error("This hike is no longer overdue. Refresh the list.");
-        }
-
-        throw new Error(
-            response.status >= 500
-                ? "A server error occurred while loading emergency details. Please try again."
-                : "Unable to load emergency details. Please try again."
-        );
+        throw new Error("Unable to load the returned hikers. Please try again.");
     }
-
     return await response.json();
 }
 
@@ -256,6 +236,6 @@ async function getLateHikes() {
     return await res.json();
 }
 
-const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, getOverdueHikes, getWardenOverdueHikes, getOverdueHikeDetail, getLateHikes };
+const hikeAPI = { registerHike, getHikeTemplates, getActiveHikes, getHikerHikes, confirmHikeArrival, updateHikeParty, getOverdueHikes, getReturnedHikes, getLateHikes };
 
 export default hikeAPI;

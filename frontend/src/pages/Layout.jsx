@@ -23,6 +23,7 @@ export const Layout = ({ user, loggedIn, onLogout }) => {
       {loggedIn && isEmployee(user) && !user?.passwordToChange && (
         <Alert
           missingHikes={notifications.missingHikes}
+          returnedHikes={notifications.returnedHikes}
         />
       )}
 
