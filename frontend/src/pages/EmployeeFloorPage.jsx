@@ -670,7 +670,13 @@ export const EmployeeFloorPage = ({ user }) => {
                                                     </button>
                                                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
                                                         <span className="text-xs text-slate-400">
-                                                            {reservation.editable && canEditSlot ? "Confirmed reservation" : "View only"}
+                                                            {reservation.status === "waiting"
+                                                                ? "Waiting list"
+                                                                : reservation.status === "offered"
+                                                                    ? "Pending offer"
+                                                                    : canEditSlot
+                                                                        ? "Confirmed reservation"
+                                                                        : "Confirmed reservation (slot started)"}
                                                         </span>
                                                         <div className="flex items-center gap-2">
                                                             {isWarden(user) && (
@@ -680,7 +686,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                                                         setCancelError("");
                                                                         setCancellingReservation(reservation);
                                                                     }}
-                                                                    disabled={!canEditSlot || !reservation.editable}
                                                                     className="btn btn-sm border-rose-400/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
                                                                 >
                                                                     Cancel

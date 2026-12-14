@@ -59,7 +59,7 @@ export const CancelReservationModal = ({
 
                 <p className="mt-2 text-sm text-slate-300">
                     This will cancel the reservation for {reservation.partySize}{" "}
-                    {reservation.partySize === 1 ? "guest" : "guests"} and notify the hiker by email.
+                    {reservation.partySize === 1 ? "guest" : "guests"} and, if possible, notify the hiker by email.
                 </p>
 
                 <form onSubmit={handleSubmit} className="mt-4 space-y-4">

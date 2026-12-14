@@ -1263,17 +1263,17 @@ An email with the updated details (including the tables) is sent to the register
 
 Cancels a confirmed reservation or withdraws a waiting list reservation or a pending offer. The reservation is kept in the database with status `cancelled` and any allocated seats are released.
 
-Hikers can only cancel or withdraw their own reservations, while wardens can cancel any reservation.
+Hikers can only cancel or withdraw their own reservations, while wardens can cancel any reservation (`confirmed`, `waiting` or `offered`). There are no time constraints: a reservation can be cancelled at any time, also after the beginning of the slot.
 
 If a confirmed reservation or a pending offer is cancelled, the waiting list of the corresponding slot is automatically processed within the same transaction, and the emails of the new offers are sent after the commit.
 
 When the slot starts, the `waiting` and `offered` reservations still pending are cancelled automatically by the background job, without any email.
 
-A cancellation email is sent only when the previous status of the reservation was `confirmed`.
+When a hiker cancels, a cancellation email is sent only if the previous status of the reservation was `confirmed`. When a warden cancels, the hiker is always notified by email, whatever the previous status (`confirmed`, `waiting` or `offered`), with a text adapted to the case and the optional `reason`. Reservations without a registered hiker (guests entered by an employee) have no email address and no message is sent.
 
 - **Authentication:** required (role `hiker` or `warden`).
 - **Path parameter:** `reservationId` (positive integer).
-- **Request body:** optional `reason` (string, used only when the authenticated user is a warden).
+- **Request body:** optional `reason` (string, used only when the authenticated user is a warden): it is shown in the cancellation email sent to the hiker. It has no length limit.
 - **Response:** `200 OK`
 
 ```json
