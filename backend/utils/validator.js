@@ -61,3 +61,8 @@ export const isValidIsoDateTime = value => {
 
     return Number.isFinite(Date.parse(value));
 };
+
+export const sanitizeLog = (value) => {
+    if (value === null || value === undefined) return '';
+    return String(value).replace(/[\x00-\x1F\x7F]/g, ' ');
+};

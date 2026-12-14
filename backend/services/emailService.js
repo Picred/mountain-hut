@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { sanitizeLog } from '../utils/validator';
 
 
 // variables already set in the environment (.env) are not overwritten
@@ -54,9 +55,11 @@ export const sendEmail = async ({ to, subject, text, html }) => {
 
     if (info.message) {
         // console mode
-        console.log(`[mail] SMTP is not configured, email NOT sent.\nTo: ${to}\nSubject: ${subject}\n\n${text}\n`);
+        console.log(
+            `[mail] SMTP is not configured, email NOT sent.\nTo: ${sanitizeLog(to)}\nSubject: ${sanitizeLog(subject)}\n\n${sanitizeLog(text)}\n`
+        );
     } else {
-        console.log(`[mail] email sent to ${to} (${info.messageId})`);
+        console.log(`[mail] email sent to ${sanitizeLog(to)} (${sanitizeLog(info.messageId)})`);
     }
 
     return info;

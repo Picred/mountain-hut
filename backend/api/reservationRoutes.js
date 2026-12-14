@@ -13,7 +13,7 @@ import {
     employeeUpdateReservation,
     getReservationDetail
 } from '../models/dao/employeeReservationDAO.js';
-import { isId, isNonEmptyString} from '../utils/validator.js';
+import { isId, isNonEmptyString, sanitizeLog } from '../utils/validator.js';
 
 const router = Router();
 
@@ -229,8 +229,8 @@ router.patch('/:reservationId', async (req, res) => {
         previousBooking = await getBookingConfirmationData(reservationId);
     } catch (err) {
         console.error(
-            `[mail] previous details of reservation ${reservationId} not retrieved:`,
-            err.message
+            `[mail] previous details of reservation ${sanitizeLog(reservationId)} not retrieved:`,
+            sanitizeLog(err?.message)
         );
     }
 
