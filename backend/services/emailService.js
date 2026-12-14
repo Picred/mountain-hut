@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { sanitizeLog } from '../utils/validator';
+import { sanitizeLog } from '../utils/validator.js';
 
 
 // variables already set in the environment (.env) are not overwritten
