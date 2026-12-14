@@ -278,12 +278,15 @@ router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res)
         isWarden
     );
 
-    // Send a cancellation confirmation only for confirmed reservations.
-    if (previousStatus === 'confirmed') {
+    // A hiker who cancels receives the email only for a confirmed reservation.
+    // When the cancellation is made by a warden the hiker is always notified,
+    // also if the reservation was in the waiting list or a pending offer.
+    if (previousStatus === 'confirmed' || isWarden) {
         void sendCancellationConfirmation(
             reservation.reservationId,
             isWarden,
-            reason
+            reason,
+            previousStatus
         );
     }
 

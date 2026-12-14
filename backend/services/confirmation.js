@@ -224,9 +224,22 @@ ${rows}
     };
 };
 
-export const buildCancellationEmail = (booking, cancelledByStaff = false, reason = '') => {
+// previousStatus: status of the reservation before the cancellation
+// ('confirmed', 'waiting' or 'offered'); it only changes the wording of the staff email.
+export const buildCancellationEmail = (
+    booking,
+    cancelledByStaff = false,
+    reason = '',
+    previousStatus = 'confirmed'
+) => {
+    const staffIntroductions = {
+        confirmed: 'your reservation at the Mountain Hut has been cancelled by our staff.',
+        waiting: 'your waiting list request at the Mountain Hut has been cancelled by our staff.',
+        offered: 'the table offer you received at the Mountain Hut has been cancelled by our staff.'
+    };
+
     const introduction = cancelledByStaff
-        ? 'your reservation at the Mountain Hut has been cancelled by our staff.'
+        ? (staffIntroductions[previousStatus] ?? staffIntroductions.confirmed)
         : 'your reservation at the Mountain Hut has been successfully cancelled.';
 
     const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
@@ -336,7 +349,8 @@ export const sendChangesConfirmation = async (
 export const sendCancellationConfirmation = async (
     reservationId,
     cancelledByStaff = false,
-    reason = ''
+    reason = '',
+    previousStatus = 'confirmed'
 ) => {
     try {
         const booking = await getBookingConfirmationData(reservationId);
@@ -348,7 +362,7 @@ export const sendCancellationConfirmation = async (
 
         await sendEmail({
             to: booking.hikerEmail,
-            ...buildCancellationEmail(booking, cancelledByStaff, reason)
+            ...buildCancellationEmail(booking, cancelledByStaff, reason, previousStatus)
         });
 
     } catch (err) {
