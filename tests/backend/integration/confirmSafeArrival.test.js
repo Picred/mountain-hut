@@ -152,7 +152,7 @@ describe('Confirm Safe Arrival (Backend Integration)', () => {
         expect(res.body.find((h) => h.hikeId === earlier.body.hikeId).passages).toEqual(passages);
     });
 
-    it('confirms the arrival of a scheduled hike only once, and only for its hiker', async () => {
+    it('cancels a hike declared completed before its departure, only once and only for its hiker', async () => {
         const created = await createHike(cookies.anna, createHikePayload(36));
         expect(created.status).toBe(201);
         const { hikeId } = created.body;
@@ -162,11 +162,25 @@ describe('Confirm Safe Arrival (Backend Integration)', () => {
         expect(savedStatus(hikeId)).toBe('scheduled');
 
         const res = await confirm(cookies.anna, hikeId);
-        expect(res).toMatchObject({ status: 200, body: { hikeId, status: 'returned' } });
-        expect(savedStatus(hikeId)).toBe('returned');
+        expect(res).toMatchObject({ status: 200, body: { hikeId, status: 'cancelled' } });
+        expect(savedStatus(hikeId)).toBe('cancelled');
 
         const [list, again] = await Promise.all([request('GET', '/api/hikes', cookies.anna), confirm(cookies.anna, hikeId)]);
-        expect(list.body.find((h) => h.hikeId === hikeId).status).toBe('returned');
+        expect(list.body.find((h) => h.hikeId === hikeId).status).toBe('cancelled');
         expect(again).toMatchObject({ status: 409, body: { error: 'HIKE_ALREADY_CONFIRMED' } });
+    });
+
+    it('marks a hike that has already started as safely returned', async () => {
+        // a hike cannot be registered in the past: it is inserted already started
+        const { lastInsertRowid } = db.prepare(`
+            INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size)
+            VALUES ((SELECT user_id FROM users WHERE email = ?), 'Monte Viso', 'Via the Chiaretto lake', ?, ?, 1)
+        `).run(ANNA, new Date(Date.now() - HOUR).toISOString(), new Date(Date.now() + HOUR).toISOString());
+        const hikeId = Number(lastInsertRowid);
+
+        const res = await confirm(cookies.anna, hikeId);
+
+        expect(res).toMatchObject({ status: 200, body: { hikeId, status: 'returned' } });
+        expect(savedStatus(hikeId)).toBe('returned');
     });
 });

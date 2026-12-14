@@ -84,13 +84,13 @@ Most effort goes into **integration tests**. They run the real backend (Express 
 | `slotMenu.test.js` | `/api/slots/:slotId/menu` (PUT, DELETE), `/api/slots/menus` |
 | `viewMealDetails.test.js` | `/api/slots/meals`, `/api/slots/:slotId/menu` (GET) |
 | `reservation.test.js` | `/api/slots`, `/api/reservations` (POST, hiker and employee), `/api/hikers` |
-| `reservationChanges.test.js` | `/api/reservations` (GET, PATCH), `/api/reservations/:id`, `/api/slots/:slotId/floor`, `/api/slots/:slotId/allocations` |
+| `reservationChanges.test.js` | `/api/reservations` (GET, PATCH), `/api/reservations/:id`, `/api/slots/:slotId/floor` |
 | `cancelReservation.test.js` | `/api/reservations/:id` (DELETE) |
 | `closeSlot.test.js` | `/api/slots/:slotId/close` |
 | `createHike.test.js` | `/api/hikes` (POST) |
 | `confirmSafeArrival.test.js` | `/api/hikes/:hikeId/confirm-arrival` (PUT), `/api/hikes` (GET) |
 | `viewActiveHikes.test.js` | `/api/hikes/active` |
-| `identifyOverdueHikers.test.js` | `/api/hikes/missing` + the alerts job (`checkMissingHikes(now, { sendEmail })`) |
+| `identifyOverdueHikers.test.js` | `/api/hikes/missing`, `/api/hikes/returned` + the alerts job (`checkMissingHikes(now, { sendEmail })`) |
 | `wardenEmergencyDetails.test.js` | `/api/hikes/overdue`, `/api/hikes/:hikeId` |
 
 **Each integration test file MUST:**

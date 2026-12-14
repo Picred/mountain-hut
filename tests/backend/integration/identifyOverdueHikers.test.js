@@ -28,6 +28,8 @@ let db;
 let server;
 let seed;
 let checkMissingHikes;
+// what the backend prints: the emails are printed there because SMTP is not configured in the tests
+let serverOutput = '';
 const cookies = {};
 
 function startServer(dbPath) {
@@ -38,6 +40,7 @@ function startServer(dbPath) {
         });
         let started = false;
         proc.stdout.on('data', (chunk) => {
+            serverOutput += chunk.toString();
             if (chunk.toString().includes('backend running')) {
                 started = true;
                 resolve(proc);
@@ -59,11 +62,18 @@ async function loginAs(email) {
     return res.headers.getSetCookie()[0].split(';')[0];
 }
 
-async function getMissingHikes(cookie) {
-    const res = await fetch(`${BASE_URL}/api/hikes/missing`, {
+async function getMissingHikes(cookie, url = '/api/hikes/missing') {
+    const res = await fetch(`${BASE_URL}${url}`, {
         headers: cookie ? { Cookie: cookie } : {},
     });
     return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+const getReturnedHikes = (cookie) => getMissingHikes(cookie, '/api/hikes/returned');
+
+async function confirmArrival(cookie, hikeId) {
+    const res = await fetch(`${BASE_URL}/api/hikes/${hikeId}/confirm-arrival`, { method: 'PUT', headers: { Cookie: cookie } });
+    return res.status;
 }
 
 const userIdOf = (email) => db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
@@ -115,7 +125,7 @@ beforeAll(async () => {
     server = await startServer(dbPath);
 
     // logged in once for the whole file: every login hashes the password (scrypt), which is slow
-    [cookies.carl, cookies.julia, cookies.anna] = await Promise.all([CARL, JULIA, ANNA].map(loginAs));
+    [cookies.carl, cookies.julia, cookies.anna, cookies.bruno] = await Promise.all([CARL, JULIA, ANNA, BRUNO].map(loginAs));
 }, 20000);
 
 afterEach(() => {
@@ -218,6 +228,45 @@ describe('GET `/api/hikes/missing`', () => {
             { hikeId: anna, alertNumber: 2, lastAlertAt: after(3).toISOString(), totalAlerts: 5, hiker: { name: 'Anna Winden' } },
         ]);
         expect(asEmployee.body).toHaveLength(2);
+        expect(asWarden).toEqual(asEmployee);
+    });
+});
+
+describe('return of a missing hiker', () => {
+    const RETURNED_SUBJECT = 'Subject: [Mountain Hut] Hiker returned - ';
+
+    it('is only for employees and wardens', async () => {
+        const [anonymous, hiker] = await Promise.all([getReturnedHikes(null), getReturnedHikes(cookies.anna)]);
+
+        expect(anonymous).toEqual({ status: 401, body: { error: 'UNAUTHORIZED' } });
+        expect(hiker).toEqual({ status: 403, body: { error: 'FORBIDDEN' } });
+    });
+
+    it('emails the wardens and shows the return to the staff for 24 hours, only if the hiker was missing', async () => {
+        const missing = insertHike();
+        await runChecks(after(2));
+        const notMissing = insertHike({ email: BRUNO });
+        // returned 25 hours ago after an alert: no longer shown
+        const oldReturn = insertHike({ status: 'returned' });
+        db.prepare('UPDATE hikes SET returned_at = ? WHERE hike_id = ?').run(new Date(Date.now() - 25 * HOUR).toISOString(), oldReturn);
+        db.prepare('INSERT INTO hike_alerts (hike_id, alert_number, created_at) VALUES (?, 1, ?)').run(oldReturn, after(2).toISOString());
+        const outputBefore = serverOutput.length;
+
+        // the hiker who was not missing confirms first: an email for him would be printed before Anna's
+        expect(await confirmArrival(cookies.bruno, notMissing)).toBe(200);
+        expect(await confirmArrival(cookies.anna, missing)).toBe(200);
+
+        await vi.waitFor(() => expect(serverOutput.slice(outputBefore)).toContain(`${RETURNED_SUBJECT}Anna Winden`));
+        // only the "hiker returned" emails: the job of the server may print other emails meanwhile
+        const emails = serverOutput.slice(outputBefore).split('[mail] SMTP is not configured')
+            .filter((email) => email.includes(RETURNED_SUBJECT));
+        expect(emails).toHaveLength(1);
+        expect(emails[0]).toContain(`To: ${JULIA}\n${RETURNED_SUBJECT}Anna Winden`);
+
+        const [asEmployee, asWarden] = await Promise.all([getReturnedHikes(cookies.carl), getReturnedHikes(cookies.julia)]);
+        expect(asEmployee).toMatchObject({ status: 200, body: [{ hikeId: missing, hiker: { name: 'Anna Winden' } }] });
+        expect(asEmployee.body).toHaveLength(1);
+        expect(Date.parse(asEmployee.body[0].returnedAt)).toBeGreaterThan(Date.now() - HOUR);
         expect(asWarden).toEqual(asEmployee);
     });
 });

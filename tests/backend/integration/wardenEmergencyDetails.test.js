@@ -140,9 +140,10 @@ afterAll(async () => {
 });
 
 describe('warden emergency details API', () => {
-    it('lists overdue scheduled hikes, excluding future and completed hikes', async () => {
+    it('lists overdue scheduled hikes, excluding hikes late by less than 2 hours and completed hikes', async () => {
         const overdueId = insertHike({});
-        const futureId = insertHike({ expectedArrival: new Date(Date.now() + HOUR).toISOString() });
+        // late, but not missing yet (MH-24: 2 hours after the expected return)
+        const lateId = insertHike({ expectedArrival: new Date(Date.now() - HOUR).toISOString() });
         const returnedId = insertHike({ status: 'returned' });
 
         const res = await get('/api/hikes/overdue', cookies.warden);
@@ -150,7 +151,7 @@ describe('warden emergency details API', () => {
         expect(res.status).toBe(200);
         const ids = res.body.map((hike) => hike.hikeId);
         expect(ids).toContain(overdueId);
-        expect(ids).not.toContain(futureId);
+        expect(ids).not.toContain(lateId);
         expect(ids).not.toContain(returnedId);
         expect(res.body.find((hike) => hike.hikeId === overdueId)).toMatchObject({
             destination: 'Test summit',
@@ -164,7 +165,8 @@ describe('warden emergency details API', () => {
         const hikeId = insertHike({});
         insertDetails(hikeId);
         const noAlertsId = insertHike({});
-        const futureId = insertHike({ expectedArrival: new Date(Date.now() + HOUR).toISOString() });
+        // late, but not missing yet (MH-24: 2 hours after the expected return)
+        const lateId = insertHike({ expectedArrival: new Date(Date.now() - HOUR).toISOString() });
         const returnedId = insertHike({ status: 'returned' });
 
         const [res, noAlerts, ...errors] = await Promise.all([
@@ -173,7 +175,7 @@ describe('warden emergency details API', () => {
             get('/api/hikes/abc', cookies.warden),
             get('/api/hikes/0', cookies.warden),
             get('/api/hikes/999999', cookies.warden),
-            get(`/api/hikes/${futureId}`, cookies.warden),
+            get(`/api/hikes/${lateId}`, cookies.warden),
             get(`/api/hikes/${returnedId}`, cookies.warden),
         ]);
 

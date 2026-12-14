@@ -8,6 +8,8 @@ import {
     alertUnitMs,
     lateNoticeAfterMs,
     lateCutoffIso,
+    overdueCutoffIso,
+    returnedNoticeSinceIso,
     dueAlertNumber,
     checkIntervalMs,
 } from '../../../backend/utils/missingHikeRules.js';
@@ -145,6 +147,28 @@ describe('missingHikeRules', () => {
             vi.setSystemTime(new Date('2026-12-10T12:00:00.000Z'));
 
             expect(lateCutoffIso()).toBe('2026-12-10T11:30:00.000Z');
+        });
+    });
+
+    describe('overdueCutoffIso', () => {
+        it.each([
+            ['1', '2026-12-10T10:00:00.000Z'],
+            ['60', '2026-12-10T11:58:00.000Z'],
+        ])('considers a hike overdue 2 hours after the expected return with time scale %s', (scale, cutoff) => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', scale);
+
+            expect(overdueCutoffIso(new Date('2026-12-10T12:00:00.000Z'))).toBe(cutoff);
+        });
+    });
+
+    describe('returnedNoticeSinceIso', () => {
+        it.each([
+            ['1', '2026-12-09T12:00:00.000Z'],
+            ['60', '2026-12-10T11:36:00.000Z'],
+        ])('shows the return of a missing hiker for 24 hours with time scale %s', (scale, since) => {
+            vi.stubEnv('MISSING_HIKE_TIME_SCALE', scale);
+
+            expect(returnedNoticeSinceIso(new Date('2026-12-10T12:00:00.000Z'))).toBe(since);
         });
     });
 
