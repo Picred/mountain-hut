@@ -523,6 +523,63 @@ Creates a slot without tables.
   - `403 Forbidden` — `FORBIDDEN`
   - `409 Conflict` — `SLOT_OVERLAP`
 
+### PATCH `/api/slots/:slotId`
+
+Modifies the time and/or table configuration of an existing meal slot.
+
+- Authentication: required.
+- Roles: employee or warden.
+- Path parameters:
+  - `slotId`: positive integer identifying the slot.
+- Request body:
+  - `startAt` (optional): new start timestamp in ISO 8601 format.
+  - `endAt` (optional): new end timestamp in ISO 8601 format.
+  - `tableIds` (optional): array of table IDs representing the complete
+    new table configuration.
+
+At least one field must be provided. Omitted fields remain unchanged.
+
+Example:
+
+```json
+{
+    "startAt": "2026-12-20T12:30:00.000Z",
+    "endAt": "2026-12-20T13:30:00.000Z",
+    "tableIds": [1, 2, 4]
+}
+```
+
+If the slot time changes, registered hikers with confirmed reservations
+or pending offers receive an email containing the updated time.
+For pending offers, the email also includes the applicable acceptance
+deadline. No additional confirmation is required for confirmed bookings.
+
+Waiting list requests without a pending offer do not receive a
+slot time change email.
+
+Responses:
+
+- `200 OK`: updated slot, using the same response structure as
+  `GET /api/slots/capacity`.
+- `400 Bad Request`:
+  - `INVALID_INPUT`
+  - `INVALID_TIME_RANGE`
+  - `SLOT_NOT_SAME_DAY`
+  - `SLOT_DATE_CHANGE_NOT_ALLOWED`
+  - `SLOT_IN_THE_PAST`
+  - `DUPLICATE_TABLE_CODE`
+- `401 Unauthorized`: `UNAUTHORIZED`
+- `403 Forbidden`: `FORBIDDEN`
+- `404 Not Found`:
+  - `SLOT_NOT_FOUND`
+  - `TABLE_NOT_FOUND`
+- `409 Conflict`:
+  - `SLOT_CLOSED`
+  - `SLOT_ALREADY_STARTED`
+  - `SLOT_OVERLAP`
+  - `INSUFFICIENT_CAPACITY`
+  - `ALLOCATION_MISMATCH`
+
 ### POST `/api/slots/:id/tables`
 
 Adds tables of the catalog to a slot.

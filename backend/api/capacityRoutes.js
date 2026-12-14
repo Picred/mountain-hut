@@ -7,12 +7,15 @@ import ensureRole from '../middlewares/role-middleware.js';
 import {
     listSlots,
     createSlot,
+    modifySlot,
     addTablesToSlot,
     copyTablesToSlot,
     copyWeek
 } from '../models/dao/capacityDAO.js';
 import { listTables, createTable } from '../models/dao/tableDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
+import { notifySlotChanges } from '../services/slotChangesNotification.js';
+import { notifyPendingOffers } from '../services/waitingListNotification.js';
 
 dayjs.extend(customParseFormat);
 
@@ -61,6 +64,40 @@ router.post('/api/slots', employeeOnly, async (req, res) => {
     const slot = await createSlot(startAt, endAt);
 
     return res.status(201).json(slot);
+});
+
+// PATCH /api/slots/:id
+router.patch('/api/slots/:id', employeeOnly, async (req, res) => {
+    const slotId = parseId(req.params.id);
+    const { startAt, endAt, tableIds } = req.body ?? {};
+
+    if (
+        !isId(slotId) ||
+        (startAt === undefined &&
+            endAt === undefined &&
+            tableIds === undefined) ||
+        (startAt !== undefined && !isDateTime(startAt)) ||
+        (endAt !== undefined && !isDateTime(endAt)) ||
+        (tableIds !== undefined && (
+            !Array.isArray(tableIds) ||
+            tableIds.length > MAX_TABLES_PER_REQUEST ||
+            !tableIds.every(isId)
+        ))
+    ) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const { slot, notifications } = await modifySlot(slotId, {
+        startAt,
+        endAt,
+        tableIds
+    });
+
+    // Notify hikers only after the transaction has committed.
+    void notifySlotChanges(notifications);
+    void notifyPendingOffers();
+
+    return res.status(200).json(slot);
 });
 
 // POST /api/slots/:id/tables

@@ -1,5 +1,7 @@
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
+import { replaceSlotTables } from './slotAllocationDAO.js';
+import { processWaitingList } from './waitingListDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -182,6 +184,179 @@ export const createSlot = async (startAt, endAt) => {
     }
 
     return getSlot(result.lastID);
+};
+
+/**
+ * Modifies the time and/or table configuration of an existing slot.
+ *
+ * Confirmed reservations and pending offers must be preserved.
+ * All changes are performed in a single transaction.
+ */
+export const modifySlot = async (slotId, changes) => {
+    const notifications = await inTransaction(async connection => {
+        const slot = await dbGet(`
+            SELECT
+                start_at AS startAt,
+                end_at AS endAt,
+                is_open AS isOpen
+            FROM slots
+            WHERE slot_id = ?
+        `, [slotId], connection);
+
+        if (!slot) {
+            throw new NotFoundError('SLOT_NOT_FOUND');
+        }
+
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        if (slot.startAt <= nowIso) {
+            throw new ConflictError('SLOT_ALREADY_STARTED');
+        }
+
+        const startAt = changes.startAt === undefined
+            ? slot.startAt : toUtcIso(changes.startAt);
+
+        const endAt = changes.endAt === undefined
+            ? slot.endAt : toUtcIso(changes.endAt);
+
+        if (endAt <= startAt) {
+            throw new BadRequestError('INVALID_TIME_RANGE');
+        }
+
+        if (localDay(startAt) !== localDay(endAt)) {
+            throw new BadRequestError('SLOT_NOT_SAME_DAY');
+        }
+
+        if (localDay(startAt) !== localDay(slot.startAt)) {
+            throw new BadRequestError('SLOT_DATE_CHANGE_NOT_ALLOWED');
+        }
+
+        if (startAt <= nowIso) {
+            throw new BadRequestError('SLOT_IN_THE_PAST');
+        }
+
+        const overlapping = await dbGet(`
+            SELECT slot_id
+            FROM slots
+            WHERE slot_id <> ?
+                AND start_at < ?
+                AND end_at > ?
+            LIMIT 1
+        `, [slotId, endAt, startAt], connection);
+
+        if (overlapping) {
+            throw new ConflictError('SLOT_OVERLAP');
+        }
+
+        const timeChanged =
+            startAt !== slot.startAt || endAt !== slot.endAt;
+
+        const startChanged = startAt !== slot.startAt;
+
+        // Expired offers no longer need to reserve seats.
+        await dbRun(`
+            DELETE FROM reservation_table
+            WHERE reservation_id IN (
+                SELECT r.reservation_id
+                FROM reservations r
+                JOIN waiting_list_offers o
+                    ON o.reservation_id = r.reservation_id
+                WHERE r.slot_id = ?
+                    AND r.status = 'offered'
+                    AND o.expires_at <= ?
+            )
+        `, [slotId, nowIso], connection);
+
+        await dbRun(`
+            UPDATE reservations
+            SET status = 'cancelled'
+            WHERE slot_id = ?
+                AND status = 'offered'
+                AND reservation_id IN (
+                    SELECT reservation_id
+                    FROM waiting_list_offers
+                    WHERE expires_at <= ?
+                )
+        `, [slotId, nowIso], connection);
+
+        // Replace the table configuration without revoking active offers.
+        if (changes.tableIds !== undefined) {
+            await replaceSlotTables(slotId, changes.tableIds, connection);
+        }
+
+        if (timeChanged) {
+            await dbRun(`
+                UPDATE slots
+                SET start_at = ?, end_at = ?
+                WHERE slot_id = ?
+            `, [startAt, endAt, slotId], connection);
+
+            // An existing offer cannot expire after the new slot start.
+            await dbRun(`
+                UPDATE waiting_list_offers
+                SET expires_at = ?
+                WHERE expires_at > ?
+                    AND reservation_id IN (
+                        SELECT reservation_id
+                        FROM reservations
+                        WHERE slot_id = ? AND status = 'offered'
+                    )
+            `, [startAt, startAt, slotId], connection);
+        }
+
+        // If the start time changes and the new booking deadline has
+        // already passed, waiting requests are no longer valid.
+        // Existing pending offers remain protected.
+        if (startChanged &&
+            Date.parse(startAt) - now.getTime() < 2 * 60 * 60 * 1000) {
+            await dbRun(`
+                UPDATE reservations
+                SET status = 'cancelled'
+                WHERE slot_id = ? AND status = 'waiting'
+            `, [slotId], connection);
+        }
+
+        // Collect recipients before processing new waiting list offers.
+        const recipients = timeChanged ? await dbAll(`
+            SELECT
+                r.reservation_id AS reservationId,
+                r.party_size AS partySize,
+                r.status,
+                u.name,
+                u.email,
+                o.expires_at AS expiresAt
+            FROM reservations r
+            JOIN users u ON u.user_id = r.user_id
+            LEFT JOIN waiting_list_offers o
+                ON o.reservation_id = r.reservation_id
+            WHERE r.slot_id = ?
+                AND r.status IN ('confirmed', 'offered')
+            ORDER BY r.reservation_id
+        `, [slotId], connection) : [];
+
+        // Check the waiting list against the updated configuration.
+        if (changes.tableIds !== undefined || timeChanged) {
+            await processWaitingList(slotId, connection, now);
+        }
+
+        return recipients.map(recipient => ({
+            ...recipient,
+            previousStartAt: slot.startAt,
+            previousEndAt: slot.endAt,
+            startAt,
+            endAt
+        }));
+    });
+
+    return {
+        slot: await getSlot(slotId),
+        notifications
+    };
 };
 
 /**
