@@ -256,8 +256,6 @@ export const modifySlot = async (slotId, changes) => {
         const timeChanged =
             startAt !== slot.startAt || endAt !== slot.endAt;
 
-        const startChanged = startAt !== slot.startAt;
-
         // Expired offers no longer need to reserve seats.
         await dbRun(`
             DELETE FROM reservation_table
@@ -307,18 +305,6 @@ export const modifySlot = async (slotId, changes) => {
                         WHERE slot_id = ? AND status = 'offered'
                     )
             `, [startAt, startAt, slotId], connection);
-        }
-
-        // If the start time changes and the new booking deadline has
-        // already passed, waiting requests are no longer valid.
-        // Existing pending offers remain protected.
-        if (startChanged &&
-            Date.parse(startAt) - now.getTime() < 2 * 60 * 60 * 1000) {
-            await dbRun(`
-                UPDATE reservations
-                SET status = 'cancelled'
-                WHERE slot_id = ? AND status = 'waiting'
-            `, [slotId], connection);
         }
 
         // Collect recipients before processing new waiting list offers.
