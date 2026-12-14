@@ -18,6 +18,7 @@ import { checkAvailability } from '../models/dao/reservationDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import NotFoundError from '../models/errors/NotFoundError.js';
 import { isString, isValidDate, isId, parseId } from '../utils/validator.js';
+import { getAffectedReservations } from '../services/affectedReservations.js';
 
 
 dayjs.extend(customParseFormat);
@@ -284,6 +285,29 @@ router.put('/:slotId/close', wardenOnly, async (req, res) => {
     }
 
     return res.sendStatus(204);
+});
+
+
+/**
+ * GET /:slotId/affected-reservations
+ *
+ * Returns which reservations will be affected if the slot is closed.
+ * This is used by wardens to see the impact before proceeding with closure.
+ *
+ * Returns a list of reservation IDs and details that will be cancelled
+ * when the slot is closed.
+ */
+router.get('/:slotId/affected-reservations', wardenOnly, async (req, res) => {
+    const slotId = parseId(req.params.slotId);
+
+    const affectedReservations = await getAffectedReservations(slotId);
+
+    return res.status(200).json({
+        slotId,
+        affectedReservations,
+        count: affectedReservations.length,
+        message: 'These are the reservations that will be affected if the slot is closed.'
+    });
 });
 
 export default router;
