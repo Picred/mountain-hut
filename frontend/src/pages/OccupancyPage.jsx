@@ -3,6 +3,8 @@ import { useLocation } from "react-router";
 import capacityAPI from "../api/capacity_api";
 import Calendar from "../components/Calendar";
 import { useSlotsByDate } from "../hooks/useSlotsByDate";
+import { dateKey, formatTime } from "../utils/dates";
+import SharedSlotRow from "../components/SharedSlotRow";
 
 // Green: some open slot still has free seats.
 // Red: every open slot with tables is full.
@@ -18,55 +20,6 @@ const getOccupancyDayStatus = (daySlots) => {
     return withTables.every((slot) => slot.remainingSeats <= 0)
         ? "danger"
         : "success";
-};
-
-// Convert a Date to a local YYYY-MM-DD key for calendar grouping.
-const dateKey = (date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-};
-
-// Display slot times using a consistent 24-hour format.
-const formatTime = (value) =>
-    new Date(value).toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-
-// Occupancy bar: confirmed reservations and pending waiting list offers.
-const OccupancyBar = ({ booked, temporarilyReserved = 0, total, label }) => {
-    const percentage = total > 0
-        ? Math.min(100, Math.max(0, (booked / total) * 100))
-        : 0;
-
-    const reservedPercentage = total > 0
-        ? Math.min(100 - percentage, Math.max(0, (temporarilyReserved / total) * 100))
-        : 0;
-
-    const full = total > 0 && booked >= total;
-
-    return (
-        <div
-            role="progressbar"
-            aria-label={label}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(percentage)}
-            aria-valuetext={`${booked} confirmed, ${temporarilyReserved} temporarily reserved, ${Math.max(0, total - booked - temporarilyReserved)} free`}
-            className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10"
-        >
-            <div
-                className={`h-full transition-all ${full ? "bg-red-400" : "bg-emerald-400"}`}
-                style={{ width: `${percentage}%` }}
-            />
-            <div
-                className="h-full bg-amber-400 transition-all"
-                style={{ width: `${reservedPercentage}%` }}
-            />
-        </div>
-    );
 };
 
 export const OccupancyPage = () => {
@@ -211,206 +164,65 @@ export const OccupancyPage = () => {
                     ) : (
                         <div className="space-y-4">
                             {daySlots.map((slot) => {
-                                const isClosed = slot.isOpen === false;
+                                const totalSeats = slot.totalSeats ?? 0;
+                                const bookedSeats = slot.bookedSeats ?? 0;
+                                const freeSeats = slot.remainingSeats ?? Math.max(0, totalSeats - bookedSeats);
+                                const occupancyPct = totalSeats > 0 ? Math.round((bookedSeats / totalSeats) * 100) : 0;
                                 const tables = slot.tables ?? [];
-                                const hasTables = tables.length > 0;
-                                const full = hasTables && slot.remainingSeats <= 0;
-                                const expanded = selectedSlotId === slot.slotId;
-                                const temporarilyReserved = slot.temporarilyReservedSeats ?? 0;
+
+                                const summaryContent = totalSeats > 0 ? (
+                                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                                        <span className="font-medium text-slate-200">
+                                            {bookedSeats} / {totalSeats} seats booked ({occupancyPct}%)
+                                        </span>
+                                        <span className="text-emerald-300">
+                                            {freeSeats} {freeSeats === 1 ? "seat" : "seats"} free
+                                        </span>
+                                    </div>
+                                ) : null;
+
+                                const expandedContent = (
+                                    <div>
+                                        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
+                                            Tables
+                                        </h3>
+                                        {tables.length === 0 ? (
+                                            <p className="text-sm text-slate-400">No tables assigned to this slot.</p>
+                                        ) : (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {tables.map((table) => {
+                                                    const tSeats = table.seats ?? table.capacity ?? 0;
+                                                    const tBooked = table.bookedSeats ?? 0;
+                                                    const tFree = table.freeSeats ?? Math.max(0, tSeats - tBooked);
+                                                    return (
+                                                        <div
+                                                            key={table.tableId ?? table.name}
+                                                            className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm"
+                                                        >
+                                                            <div className="flex items-center justify-between font-semibold text-white">
+                                                                <span>{table.name ?? `T${table.tableId}`}</span>
+                                                                <span className="text-xs text-slate-400">{tSeats} seats</span>
+                                                            </div>
+                                                            <p className="mt-1 text-xs text-slate-300">
+                                                                {tBooked} booked · {tFree} free
+                                                            </p>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
 
                                 return (
-                                    <article
+                                    <SharedSlotRow
                                         key={slot.slotId}
-                                        className={`rounded-2xl border bg-[#0e1622]/90 p-5 shadow-xl ${isClosed
-                                            ? "border-rose-400/30"
-                                            : expanded
-                                                ? "border-sky-300/40"
-                                                : "border-white/10"
-                                            }`}
-                                    >
-                                        {isClosed ? (
-                                            <>
-                                                <div className="flex items-center justify-between gap-4">
-                                                    <p className="text-xl font-semibold text-slate-400">
-                                                        {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
-                                                    </p>
-
-                                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-3 py-1 text-xs font-semibold text-rose-300">
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            width="14"
-                                                            height="14"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            aria-hidden="true"
-                                                        >
-                                                            <rect width="18" height="11" x="3" y="11" rx="2" />
-                                                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                                                        </svg>
-                                                        Closed
-                                                    </span>
-                                                </div>
-
-                                                <p className="mt-2 text-sm text-slate-400">
-                                                    {tables.length} {tables.length === 1 ? "table" : "tables"}
-                                                    <span className="mx-1 text-slate-600">·</span>
-                                                    {slot.totalSeats ?? 0} seats
-                                                </p>
-
-                                                <p className="mt-4 border-t border-white/10 pt-4 text-sm text-rose-300">
-                                                    This slot is closed and no longer available for reservations.
-                                                </p>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <div className="flex items-start justify-between gap-4">
-                                                    <div className="min-w-0">
-                                                        <p className="text-xl font-semibold text-white">
-                                                            {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
-                                                        </p>
-
-                                                        {hasTables ? (
-                                                            <>
-                                                                <p className="mt-2 text-sm text-slate-400">
-                                                                    {tables.length} {tables.length === 1 ? "table" : "tables"}
-                                                                    <span className="mx-1 text-slate-600">·</span>
-                                                                    {slot.totalSeats} seats
-                                                                </p>
-                                                                <p className={`mt-2 text-xs font-medium ${full ? "text-red-300" : "text-emerald-300"}`}>
-                                                                    {full
-                                                                        ? temporarilyReserved > 0
-                                                                            ? "No seats available"
-                                                                            : "Full"
-                                                                        : `${slot.remainingSeats} seats free`}
-                                                                </p>
-                                                            </>
-                                                        ) : (
-                                                            <p className="mt-2 text-xs font-medium text-amber-300">
-                                                                No tables assigned
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-                                                    {hasTables && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleSlot(slot.slotId)}
-                                                            aria-expanded={expanded}
-                                                            className={`flex h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition-colors ${expanded
-                                                                ? "border-sky-300 bg-sky-300 text-slate-950"
-                                                                : "border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
-                                                                }`}
-                                                        >
-                                                            {expanded ? "Hide details" : "View details"}
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                {hasTables && (
-                                                    <div className="mt-5">
-                                                        <div className="mb-2 flex items-center justify-between text-sm">
-                                                            <span className="text-slate-300">Total occupancy</span>
-                                                            <span className="font-semibold text-white">
-                                                                {slot.bookedSeats} / {slot.totalSeats} seats booked
-                                                                <span className="ml-2 text-slate-400">({slot.occupancyPercentage}%)</span>
-                                                            </span>
-                                                        </div>
-                                                        <OccupancyBar
-                                                            booked={slot.bookedSeats}
-                                                            temporarilyReserved={temporarilyReserved}
-                                                            total={slot.totalSeats}
-                                                            label={`Total occupancy of the slot ${formatTime(slot.startAt)}`}
-                                                        />
-
-                                                        {temporarilyReserved > 0 && (
-                                                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs">
-                                                                <span className="flex items-center gap-1.5 text-emerald-300">
-                                                                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                                                                    {slot.bookedSeats} confirmed
-                                                                </span>
-                                                                <span className="flex items-center gap-1.5 text-amber-200">
-                                                                    <span className="h-2 w-2 rounded-full bg-amber-400" />
-                                                                    {temporarilyReserved} temporarily reserved
-                                                                </span>
-                                                                <span className="flex items-center gap-1.5 text-slate-400">
-                                                                    <span className="h-2 w-2 rounded-full bg-white/20" />
-                                                                    {slot.remainingSeats} free
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
-
-                                                {expanded && hasTables && (
-                                                    <div className="mt-5 border-t border-white/10 pt-5">
-                                                        <h3 className="mb-3 font-semibold text-white">Tables</h3>
-
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                            {tables.map((table) => {
-                                                                const tableFull = table.remainingSeats <= 0;
-                                                                const temporarilyReserved = table.temporarilyReservedSeats ?? 0;
-
-                                                                return (
-                                                                    <div
-                                                                        key={table.tableId}
-                                                                        className={`rounded-xl border p-4 ${temporarilyReserved > 0
-                                                                            ? "border-amber-400/30 bg-amber-400/5"
-                                                                            : tableFull
-                                                                                ? "border-red-400/30 bg-red-400/10"
-                                                                                : "border-white/10 bg-white/5"
-                                                                            }`}
-                                                                    >
-                                                                        <div className="mb-3 flex items-center justify-between gap-2">
-                                                                            <p className="text-sm font-semibold text-white">{table.code}</p>
-                                                                            <p className="text-xs text-slate-400">{table.seats} seats</p>
-                                                                        </div>
-
-                                                                        <OccupancyBar
-                                                                            booked={table.bookedSeats}
-                                                                            temporarilyReserved={temporarilyReserved}
-                                                                            total={table.seats}
-                                                                            label={`Occupancy of table ${table.code}`}
-                                                                        />
-
-                                                                        <div className={`mt-3 grid ${temporarilyReserved > 0 ? "grid-cols-3" : "grid-cols-2"
-                                                                            } gap-2 text-xs`}>
-                                                                            <div>
-                                                                                <p className="text-slate-400">Occupied</p>
-                                                                                <p className="mt-0.5 text-sm font-semibold text-white">
-                                                                                    {table.bookedSeats}
-                                                                                </p>
-                                                                            </div>
-
-                                                                            {temporarilyReserved > 0 && (
-                                                                                <div>
-                                                                                    <p className="text-slate-400">Reserved</p>
-                                                                                    <p className="mt-0.5 text-sm font-semibold text-amber-200">
-                                                                                        {temporarilyReserved}
-                                                                                    </p>
-                                                                                </div>
-                                                                            )}
-
-                                                                            <div>
-                                                                                <p className="text-slate-400">Free</p>
-                                                                                <p className={`mt-0.5 text-sm font-semibold ${tableFull ? "text-red-300" : "text-emerald-300"
-                                                                                    }`}>
-                                                                                    {table.remainingSeats}
-                                                                                </p>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </>
-                                        )}
-                                    </article>
+                                        slot={slot}
+                                        onToggle={() => toggleSlot(slot.slotId)}
+                                        selectedSlotId={selectedSlotId}
+                                        summaryContent={summaryContent}
+                                        expandedContent={expandedContent}
+                                    />
                                 );
                             })}
                         </div>
