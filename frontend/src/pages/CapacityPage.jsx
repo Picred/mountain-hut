@@ -7,6 +7,8 @@ import SlotMenuEditor from "../components/SlotMenuEditor";
 import { CloseSlotModal } from "../components/CloseSlotModal";
 import { useSlotsByDate } from "../hooks/useSlotsByDate";
 import { isWarden } from "../utils/roles";
+import { dateKey, formatTime } from "../utils/dates";
+import SharedSlotRow from "../components/SharedSlotRow";
 
 // Mark calendar dates according to the configuration of their open slots.
 const getCapacityDayStatus = (daySlots) => {
@@ -22,21 +24,6 @@ const getCapacityDayStatus = (daySlots) => {
 
     return allConfigured ? "success" : "warning";
 };
-
-// Convert a Date to a local YYYY-MM-DD key for calendar grouping.
-const dateKey = (date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-};
-
-// Display slot times using a consistent 24-hour format.
-const formatTime = (value) =>
-    new Date(value).toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
 
 export const CapacityPage = ({ user }) => {
     const navigate = useNavigate();
@@ -424,51 +411,15 @@ export const CapacityPage = ({ user }) => {
                                 const menuExpanded = expanded && expandedSection === "menu";
                                 // Only other configured slots can be used as copy sources.
                                 const sourceSlots = slots.filter((other) => other.slotId !== slot.slotId && (other.tables?.length ?? 0) > 0);
+                                if (isClosed) {
+                                    return <SharedSlotRow key={slot.slotId} slot={slot} />;
+                                }
                                 return (
                                     <article
                                         key={slot.slotId}
-                                        className={`rounded-2xl border bg-[#0e1622]/90 p-5 shadow-xl ${isClosed ? "border-rose-400/30" : "border-white/10"
-                                            }`}
+                                        className="rounded-2xl border bg-[#0e1622]/90 p-5 shadow-xl border-white/10"
                                     >
-                                        {isClosed ? (
-                                            <>
-                                                <div className="flex items-center justify-between gap-4">
-                                                    <p className="text-xl font-semibold text-slate-400">
-                                                        {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
-                                                    </p>
-
-                                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-3 py-1 text-xs font-semibold text-rose-300">
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            width="14"
-                                                            height="14"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            aria-hidden="true"
-                                                        >
-                                                            <rect width="18" height="11" x="3" y="11" rx="2" />
-                                                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                                                        </svg>
-                                                        Closed
-                                                    </span>
-                                                </div>
-
-                                                <p className="mt-2 text-sm text-slate-400">
-                                                    {slot.tables?.length ?? 0} tables
-                                                    <span className="mx-1 text-slate-600">·</span>
-                                                    {slot.totalSeats ?? 0} seats
-                                                </p>
-
-                                                <p className="mt-4 border-t border-white/10 pt-4 text-sm text-rose-300">
-                                                    This slot is closed and no longer available for reservations.
-                                                </p>
-                                            </>
-                                        ) : (
-                                            <>
+                                        <>
                                                 <div className="flex items-start justify-between gap-4">
                                                     <div className="min-w-0">
                                                         <p className="text-xl font-semibold text-white">{formatTime(slot.startAt)} – {formatTime(slot.endAt)}</p>
@@ -809,7 +760,6 @@ export const CapacityPage = ({ user }) => {
                                                     )
                                                 }
                                             </>
-                                        )}
                                     </article>
                                 );
                             })}
