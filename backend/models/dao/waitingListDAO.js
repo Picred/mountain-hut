@@ -2,7 +2,7 @@ import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { getOfferExpiresAt, isOfferExpired } from '../../utils/waitingListRules.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
-import { checkAvailability, validateRequirement, getUpdatedReservation } from './reservationDAO.js';
+import { checkAvailability, validateRequirement, validateRequirementsList, getSlotForBooking, getUpdatedReservation } from './reservationDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -27,35 +27,11 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    if (requirements !== undefined) {
-        if (!Array.isArray(requirements)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-
-        const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
-            validateRequirement(requirement);
-            return total + requirement.peopleCount;
-        }, 0);
-
-        if (totalPeopleWithRequirements > partySize) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-    }
+    validateRequirementsList(requirements, partySize);
 
     return inTransaction(async connection => {
         // Check that the slot exists and is still bookable.
-        const slot = await dbGet(`
-            SELECT
-                slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
-                is_open AS isOpen
-            FROM slots
-            WHERE slot_id = ?
-        `, [slotId], connection);
-
-        if (!slot) {
-            throw new NotFoundError('SLOT_NOT_FOUND');
-        }
+        const slot = await getSlotForBooking(slotId, connection);
 
         if (slot.secondsUntilStart < 7200) {
             throw new ConflictError('BOOKING_TOO_LATE');

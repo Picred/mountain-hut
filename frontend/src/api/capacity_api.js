@@ -262,6 +262,53 @@ async function closeSlot(slotId) {
     }
 }
 
-const capacityAPI = { getSlots, createSlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu, closeSlot };
+// Reservations that would be cancelled by closing the slot (warden only)
+async function getAffectedReservations(slotId) {
+    const response = await fetch(
+        `${SERVER_URL}/api/slots/${slotId}/affected-reservations`,
+        {
+            method: "GET",
+            credentials: "include",
+        }
+    );
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+
+        throw new Error(
+            errorData.message ||
+            errorData.error ||
+            "Unable to retrieve the affected reservations"
+        );
+    }
+
+    const data = await response.json();
+    return data.affectedReservations;
+}
+
+// Full detail of a reservation, including the contacts of the hiker or guest
+async function getReservation(reservationId) {
+    const response = await fetch(
+        `${SERVER_URL}/api/reservations/${reservationId}`,
+        {
+            method: "GET",
+            credentials: "include",
+        }
+    );
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+
+        throw new Error(
+            errorData.message ||
+            errorData.error ||
+            "Unable to retrieve the reservation"
+        );
+    }
+
+    return await response.json();
+}
+
+const capacityAPI = { getSlots, createSlot, getTables, addTablesToSlot, copyTablesToSlot, createTable, copyWeeklySchedule, getPreviousMenus, saveSlotMenu, deleteSlotMenu, closeSlot, getAffectedReservations, getReservation };
 
 export default capacityAPI;
