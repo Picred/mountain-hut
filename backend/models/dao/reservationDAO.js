@@ -32,6 +32,18 @@ export const validateRequirement = requirement => {
  * the same connection.
  */
 export const checkAvailability = async (slotId, partySize, connection = db) => {
+    const slot = await dbGet(`
+        SELECT is_open AS isOpen
+        FROM slots
+        WHERE slot_id = ?
+    `, [slotId], connection);
+
+    if (!slot || !slot.isOpen) {
+        return {
+            available: false,
+            tableAllocation: []
+        };
+    }
     const sql = `
         SELECT
             st.slot_table_id AS slotTableId,
@@ -225,6 +237,45 @@ export const findBestAllocation = (tables, partySize) => {
  * ({ name, email, phone, salt, passwordHash }: the hiker is registered in the
  * same transaction) or guest ({ name, phone }: a temporary hiker who cannot log in).
  */
+/**
+ * Validates an optional array of special requirements against partySize.
+ */
+export const validateRequirementsList = (requirements, partySize) => {
+    if (requirements === undefined) return;
+    if (!Array.isArray(requirements)) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+
+    const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
+        validateRequirement(requirement);
+        return total + requirement.peopleCount;
+    }, 0);
+
+    if (totalPeopleWithRequirements > partySize) {
+        throw new BadRequestError('INVALID_INPUT');
+    }
+};
+
+/**
+ * Fetches a slot inside an active transaction and throws NotFoundError if missing.
+ */
+export const getSlotForBooking = async (slotId, connection) => {
+    const slot = await dbGet(`
+        SELECT
+            slot_id AS slotId,
+            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+            is_open AS isOpen
+        FROM slots
+        WHERE slot_id = ?
+    `, [slotId], connection);
+
+    if (!slot) {
+        throw new NotFoundError('SLOT_NOT_FOUND');
+    }
+
+    return slot;
+};
+
 export const makeReservation = async (slotId, userId, partySize, requirements, byEmployee) => {
     const hikerCount = [userId, byEmployee?.newHiker, byEmployee?.guest]
         .filter(hiker => hiker != null).length;
@@ -236,20 +287,7 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    if (requirements !== undefined) {
-        if (!Array.isArray(requirements)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-
-        const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
-            validateRequirement(requirement);
-            return total + requirement.peopleCount;
-        }, 0);
-
-        if (totalPeopleWithRequirements > partySize) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-    }
+    validateRequirementsList(requirements, partySize);
 
     // inTransaction opens a dedicated connection and acquires the write
     // transaction (BEGIN IMMEDIATE) before availability is checked, so two
@@ -257,16 +295,9 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
     return inTransaction(async connection => {
         // Check that the slot exists and starts in at least 2 hours.
         // This check is performed inside the transaction.
-        const slot = await dbGet(`
-            SELECT
-                slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
-            FROM slots
-            WHERE slot_id = ?
-        `, [slotId], connection);
-
-        if (!slot) {
-            throw new NotFoundError('SLOT_NOT_FOUND');
+        const slot = await getSlotForBooking(slotId, connection);
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         // Hikers book at least 2 hours before the slot, an employee until it starts
@@ -569,13 +600,18 @@ export const updateReservation = async (reservationId, userId, changes) => {
         const targetSlot = await dbGet(`
                     SELECT
                         slot_id AS slotId,
-                        strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+                        strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+                        is_open AS isOpen
                     FROM slots
                     WHERE slot_id = ?
                 `, [newSlotId], connection);
 
         if (!targetSlot) {
             throw new NotFoundError('SLOT_NOT_FOUND');
+        }
+
+        if (!targetSlot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         if (targetSlot.secondsUntilStart < 7200) {

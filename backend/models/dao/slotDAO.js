@@ -1,6 +1,8 @@
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
+import { inTransaction } from '../../utils/transactionQueue.js';
+import ConflictError from '../errors/ConflictError.js';
 
 /**
  * Returns the seconds until the slot starts, or null if the slot does not exist.
@@ -46,7 +48,8 @@ export const getSlotsByDate = async (date, forEmployee = false) => {
                         AND r.status IN ('confirmed', 'offered')
                 ), 0)
             ) AS availableSeats,
-            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
+            strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
+            is_open AS isOpen
         FROM slots
         WHERE DATE(start_at, 'localtime') = ?
             AND EXISTS (
@@ -60,9 +63,17 @@ export const getSlotsByDate = async (date, forEmployee = false) => {
     const rows = await dbAll(sql, [date]);
 
     const slots = rows.map(row => {
-        const bookingAllowed = forEmployee
+        const timeAllowed = forEmployee
             ? row.secondsUntilStart > 0
             : row.secondsUntilStart >= 7200;
+        const bookingAllowed = row.isOpen === 1 && timeAllowed;
+
+        let restrictionReason = null;
+        if (row.isOpen !== 1) {
+            restrictionReason = 'Slot closed';
+        } else if (!timeAllowed) {
+            restrictionReason = forEmployee ? 'Already started' : 'Less than 2 hours';
+        }
 
         return {
             slotId: row.slot_id,
@@ -70,7 +81,7 @@ export const getSlotsByDate = async (date, forEmployee = false) => {
             endTime: row.endTime,
             availableSeats: row.availableSeats,
             bookingAllowed,
-            restrictionReason: bookingAllowed ? null : (forEmployee ? 'Already started' : 'Less than 2 hours')
+            restrictionReason
         };
     });
 
@@ -85,12 +96,18 @@ export const setSlotMenu = async (slotId, menu) => {
     const result = await dbRun(`
         UPDATE slots
         SET menu = ?
-        WHERE slot_id = ? AND start_at > ?
+        WHERE slot_id = ? AND start_at > ? AND is_open = 1
     `, [menu, slotId, new Date().toISOString()]);
 
     if (result.changes === 0) {
-        const slot = await dbGet('SELECT slot_id FROM slots WHERE slot_id = ?', [slotId]);
-        throw slot ? new BadRequestError('SLOT_IN_THE_PAST') : new NotFoundError('SLOT_NOT_FOUND');
+        const slot = await dbGet('SELECT is_open AS isOpen FROM slots WHERE slot_id = ?', [slotId]);
+        if (!slot) {
+            throw new NotFoundError('SLOT_NOT_FOUND');
+        }
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
+        }
+        throw new BadRequestError('SLOT_IN_THE_PAST');
     }
 
     return { slotId, menu };
@@ -108,3 +125,68 @@ export const getPreviousMenus = (limit = 50) => dbAll(`
     ORDER BY lastUsedAt DESC
     LIMIT ?
 `, [limit]);
+
+/**
+ * Closes a slot and cancels all its active reservations in a single transaction.
+ * Releases allocated seats and removes pending offers,
+ * while preserving reservation history and requirements.
+ */
+export const closeSlot = (slotId) => inTransaction(async connection => {
+    const slot = await dbGet(
+        `SELECT is_open AS isOpen FROM slots WHERE slot_id = ?`,
+        [slotId], connection
+    );
+
+    if (!slot) {
+        throw new NotFoundError('SLOT_NOT_FOUND');
+    }
+
+    if (!slot.isOpen) {
+        throw new ConflictError('SLOT_ALREADY_CLOSED');
+    }
+
+    // Retrieve confirmed reservations before cancelling them,
+    // so their hikers can be notified after the transaction commits.
+    const confirmedReservations = await dbAll(`
+    SELECT reservation_id AS reservationId
+    FROM reservations
+    WHERE slot_id = ?
+        AND status = 'confirmed'
+        AND user_id IS NOT NULL
+    `, [slotId], connection);
+
+    await dbRun(`
+        UPDATE slots
+        SET is_open = 0
+        WHERE slot_id = ?
+    `, [slotId], connection);
+
+    await dbRun(`
+        DELETE FROM reservation_table
+        WHERE reservation_id IN (
+            SELECT reservation_id
+            FROM reservations
+            WHERE slot_id = ?
+                AND status IN ('confirmed', 'waiting', 'offered')
+        )
+    `, [slotId], connection);
+
+    await dbRun(`
+        DELETE FROM waiting_list_offers
+        WHERE reservation_id IN (
+            SELECT reservation_id
+            FROM reservations
+            WHERE slot_id = ?
+                AND status = 'offered'
+        )
+    `, [slotId], connection);
+
+    await dbRun(`
+    UPDATE reservations
+    SET status = 'cancelled'
+    WHERE slot_id = ?
+        AND status IN ('confirmed', 'waiting', 'offered')
+    `, [slotId], connection);
+
+    return confirmedReservations.map(row => row.reservationId);
+});

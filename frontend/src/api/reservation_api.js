@@ -62,6 +62,9 @@ const reservationError = (status, data, byEmployee) => {
     }
 
     if (status === 409) {
+        if (data.error === 'SLOT_CLOSED') {
+            return 'This time slot has been closed and is no longer available for reservations.';
+        }
         if (data.error === 'ALREADY_BOOKED') {
             return byEmployee
                 ? 'This hiker already has a reservation for this time slot.'

@@ -15,6 +15,7 @@ export const getMealBySlotId = async (slotId) => {
             menu
         FROM slots
         WHERE slot_id = ?
+            AND is_open = 1
     `, [slotId]);
 
     if (!row) return null;
@@ -40,6 +41,7 @@ export const getMealsByDate = async (date) => {
             menu
         FROM slots
         WHERE DATE(start_at, 'localtime') = ?
+            AND is_open = 1
             AND EXISTS (
                 SELECT 1
                 FROM slot_tables st

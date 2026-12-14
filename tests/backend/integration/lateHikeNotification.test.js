@@ -171,8 +171,10 @@ describe('GET /api/hikes/late and late-hiker notification', () => {
         expect(lateHikes.body.map(({ hikeId }) => hikeId)).not.toContain(otherHikerLateHikeId);
 
         await emailWasSent(destination, ANNA);
-        expect(db.prepare('SELECT late_email_sent_at FROM hikes WHERE hike_id = ?')
-            .get(lateHikeId).late_email_sent_at).toBeTruthy();
+        await vi.waitFor(() => {
+            expect(db.prepare('SELECT late_email_sent_at FROM hikes WHERE hike_id = ?')
+                .get(lateHikeId).late_email_sent_at).toBeTruthy();
+        }, { timeout: 10_000, interval: 50 });
 
         const confirmed = await fetch(`${BASE_URL}/api/hikes/${lateHikeId}/confirm-arrival`, {
             method: 'PUT',

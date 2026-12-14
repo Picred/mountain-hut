@@ -2,7 +2,7 @@ import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { getOfferExpiresAt, isOfferExpired } from '../../utils/waitingListRules.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
-import { checkAvailability, validateRequirement, getUpdatedReservation } from './reservationDAO.js';
+import { checkAvailability, validateRequirement, validateRequirementsList, getSlotForBooking, getUpdatedReservation } from './reservationDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -27,37 +27,18 @@ export const joinWaitingList = async (slotId, userId, partySize, requirements) =
         throw new BadRequestError('INVALID_INPUT');
     }
 
-    if (requirements !== undefined) {
-        if (!Array.isArray(requirements)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-
-        const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
-            validateRequirement(requirement);
-            return total + requirement.peopleCount;
-        }, 0);
-
-        if (totalPeopleWithRequirements > partySize) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-    }
+    validateRequirementsList(requirements, partySize);
 
     return inTransaction(async connection => {
         // Check that the slot exists and is still bookable.
-        const slot = await dbGet(`
-            SELECT
-                slot_id AS slotId,
-                strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart
-            FROM slots
-            WHERE slot_id = ?
-        `, [slotId], connection);
-
-        if (!slot) {
-            throw new NotFoundError('SLOT_NOT_FOUND');
-        }
+        const slot = await getSlotForBooking(slotId, connection);
 
         if (slot.secondsUntilStart < 7200) {
             throw new ConflictError('BOOKING_TOO_LATE');
+        }
+
+        if (!slot.isOpen) {
+            throw new ConflictError('SLOT_CLOSED');
         }
 
         // An hiker cannot have multiple active reservations
@@ -159,13 +140,14 @@ export const processWaitingList = async (slotId, connection, now = new Date()) =
     const slot = await dbGet(`
         SELECT
             slot_id AS slotId,
-            start_at AS startAt
+            start_at AS startAt,
+            is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
     `, [slotId], connection);
 
-    // Do not generate offers for missing or already started slots.
-    if (!slot || new Date(slot.startAt).getTime() <= now.getTime()) {
+    // Do not generate offers for missing, closed or already started slots.
+    if (!slot || !slot.isOpen || new Date(slot.startAt).getTime() <= now.getTime()) {
         return [];
     }
 
@@ -370,13 +352,14 @@ export const runWaitingListMaintenance = async (now = new Date()) => {
             await cancelPendingReservation(row.reservationId, connection);
         }
 
-        // 3. Waiting lists of the future slots
+        // 3. Waiting lists of the future open slots
         const slotRows = await dbAll(`
             SELECT DISTINCT r.slot_id AS slotId
             FROM reservations r
             JOIN slots s ON s.slot_id = r.slot_id
             WHERE r.status = 'waiting'
                 AND s.start_at > ?
+                AND s.is_open = 1
             ORDER BY r.slot_id
         `, [nowIso], connection);
 

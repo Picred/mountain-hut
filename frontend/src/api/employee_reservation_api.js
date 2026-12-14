@@ -7,6 +7,7 @@ const readResponse = async (response, fallbackMessage) => {
         const messages = {
             INVALID_INPUT: "Some reservation details are invalid. Review them and try again.",
             SLOT_NOT_FOUND: "The selected time slot could not be found.",
+            SLOT_CLOSED: "The selected time slot is closed and no longer available for reservations.",
             RESERVATION_NOT_FOUND: "The reservation could not be found.",
             RESERVATION_NOT_IN_SLOT: "A reservation does not belong to this time slot.",
             RESERVATION_NOT_EDITABLE: "Only confirmed reservations can be changed.",
