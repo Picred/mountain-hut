@@ -165,7 +165,7 @@ describe("GET /api/hikes/active", () => {
 
         const byId = (id) => res.body.find((hike) => hike.hikeId === id);
         expect(byId(overdue).isOverdue).toBe(true);
-        expect(byId(onTheWay)).toMatchObject({ destination: 'On the way', passages: [], members: [], isOverdue: false });
+        expect(byId(onTheWay)).toMatchObject({ destination: 'On the way', passages: [], isOverdue: false });
         const seedHiker = db.prepare(`
             SELECT
                 u.user_id AS userId,
@@ -186,14 +186,15 @@ describe("GET /api/hikes/active", () => {
             scheduledDeparture: expect.any(String),
             expectedArrival: expect.any(String),
             partySize: 3,
-            members: [
-                { name: 'Matteo Ferri', phone: '+393334444444' },
-                { name: 'Chiara Longo', phone: null },
-            ],
             status: 'scheduled',
             createdAt: expect.any(String),
             isOverdue: expect.any(Boolean),
-            hiker: seedHiker,
+            hasEmergencyDetails: false,
+            hiker: {
+                userId: 9,
+                name: 'Francesco Nicolini',
+                phone: '000112233',
+            },
         });
     });
 

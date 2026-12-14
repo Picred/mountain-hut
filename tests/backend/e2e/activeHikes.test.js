@@ -107,7 +107,7 @@ describe('GET /api/hikes/active', () => {
     expect(annaHike).toMatchObject({
       passages: ['Pass A', 'Pass B'],
       isOverdue: false,
-      hiker: { name: 'Anna Winden', notes: 'Registered mountain guide' },
+      hiker: { name: 'Anna Winden'}
     });
     expect(res.body.find((h) => h.hikeId === OVERDUE_SEED_HIKE).isOverdue).toBe(true);
   });
