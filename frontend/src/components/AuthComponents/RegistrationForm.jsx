@@ -62,7 +62,7 @@ export default function RegisterForm({ onRegister }) {
           <h2 className="text-3xl font-bold tracking-tight text-white">
             Create an account
           </h2>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-300">
             Join us for your next mountain adventure.
           </p>
         </div>

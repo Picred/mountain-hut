@@ -14,7 +14,7 @@ export const InfoPage = ({ title, children }) => (
       Back to home
     </Link>
 
-    <section className="min-h-[24rem] rounded-2xl border border-white/15 bg-[#0e1622]/80 p-8 shadow-xl backdrop-blur-md sm:p-10">
+    <section className="min-h-[24rem] rounded-2xl border border-white/15 bg-[#0e1622]/90 p-8 shadow-xl sm:p-10">
       <h1 className="text-3xl font-bold text-sky-300">{title}</h1>
 
       <div className="mt-6 leading-relaxed text-slate-300">{children}</div>

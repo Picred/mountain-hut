@@ -50,7 +50,7 @@ export default function ChangePasswordForm({
           <h2 className="text-3xl font-bold tracking-tight text-white">
             Choose a new password
           </h2>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-300">
             {subtitle}
           </p>
         </div>

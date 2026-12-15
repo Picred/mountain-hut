@@ -24,6 +24,42 @@ const statusClass = {
     cancelled: "border-red-400/30 bg-red-400/10 text-red-300",
 };
 
+const getHikePriority = (hike, now) => {
+    if (hike.status === "scheduled") {
+        const expectedArrival = new Date(hike.expectedArrival).getTime();
+
+        return expectedArrival < now ? 0 : 1;
+    }
+
+    if (hike.status === "returned") return 2;
+    if (hike.status === "cancelled") return 3;
+
+    return 4;
+};
+
+const sortHikes = (hikes) => {
+    const now = Date.now();
+
+    return [...hikes].sort((a, b) => {
+        const priorityA = getHikePriority(a, now);
+        const priorityB = getHikePriority(b, now);
+
+        if (priorityA !== priorityB) {
+            return priorityA - priorityB;
+        }
+
+        if (priorityA === 0) {
+            return new Date(a.expectedArrival) - new Date(b.expectedArrival);
+        }
+
+        if (priorityA === 1) {
+            return new Date(a.scheduledDeparture) - new Date(b.scheduledDeparture);
+        }
+
+        return new Date(b.scheduledDeparture) - new Date(a.scheduledDeparture);
+    });
+};
+
 export const MyHikesPage = () => {
     const { refreshNotifications, hikesVersion } = useOutletContext();
     const [hikes, setHikes] = useState([]);
@@ -126,7 +162,7 @@ export const MyHikesPage = () => {
     };
 
     return (
-        <section className="w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+        <section className="w-full max-w-6xl mx-auto self-start px-4 sm:px-6 py-10 sm:py-12">
             <div className="mb-8">
                 <div className="flex items-center gap-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
@@ -134,7 +170,7 @@ export const MyHikesPage = () => {
                     </span>
                     <h1 className="text-3xl font-bold text-white sm:text-4xl">My hikes</h1>
                 </div>
-                <p className="mt-3 text-sm text-slate-400">
+                <p className="mt-3 text-sm text-slate-300">
                     View your registered hikes, confirm when you have arrived safely, or cancel a hike before it starts.
                 </p>
             </div>
@@ -169,7 +205,7 @@ export const MyHikesPage = () => {
                 </div>
             ) : (
                 <div className="space-y-4">
-                    {hikes.map((hike) => {
+                    {sortHikes(hikes).map((hike) => {
                         const departureTime = new Date(hike.scheduledDeparture).getTime();
                         const hasStarted = !Number.isNaN(departureTime) && departureTime <= Date.now();
                         const canConfirm = hike.status === "scheduled";

@@ -520,7 +520,7 @@ export const EmergencyDetailsPage = () => {
     }, [refreshCount]);
 
     return (
-        <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+        <section className="w-full max-w-6xl mx-auto self-start px-4 sm:px-6 py-10 sm:py-12">
             <header className="mb-8">
                 <div className="flex items-center gap-3 mb-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-400/25 bg-red-400/10 text-red-300">

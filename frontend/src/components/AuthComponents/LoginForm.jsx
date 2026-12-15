@@ -42,7 +42,7 @@ export default function LoginForm({ onLogin }) {
           <h2 className="text-3xl font-bold tracking-tight text-white">
             Welcome back!
           </h2>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-300">
             Log into your account to continue
           </p>
         </div>

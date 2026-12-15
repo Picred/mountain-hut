@@ -444,7 +444,7 @@ export const BookingFlow = ({
               </h1>
             </div>
 
-            <p className="mt-3 text-sm text-slate-400">
+            <p className="mt-3 text-sm text-slate-300">
               {subtitle}
             </p>
           </div>
