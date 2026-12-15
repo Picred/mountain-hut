@@ -39,7 +39,8 @@ async function createSlot(employee, startAt, endAt) {
 function insertPastSlot(startAt, endAt, menu = null) {
   const db = new DatabaseSync(process.env.DB_PATH);
   try {
-    const result = db.prepare('INSERT INTO slots (start_at, end_at, menu) VALUES (?, ?, ?)')
+    const result = db
+      .prepare('INSERT INTO slots (start_at, end_at, menu) VALUES (?, ?, ?)')
       .run(startAt, endAt, menu);
     return Number(result.lastInsertRowid);
   } finally {
@@ -92,7 +93,8 @@ describe('Slot Menu e2e', () => {
       const employee = await loginEmployee();
       const slot = await createSlot(employee, at(25, 12), at(25, 13));
 
-      const setRes = await employee.put(`/api/slots/${slot.slotId}/menu`)
+      const setRes = await employee
+        .put(`/api/slots/${slot.slotId}/menu`)
         .send({ menu: `  ${sampleMenu}\n ` });
 
       expect(setRes.status).toBe(200);
@@ -103,7 +105,8 @@ describe('Slot Menu e2e', () => {
       expect(getSlotMenuFromDb(slot.slotId)).toBe(sampleMenu);
 
       const updatedMenu = '**Updated Dinner**\n- *Braised beef*';
-      const updateRes = await employee.put(`/api/slots/${slot.slotId}/menu`)
+      const updateRes = await employee
+        .put(`/api/slots/${slot.slotId}/menu`)
         .send({ menu: updatedMenu });
 
       expect(updateRes.status).toBe(200);
@@ -134,7 +137,9 @@ describe('Slot Menu e2e', () => {
       }
 
       const validMaxMenu = 'a'.repeat(2000);
-      const validMaxRes = await employee.put(`/api/slots/${slot.slotId}/menu`).send({ menu: ` ${validMaxMenu} ` });
+      const validMaxRes = await employee
+        .put(`/api/slots/${slot.slotId}/menu`)
+        .send({ menu: ` ${validMaxMenu} ` });
       expect(validMaxRes.status).toBe(200);
       expect(validMaxRes.body.menu).toBe(validMaxMenu);
     });

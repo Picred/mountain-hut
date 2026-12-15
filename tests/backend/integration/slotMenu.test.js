@@ -63,13 +63,15 @@ function localDate(iso) {
 function insertSlotAt(start, menu) {
   const startAt = new Date(start).toISOString();
   const endAt = new Date(start + 2 * HOUR_MS).toISOString();
-  const { lastInsertRowid } = db.prepare('INSERT INTO slots (start_at, end_at, menu) VALUES (?, ?, ?)')
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO slots (start_at, end_at, menu) VALUES (?, ?, ?)')
     .run(startAt, endAt, menu);
   return { slotId: Number(lastInsertRowid), startAt };
 }
 
 // a slot at noon UTC, daysFromNow days after today
-const insertSlot = (daysFromNow, menu = null) => insertSlotAt(today.getTime() + daysFromNow * DAY_MS, menu);
+const insertSlot = (daysFromNow, menu = null) =>
+  insertSlotAt(today.getTime() + daysFromNow * DAY_MS, menu);
 
 // a slot that started an hour ago and is not over yet
 const insertStartedSlot = (menu) => insertSlotAt(Date.now() - HOUR_MS, menu);
@@ -98,7 +100,10 @@ async function getMenus(cookie) {
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
 
   db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 5000');
@@ -109,7 +114,9 @@ beforeAll(async () => {
   server = await startServer(dbPath);
 
   // logged in once for the whole file: every login hashes the password (scrypt), which is slow
-  [cookies.employee, cookies.hiker, cookies.warden] = await Promise.all([EMPLOYEE, HIKER, WARDEN].map(loginAs));
+  [cookies.employee, cookies.hiker, cookies.warden] = await Promise.all(
+    [EMPLOYEE, HIKER, WARDEN].map(loginAs),
+  );
 }, 20000);
 
 // Every test starts from the demo data: remove the slots the previous test created
@@ -126,7 +133,10 @@ afterAll(async () => {
   rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const result = async (res) => ({ status: res.status, body: res.status === 204 ? null : await res.json() });
+const result = async (res) => ({
+  status: res.status,
+  body: res.status === 204 ? null : await res.json(),
+});
 
 describe('PUT and DELETE /api/slots/:slotId/menu', () => {
   it('sets, replaces and removes the menu of a slot, keeping its formatting without the spaces around it', async () => {
@@ -157,16 +167,56 @@ describe('PUT and DELETE /api/slots/:slotId/menu', () => {
     const del = (cookie, id) => () => deleteMenu(cookie, id);
     const cases = [
       ['PUT, no menu', put(cookies.employee, slotId, {}), 400, 'INVALID_INPUT'],
-      ['PUT, a menu that is not a string', put(cookies.employee, slotId, { menu: 42 }), 400, 'INVALID_INPUT'],
+      [
+        'PUT, a menu that is not a string',
+        put(cookies.employee, slotId, { menu: 42 }),
+        400,
+        'INVALID_INPUT',
+      ],
       ['PUT, an empty menu', put(cookies.employee, slotId, { menu: '' }), 400, 'INVALID_INPUT'],
-      ['PUT, a menu of only spaces', put(cookies.employee, slotId, { menu: ' \n\t ' }), 400, 'INVALID_INPUT'],
-      ['PUT, a menu longer than 2000 characters', put(cookies.employee, slotId, { menu: 'a'.repeat(2001) }), 400, 'INVALID_INPUT'],
-      ...['abc', '0', '1e1'].map((id) => [`PUT, the slot id ${id}`, put(cookies.employee, id, { menu: MENU }), 400, 'INVALID_INPUT']),
-      ...['abc', '0'].map((id) => [`DELETE, the slot id ${id}`, del(cookies.employee, id), 400, 'INVALID_INPUT']),
-      ['PUT, the slot does not exist', put(cookies.employee, 999999, { menu: MENU }), 404, 'SLOT_NOT_FOUND'],
+      [
+        'PUT, a menu of only spaces',
+        put(cookies.employee, slotId, { menu: ' \n\t ' }),
+        400,
+        'INVALID_INPUT',
+      ],
+      [
+        'PUT, a menu longer than 2000 characters',
+        put(cookies.employee, slotId, { menu: 'a'.repeat(2001) }),
+        400,
+        'INVALID_INPUT',
+      ],
+      ...['abc', '0', '1e1'].map((id) => [
+        `PUT, the slot id ${id}`,
+        put(cookies.employee, id, { menu: MENU }),
+        400,
+        'INVALID_INPUT',
+      ]),
+      ...['abc', '0'].map((id) => [
+        `DELETE, the slot id ${id}`,
+        del(cookies.employee, id),
+        400,
+        'INVALID_INPUT',
+      ]),
+      [
+        'PUT, the slot does not exist',
+        put(cookies.employee, 999999, { menu: MENU }),
+        404,
+        'SLOT_NOT_FOUND',
+      ],
       ['DELETE, the slot does not exist', del(cookies.employee, 999999), 404, 'SLOT_NOT_FOUND'],
-      ['PUT, the slot has already started', put(cookies.employee, started.slotId, { menu: MENU }), 400, 'SLOT_IN_THE_PAST'],
-      ['DELETE, the slot has already started', del(cookies.employee, started.slotId), 400, 'SLOT_IN_THE_PAST'],
+      [
+        'PUT, the slot has already started',
+        put(cookies.employee, started.slotId, { menu: MENU }),
+        400,
+        'SLOT_IN_THE_PAST',
+      ],
+      [
+        'DELETE, the slot has already started',
+        del(cookies.employee, started.slotId),
+        400,
+        'SLOT_IN_THE_PAST',
+      ],
       ['PUT, not logged in', put(null, slotId, { menu: MENU }), 401],
       ['DELETE, not logged in', del(null, slotId), 401],
       ['PUT, a hiker', put(cookies.hiker, slotId, { menu: MENU }), 403],
@@ -176,7 +226,11 @@ describe('PUT and DELETE /api/slots/:slotId/menu', () => {
     const results = await Promise.all(cases.map(([, run]) => run().then(result)));
 
     cases.forEach(([label, , status, error], i) => {
-      expect({ label, status: results[i].status, error: results[i].body?.error }).toMatchObject({ label, status, ...(error && { error }) });
+      expect({ label, status: results[i].status, error: results[i].body?.error }).toMatchObject({
+        label,
+        status,
+        ...(error && { error }),
+      });
     });
     expect(menuOf(slotId)).toBe('Old menu');
     expect(menuOf(started.slotId)).toBe('Started menu');
@@ -195,11 +249,16 @@ describe('GET /api/slots/menus', () => {
     db.exec('COMMIT');
 
     const [anonymous, hiker, employee, warden] = await Promise.all([
-      getMenus(null), getMenus(cookies.hiker), getMenus(cookies.employee), getMenus(cookies.warden),
+      getMenus(null),
+      getMenus(cookies.hiker),
+      getMenus(cookies.employee),
+      getMenus(cookies.warden),
     ]);
     const menus = await employee.json();
 
-    expect([anonymous.status, hiker.status, employee.status, warden.status]).toEqual([401, 403, 200, 200]);
+    expect([anonymous.status, hiker.status, employee.status, warden.status]).toEqual([
+      401, 403, 200, 200,
+    ]);
     expect(await warden.json()).toEqual(menus);
     expect(menus).toHaveLength(50);
     expect(menus.slice(0, 3)).toEqual([
@@ -221,15 +280,28 @@ describe('menu of the slots in the capacity view and in the weekly copy', () => 
     const withoutMenu = insertSlotAt(Date.parse(withMenu.startAt) + 3 * HOUR_MS, null);
     // another week, copied without its menu
     const notCopied = insertSlot(84, MENU);
-    const params = new URLSearchParams({ from: localDate(withMenu.startAt), to: localDate(withoutMenu.startAt) });
-    const copyWeek = (source, copyMenu) => fetch(`${BASE_URL}/api/slots/copy-week`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookies.employee },
-      body: JSON.stringify({ fromDate: localDate(source.startAt), toDate: localDate(new Date(Date.parse(source.startAt) + 7 * DAY_MS)), copyMenu }),
-    }).then(result);
+    const params = new URLSearchParams({
+      from: localDate(withMenu.startAt),
+      to: localDate(withoutMenu.startAt),
+    });
+    const copyWeek = (source, copyMenu) =>
+      fetch(`${BASE_URL}/api/slots/copy-week`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.employee },
+        body: JSON.stringify({
+          fromDate: localDate(source.startAt),
+          toDate: localDate(new Date(Date.parse(source.startAt) + 7 * DAY_MS)),
+          copyMenu,
+        }),
+      }).then(result);
 
-    const capacity = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, { headers: { Cookie: cookies.employee } }).then(result);
-    const [copied, withoutCopy] = await Promise.all([copyWeek(withMenu, true), copyWeek(notCopied, false)]);
+    const capacity = await fetch(`${BASE_URL}/api/slots/capacity?${params}`, {
+      headers: { Cookie: cookies.employee },
+    }).then(result);
+    const [copied, withoutCopy] = await Promise.all([
+      copyWeek(withMenu, true),
+      copyWeek(notCopied, false),
+    ]);
 
     expect(capacity.status).toBe(200);
     expect(capacity.body.map(({ slotId, menu }) => ({ slotId, menu }))).toEqual([

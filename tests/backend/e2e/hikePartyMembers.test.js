@@ -18,7 +18,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
-const at = (daysFromNow, hour) => new Date(TODAY.getTime() + daysFromNow * DAY + hour * HOUR).toISOString();
+const at = (daysFromNow, hour) =>
+  new Date(TODAY.getTime() + daysFromNow * DAY + hour * HOUR).toISOString();
 
 const validPayload = () => ({
   destination: 'Monte Viso',
@@ -38,9 +39,14 @@ function startServer(dbPath) {
     });
     let started = false;
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) { started = true; resolve(proc); }
+      if (chunk.toString().includes('backend running')) {
+        started = true;
+        resolve(proc);
+      }
     });
-    proc.once('exit', (code) => { if (!started) reject(new Error(`backend exited with code ${code}`)); });
+    proc.once('exit', (code) => {
+      if (!started) reject(new Error(`backend exited with code ${code}`));
+    });
   });
 }
 
@@ -65,7 +71,10 @@ async function request(method, url, cookie, body) {
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
   db = new DatabaseSync(dbPath);
   seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
   server = await startServer(dbPath);
@@ -79,7 +88,10 @@ afterEach(() => {
 
 afterAll(async () => {
   db?.close();
-  if (server) { server.kill(); await once(server, 'exit'); }
+  if (server) {
+    server.kill();
+    await once(server, 'exit');
+  }
   rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -111,7 +123,9 @@ describe('Party Size and Party Details e2e', () => {
       { name: 'Luca', phone: null },
     ]);
 
-    const stored = db.prepare('SELECT name, phone FROM hike_members WHERE hike_id = ? ORDER BY position').all(res.body.hikeId);
+    const stored = db
+      .prepare('SELECT name, phone FROM hike_members WHERE hike_id = ? ORDER BY position')
+      .all(res.body.hikeId);
     expect(stored).toEqual([
       { name: 'Marco', phone: '1112223334' },
       { name: 'Luca', phone: null },
@@ -124,8 +138,19 @@ describe('Party Size and Party Details e2e', () => {
     ['members not an array', { members: 'aaa' }, 'INVALID_INPUT'],
     ['member with empty name', { members: [{ name: '' }] }, 'INVALID_INPUT'],
     ['member with invalid phone', { members: [{ name: 'Anna', phone: '' }] }, 'INVALID_INPUT'],
-    ['members count > partySize - 1', { partySize: 2, members: [{ name: 'A' }, { name: 'B' }] }, 'PARTY_SIZE_MISMATCH'],
-    ['partySize omitted with members provided', (() => { const { partySize: _p, ...p } = validPayload(); return p; })(), 'PARTY_SIZE_MISMATCH'],
+    [
+      'members count > partySize - 1',
+      { partySize: 2, members: [{ name: 'A' }, { name: 'B' }] },
+      'PARTY_SIZE_MISMATCH',
+    ],
+    [
+      'partySize omitted with members provided',
+      (() => {
+        const { partySize: _p, ...p } = validPayload();
+        return p;
+      })(),
+      'PARTY_SIZE_MISMATCH',
+    ],
   ])('returns 400 %s', async (_label, override, error) => {
     const cookie = await loginAs(ANNA);
     const base = override.destination ? override : { ...validPayload(), ...override };

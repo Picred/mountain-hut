@@ -52,11 +52,15 @@ describe('Monitor Occupancy (Backend E2E)', () => {
       const slotEnd = at(dayOffset, 13);
       const slotDate = localDate(slotStart);
 
-      const created = await employee.post('/api/slots').send({ startAt: slotStart, endAt: slotEnd });
+      const created = await employee
+        .post('/api/slots')
+        .send({ startAt: slotStart, endAt: slotEnd });
       expect(created.status).toBe(201);
       const slotId = created.body.slotId;
 
-      const unconfiguredQuery = await employee.get(`/api/slots/capacity?from=${slotDate}&to=${slotDate}`);
+      const unconfiguredQuery = await employee.get(
+        `/api/slots/capacity?from=${slotDate}&to=${slotDate}`,
+      );
       expect(unconfiguredQuery.status).toBe(200);
       const unconfiguredSlot = unconfiguredQuery.body.find((s) => s.slotId === slotId);
       expect(unconfiguredSlot).toBeDefined();
@@ -69,10 +73,14 @@ describe('Monitor Occupancy (Backend E2E)', () => {
 
       const tableT1 = 1;
       const tableT4 = 4;
-      const assignRes = await employee.post(`/api/slots/${slotId}/tables`).send({ tableIds: [tableT1, tableT4] });
+      const assignRes = await employee
+        .post(`/api/slots/${slotId}/tables`)
+        .send({ tableIds: [tableT1, tableT4] });
       expect(assignRes.status).toBe(201);
 
-      const initialOccupancy = await employee.get(`/api/slots/capacity?from=${slotDate}&to=${slotDate}`);
+      const initialOccupancy = await employee.get(
+        `/api/slots/capacity?from=${slotDate}&to=${slotDate}`,
+      );
       expect(initialOccupancy.status).toBe(200);
       const slotBeforeBooking = initialOccupancy.body.find((s) => s.slotId === slotId);
       expect(slotBeforeBooking.hasTables).toBe(true);
@@ -82,11 +90,15 @@ describe('Monitor Occupancy (Backend E2E)', () => {
       expect(slotBeforeBooking.occupancyPercentage).toBe(0);
 
       const bookedPartySize = 4;
-      const bookingRes = await hiker.post('/api/reservations').send({ slotId, partySize: bookedPartySize });
+      const bookingRes = await hiker
+        .post('/api/reservations')
+        .send({ slotId, partySize: bookedPartySize });
       expect(bookingRes.status).toBe(201);
       const reservationId = bookingRes.body.reservationId;
 
-      const occupancyAfterBooking = await employee.get(`/api/slots/capacity?from=${slotDate}&to=${slotDate}`);
+      const occupancyAfterBooking = await employee.get(
+        `/api/slots/capacity?from=${slotDate}&to=${slotDate}`,
+      );
       expect(occupancyAfterBooking.status).toBe(200);
       const slotAfterBooking = occupancyAfterBooking.body.find((s) => s.slotId === slotId);
 
@@ -98,7 +110,8 @@ describe('Monitor Occupancy (Backend E2E)', () => {
       expect(slotAfterBooking.tables.length).toBe(2);
       for (const table of slotAfterBooking.tables) {
         expect(table.seats).toBe(table.bookedSeats + table.remainingSeats);
-        const expectedPercentage = table.seats > 0 ? Math.round((table.bookedSeats / table.seats) * 100) : 0;
+        const expectedPercentage =
+          table.seats > 0 ? Math.round((table.bookedSeats / table.seats) * 100) : 0;
         expect(table.occupancyPercentage).toBe(expectedPercentage);
       }
 
@@ -108,7 +121,9 @@ describe('Monitor Occupancy (Backend E2E)', () => {
       const cancelRes = await hiker.delete(`/api/reservations/${reservationId}`);
       expect(cancelRes.status).toBe(200);
 
-      const occupancyAfterCancel = await employee.get(`/api/slots/capacity?from=${slotDate}&to=${slotDate}`);
+      const occupancyAfterCancel = await employee.get(
+        `/api/slots/capacity?from=${slotDate}&to=${slotDate}`,
+      );
       expect(occupancyAfterCancel.status).toBe(200);
       const slotAfterCancel = occupancyAfterCancel.body.find((s) => s.slotId === slotId);
 

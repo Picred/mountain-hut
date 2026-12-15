@@ -63,7 +63,9 @@ test.describe('Capacity Management (E2E)', () => {
     await expect(page).toHaveURL('/');
   });
 
-  test('employee creates a slot and assigns a set of tables, including a new one', async ({ page }) => {
+  test('employee creates a slot and assigns a set of tables, including a new one', async ({
+    page,
+  }) => {
     const code = 'T6';
 
     // 1. Log in and open the page from the navbar
@@ -94,7 +96,9 @@ test.describe('Capacity Management (E2E)', () => {
 
     // 4. Another slot in the same meal service cannot overlap it
     await createSlotFromUI(page, '12:30', '13:30');
-    await expect(page.getByRole('alert')).toHaveText('This time slot overlaps with an existing slot.');
+    await expect(page.getByRole('alert')).toHaveText(
+      'This time slot overlaps with an existing slot.',
+    );
   });
 
   test('employee reuses the tables of a previous slot', async ({ page }) => {
@@ -102,9 +106,17 @@ test.describe('Capacity Management (E2E)', () => {
     const day = 31;
 
     // Lunch already configured with T2 + T3 (10 seats), dinner still empty
-    const lunch = await (await page.request.post(`${API}/api/slots`, { data: { startAt: at(day, 12), endAt: at(day, 13) } })).json();
-    await page.request.post(`${API}/api/slots/${lunch.slotId}/tables`, { data: { tableIds: [2, 3] } });
-    await page.request.post(`${API}/api/slots`, { data: { startAt: at(day, 19), endAt: at(day, 20) } });
+    const lunch = await (
+      await page.request.post(`${API}/api/slots`, {
+        data: { startAt: at(day, 12), endAt: at(day, 13) },
+      })
+    ).json();
+    await page.request.post(`${API}/api/slots/${lunch.slotId}/tables`, {
+      data: { tableIds: [2, 3] },
+    });
+    await page.request.post(`${API}/api/slots`, {
+      data: { startAt: at(day, 19), endAt: at(day, 20) },
+    });
 
     await page.goto('/capacity');
     await selectDate(page, getLocalDateKey(day));

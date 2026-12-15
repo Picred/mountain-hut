@@ -34,7 +34,9 @@ async function selectDate(page, key) {
 }
 
 test.describe('Monitor Occupancy (Frontend E2E)', () => {
-  test('access control: unauthenticated users and hikers cannot access occupancy', async ({ page }) => {
+  test('access control: unauthenticated users and hikers cannot access occupancy', async ({
+    page,
+  }) => {
     await page.goto('/occupancy');
     await expect(page).toHaveURL(/\/login/);
 
@@ -50,7 +52,9 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     await expect(page.getByRole('heading', { name: 'Occupancy' })).toBeVisible();
   });
 
-  test('employee navigates to occupancy page from the user menu in the navbar', async ({ page }) => {
+  test('employee navigates to occupancy page from the user menu in the navbar', async ({
+    page,
+  }) => {
     await loginUser(page, EMPLOYEE);
 
     await page.getByRole('button', { name: 'Carl Smith' }).click();
@@ -59,7 +63,9 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     await expect(page).toHaveURL('/occupancy');
     await expect(page.getByRole('heading', { name: 'Occupancy' })).toBeVisible();
     await expect(
-      page.getByText('Check how booked, temporarily reserved and free seats are distributed across the tables of every time slot.')
+      page.getByText(
+        'Check how booked, temporarily reserved and free seats are distributed across the tables of every time slot.',
+      ),
     ).toBeVisible();
   });
 
@@ -80,9 +86,12 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     expect(createdSlotRes.status()).toBe(201);
     const createdSlot = await createdSlotRes.json();
 
-    const assignTablesRes = await page.request.post(`${API}/api/slots/${createdSlot.slotId}/tables`, {
-      data: { tableIds: [1, 4] },
-    });
+    const assignTablesRes = await page.request.post(
+      `${API}/api/slots/${createdSlot.slotId}/tables`,
+      {
+        data: { tableIds: [1, 4] },
+      },
+    );
     expect(assignTablesRes.status()).toBe(201);
 
     const hikerSession = await page.request.post(`${API}/api/sessions`, {
@@ -121,7 +130,9 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     await expect(slotCard.getByRole('heading', { name: 'Tables' })).not.toBeVisible();
   });
 
-  test('employee transitions from capacity management to occupancy view for a configured slot', async ({ page }) => {
+  test('employee transitions from capacity management to occupancy view for a configured slot', async ({
+    page,
+  }) => {
     const day = 46;
     const dateKeyStr = getLocalDateKey(day);
 

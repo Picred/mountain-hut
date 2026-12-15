@@ -1,10 +1,10 @@
-import { Outlet } from "react-router"
-import { Navbar } from "../components/Navbar"
-import { Footer } from "../components/Footer"
-import { Alert } from "../components/Alert"
-import { HikerAlert } from "../components/HikerAlert"
-import { isEmployee, isHiker } from "../utils/roles"
-import { useNotifications } from "../hooks/useNotifications"
+import { Outlet } from 'react-router';
+import { Navbar } from '../components/Navbar';
+import { Footer } from '../components/Footer';
+import { Alert } from '../components/Alert';
+import { HikerAlert } from '../components/HikerAlert';
+import { isEmployee, isHiker } from '../utils/roles';
+import { useNotifications } from '../hooks/useNotifications';
 
 export const Layout = ({ user, loggedIn, onLogout }) => {
   const notifications = useNotifications(user, loggedIn);
@@ -41,5 +41,5 @@ export const Layout = ({ user, loggedIn, onLogout }) => {
 
       <Footer />
     </div>
-  )
-}
+  );
+};

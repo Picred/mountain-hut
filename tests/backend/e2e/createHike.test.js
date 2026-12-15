@@ -23,7 +23,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
-const at = (daysFromNow, hour) => new Date(TODAY.getTime() + daysFromNow * DAY + hour * HOUR).toISOString();
+const at = (daysFromNow, hour) =>
+  new Date(TODAY.getTime() + daysFromNow * DAY + hour * HOUR).toISOString();
 
 const validPayload = () => ({
   destination: 'Monte Viso',
@@ -34,7 +35,8 @@ const validPayload = () => ({
   passages: ['Pian del Re', 'Colle delle Traversette', 'Rifugio Quintino Sella'],
 });
 
-const userIdOf = (email) => db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
+const userIdOf = (email) =>
+  db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
 const countHikes = () => db.prepare('SELECT COUNT(*) AS n FROM hikes').get().n;
 
 function startServer(dbPath) {
@@ -45,9 +47,14 @@ function startServer(dbPath) {
     });
     let started = false;
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) { started = true; resolve(proc); }
+      if (chunk.toString().includes('backend running')) {
+        started = true;
+        resolve(proc);
+      }
     });
-    proc.once('exit', (code) => { if (!started) reject(new Error(`backend exited with code ${code}`)); });
+    proc.once('exit', (code) => {
+      if (!started) reject(new Error(`backend exited with code ${code}`));
+    });
   });
 }
 
@@ -72,7 +79,10 @@ async function request(method, url, cookie, body) {
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
   db = new DatabaseSync(dbPath);
   seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
   server = await startServer(dbPath);
@@ -85,7 +95,10 @@ afterEach(() => {
 
 afterAll(async () => {
   db?.close();
-  if (server) { server.kill(); await once(server, 'exit'); }
+  if (server) {
+    server.kill();
+    await once(server, 'exit');
+  }
   rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -114,7 +127,9 @@ describe('POST /api/hikes', () => {
       status: 'scheduled',
     });
 
-    const stored = db.prepare('SELECT name FROM hike_passages WHERE hike_id = ? ORDER BY position').all(res.body.hikeId);
+    const stored = db
+      .prepare('SELECT name FROM hike_passages WHERE hike_id = ? ORDER BY position')
+      .all(res.body.hikeId);
     expect(stored.map((p) => p.name)).toEqual(['Zeta', 'Alfa', 'Zeta']);
   });
 
@@ -128,13 +143,37 @@ describe('POST /api/hikes', () => {
   });
 
   it.each([
-    ['missing required field', (() => { const p = validPayload(); delete p.destination; return p; })(), 'INVALID_INPUT'],
+    [
+      'missing required field',
+      (() => {
+        const p = validPayload();
+        delete p.destination;
+        return p;
+      })(),
+      'INVALID_INPUT',
+    ],
     ['empty destination', { ...validPayload(), destination: '' }, 'INVALID_INPUT'],
     ['invalid passages', { ...validPayload(), passages: ['ok', ''] }, 'INVALID_INPUT'],
-    ['invalid date format', { ...validPayload(), scheduledDeparture: '2030-02-30T08:00:00Z' }, 'INVALID_DATE'],
-    ['date without timezone', { ...validPayload(), expectedArrival: `${at(30, 0).slice(0, 10)}T17:00:00` }, 'INVALID_DATE'],
-    ['departure in the past', { ...validPayload(), scheduledDeparture: at(-1, 8), expectedArrival: at(30, 17) }, 'DEPARTURE_IN_THE_PAST'],
-    ['arrival <= departure', { ...validPayload(), scheduledDeparture: at(30, 17), expectedArrival: at(30, 8) }, 'INVALID_TIME_RANGE'],
+    [
+      'invalid date format',
+      { ...validPayload(), scheduledDeparture: '2030-02-30T08:00:00Z' },
+      'INVALID_DATE',
+    ],
+    [
+      'date without timezone',
+      { ...validPayload(), expectedArrival: `${at(30, 0).slice(0, 10)}T17:00:00` },
+      'INVALID_DATE',
+    ],
+    [
+      'departure in the past',
+      { ...validPayload(), scheduledDeparture: at(-1, 8), expectedArrival: at(30, 17) },
+      'DEPARTURE_IN_THE_PAST',
+    ],
+    [
+      'arrival <= departure',
+      { ...validPayload(), scheduledDeparture: at(30, 17), expectedArrival: at(30, 8) },
+      'INVALID_TIME_RANGE',
+    ],
   ])('returns 400 %s without persisting anything', async (_label, body, error) => {
     const cookie = await loginAs(ANNA);
     const hikesBefore = countHikes();
@@ -164,25 +203,49 @@ describe('POST /api/hikes', () => {
     expect(first.status).toBe(201);
 
     // Partial overlap & seed hike overlap -> 409
-    expect((await request('POST', '/api/hikes', cookieAnna, {
-      ...validPayload(), scheduledDeparture: at(30, 12), expectedArrival: at(30, 20),
-    })).status).toBe(409);
+    expect(
+      (
+        await request('POST', '/api/hikes', cookieAnna, {
+          ...validPayload(),
+          scheduledDeparture: at(30, 12),
+          expectedArrival: at(30, 20),
+        })
+      ).status,
+    ).toBe(409);
 
-    expect((await request('POST', '/api/hikes', cookieAnna, {
-      ...validPayload(), scheduledDeparture: at(1, 10), expectedArrival: at(1, 12),
-    })).status).toBe(409);
+    expect(
+      (
+        await request('POST', '/api/hikes', cookieAnna, {
+          ...validPayload(),
+          scheduledDeparture: at(1, 10),
+          expectedArrival: at(1, 12),
+        })
+      ).status,
+    ).toBe(409);
 
     // Adjacent interval & different hiker -> 201
-    expect((await request('POST', '/api/hikes', cookieAnna, {
-      ...validPayload(), scheduledDeparture: at(30, 17), expectedArrival: at(30, 20),
-    })).status).toBe(201);
+    expect(
+      (
+        await request('POST', '/api/hikes', cookieAnna, {
+          ...validPayload(),
+          scheduledDeparture: at(30, 17),
+          expectedArrival: at(30, 20),
+        })
+      ).status,
+    ).toBe(201);
 
     expect((await request('POST', '/api/hikes', cookieBruno, validPayload())).status).toBe(201);
 
     // Cancelled seed hike (Caterina day 3, 08-14) does not block -> 201
-    expect((await request('POST', '/api/hikes', cookieCaterina, {
-      ...validPayload(), scheduledDeparture: at(3, 9), expectedArrival: at(3, 12),
-    })).status).toBe(201);
+    expect(
+      (
+        await request('POST', '/api/hikes', cookieCaterina, {
+          ...validPayload(),
+          scheduledDeparture: at(3, 9),
+          expectedArrival: at(3, 12),
+        })
+      ).status,
+    ).toBe(201);
   });
 });
 
@@ -200,9 +263,9 @@ describe('GET /api/hikes/templates', () => {
     const cookie = await loginAs(ANNA);
 
     // Inseriamo un template senza passaggi per verificare il fallback `passages: []`
-    const { lastInsertRowid } = db.prepare(
-      'INSERT INTO hike_templates (name, destination, route) VALUES (?, ?, ?)'
-    ).run('AAA Easy Walk', 'Valley Floor', 'Flat loop trail');
+    const { lastInsertRowid } = db
+      .prepare('INSERT INTO hike_templates (name, destination, route) VALUES (?, ?, ?)')
+      .run('AAA Easy Walk', 'Valley Floor', 'Flat loop trail');
     const emptyTemplateId = Number(lastInsertRowid);
 
     try {
@@ -213,8 +276,9 @@ describe('GET /api/hikes/templates', () => {
 
       // Verifica ordinamento alfabetico case-insensitive
       for (let i = 1; i < res.body.length; i += 1) {
-        expect(res.body[i - 1].name.localeCompare(res.body[i].name, undefined, { sensitivity: 'base' }))
-          .toBeLessThanOrEqual(0);
+        expect(
+          res.body[i - 1].name.localeCompare(res.body[i].name, undefined, { sensitivity: 'base' }),
+        ).toBeLessThanOrEqual(0);
       }
 
       const emptyTemplate = res.body.find((t) => t.templateId === emptyTemplateId);

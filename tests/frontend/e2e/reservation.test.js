@@ -35,21 +35,22 @@ function getLocalDateKey(offsetDays = 1) {
 }
 
 test.describe('Reservation Flow (E2E)', () => {
-  test('unauthenticated user can access the reservation page to check availability', async ({ page }) => {
+  test('unauthenticated user can access the reservation page to check availability', async ({
+    page,
+  }) => {
     await page.goto('/reservations');
 
     await expect(page).toHaveURL('/reservations');
 
-    await expect(
-      page.getByRole('heading', { name: 'Reserve your table' })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reserve your table' })).toBeVisible();
 
-    await expect(
-      page.getByRole('button', { name: 'Check availability' })
-    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Check availability' })).toBeDisabled();
   });
 
-  test('authenticated user can select date, slot, party size and book a table', async ({ page, request }) => {
+  test('authenticated user can select date, slot, party size and book a table', async ({
+    page,
+    request,
+  }) => {
     // 1. Register a fresh user
     const user = await createUniqueUser(request);
 
@@ -88,7 +89,6 @@ test.describe('Reservation Flow (E2E)', () => {
     await plusButton.click();
     await expect(page.locator('#party-size')).toHaveValue('2');
 
-
     // 7. Check availability for the selected slot and party size
     const checkButton = page.getByRole('button', {
       name: 'Check availability',
@@ -98,9 +98,7 @@ test.describe('Reservation Flow (E2E)', () => {
     await checkButton.click();
 
     // 8. Verify that a table is available for 2 guests
-    await expect(
-      page.getByText('Table available for 2 guests')
-    ).toBeVisible();
+    await expect(page.getByText('Table available for 2 guests')).toBeVisible();
 
     // 9. Confirm the reservation
     const reserveButton = page.getByRole('button', {
@@ -112,24 +110,28 @@ test.describe('Reservation Flow (E2E)', () => {
     await reserveButton.click();
 
     // 10. Verify confirmation screen
-    await expect(
-      page.getByText(/Reservation confirmed!/i)
-    ).toBeVisible();
+    await expect(page.getByText(/Reservation confirmed!/i)).toBeVisible();
 
-    await expect(
-      page.getByText(/Reservation code/i)
-    ).toBeVisible();
+    await expect(page.getByText(/Reservation code/i)).toBeVisible();
 
     // 9. Click return to homepage
     await page.getByRole('button', { name: 'Return to homepage' }).click();
     await expect(page).toHaveURL('/');
   });
 
-  test('visitor selects slot, logs in when prompted, and completes reservation with preserved selection', async ({ page, request }) => {
+  test('visitor selects slot, logs in when prompted, and completes reservation with preserved selection', async ({
+    page,
+    request,
+  }) => {
     const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    const user = { name: 'Visitor Hiker', email: `visitor.${unique}@example.com`, phone: '3331112233', password: 'password123' };
+    const user = {
+      name: 'Visitor Hiker',
+      email: `visitor.${unique}@example.com`,
+      phone: '3331112233',
+      password: 'password123',
+    };
     await request.post(`${API}/api/users`, { data: user });
-    
+
     await page.goto('/reservations');
     await expect(page.getByRole('heading', { name: 'Reserve your table' })).toBeVisible();
 
@@ -141,7 +143,11 @@ test.describe('Reservation Flow (E2E)', () => {
     await expect(dateButton).toBeVisible();
     await dateButton.click();
 
-    await page.getByRole('button', { name: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ }).and(page.locator('button:not([disabled])')).first().click();
+    await page
+      .getByRole('button', { name: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ })
+      .and(page.locator('button:not([disabled])'))
+      .first()
+      .click();
     await page.getByRole('button', { name: 'Check availability' }).click();
     await expect(page.getByText('Table available for 1 guest')).toBeVisible();
 

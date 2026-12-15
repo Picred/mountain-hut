@@ -52,10 +52,12 @@ async function waitForServer(url = BACKEND_URL, timeout = 5000) {
 
 // Recreate the e2e database from demo data and ensure backend is running
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   try {
     await import('../../../backend/index.js');
-  } catch (err) {
+  } catch {
     // If backend was already imported/started in another test file
   }
   await waitForServer();
@@ -73,9 +75,7 @@ describe('Availability e2e', () => {
         slotId: 4,
         partySize: 2,
         available: true,
-        tableAllocation: [
-          { tableId: T1, tableCode: 'T1', allocatedSeats: 2 },
-        ],
+        tableAllocation: [{ tableId: T1, tableCode: 'T1', allocatedSeats: 2 }],
       });
     });
   });

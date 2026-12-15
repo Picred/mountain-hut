@@ -3,21 +3,35 @@ import { execFileSync } from 'node:child_process';
 import { describe, it, expect, beforeAll } from 'vitest';
 
 const BACKEND_URL = 'http://localhost:3002';
-const T1 = 1, T2 = 2, T3 = 3, T4 = 4;
+const T1 = 1,
+  T2 = 2,
+  T3 = 3,
+  T4 = 4;
 let db;
 let counter = 0;
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
-  try { await import('../../../backend/index.js'); } catch {}
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
+  try {
+    await import('../../../backend/index.js');
+  } catch {
+    // Ignore backend import errors during test setup.
+  }
   db = (await import('../../../backend/db/db.js')).default;
 });
 
 const dbAll = (sql, params = []) =>
-  new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows))));
+  new Promise((resolve, reject) =>
+    db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows))),
+  );
 
 const storedRequirements = (reservationId) =>
-  dbAll('SELECT people_count AS peopleCount, description, is_allergy AS isAllergy FROM reservation_requirements WHERE reservation_id = ? ORDER BY id', [reservationId]);
+  dbAll(
+    'SELECT people_count AS peopleCount, description, is_allergy AS isAllergy FROM reservation_requirements WHERE reservation_id = ? ORDER BY id',
+    [reservationId],
+  );
 
 const countReservationsInSlot = async (slotId) =>
   (await dbAll('SELECT COUNT(*) AS n FROM reservations WHERE slot_id = ?', [slotId]))[0].n;
@@ -44,8 +58,14 @@ async function newHiker() {
 async function newSlot(tableIds = [T1, T2, T3]) {
   counter += 1;
   const employee = request.agent(BACKEND_URL);
-  await employee.post('/api/sessions').send({ email: 'employee@mountainhut.test', password: 'password' });
-  const { slotId } = (await employee.post('/api/slots').send({ startAt: at(100 + counter, 12), endAt: at(100 + counter, 13) })).body;
+  await employee
+    .post('/api/sessions')
+    .send({ email: 'employee@mountainhut.test', password: 'password' });
+  const { slotId } = (
+    await employee
+      .post('/api/slots')
+      .send({ startAt: at(100 + counter, 12), endAt: at(100 + counter, 13) })
+  ).body;
   await employee.post(`/api/slots/${slotId}/tables`).send({ tableIds });
   return slotId;
 }
@@ -76,7 +96,11 @@ describe('Party requirements e2e', () => {
   it('allows booking without requirements or with an empty array', async () => {
     const slotId = await newSlot();
     const r1 = await (await newHiker()).post('/api/reservations').send({ slotId, partySize: 2 });
-    const r2 = await (await newHiker()).post('/api/reservations').send({ slotId, partySize: 2, requirements: [] });
+    const r2 = await (
+      await newHiker()
+    )
+      .post('/api/reservations')
+      .send({ slotId, partySize: 2, requirements: [] });
 
     expect(r1.status).toBe(201);
     expect(r2.status).toBe(201);
@@ -87,14 +111,22 @@ describe('Party requirements e2e', () => {
   it('isolates requirements between different bookings on the same slot', async () => {
     const slotId = await newSlot();
     const first = await (await newHiker()).post('/api/reservations').send({
-      slotId, partySize: 2, requirements: [{ peopleCount: 1, description: 'vegan', isAllergy: false }],
+      slotId,
+      partySize: 2,
+      requirements: [{ peopleCount: 1, description: 'vegan', isAllergy: false }],
     });
     const second = await (await newHiker()).post('/api/reservations').send({
-      slotId, partySize: 3, requirements: [{ peopleCount: 1, description: 'peanuts', isAllergy: true }],
+      slotId,
+      partySize: 3,
+      requirements: [{ peopleCount: 1, description: 'peanuts', isAllergy: true }],
     });
 
-    expect((await storedRequirements(first.body.reservationId)).map((r) => r.description)).toEqual(['vegan']);
-    expect((await storedRequirements(second.body.reservationId)).map((r) => r.description)).toEqual(['peanuts']);
+    expect((await storedRequirements(first.body.reservationId)).map((r) => r.description)).toEqual([
+      'vegan',
+    ]);
+    expect((await storedRequirements(second.body.reservationId)).map((r) => r.description)).toEqual(
+      ['peanuts'],
+    );
   });
 
   it.each([
@@ -103,7 +135,13 @@ describe('Party requirements e2e', () => {
     ['non-boolean isAllergy', [{ peopleCount: 1, description: 'vegan', isAllergy: 'yes' }]],
     ['peopleCount <= 0', [{ peopleCount: 0, description: 'vegan', isAllergy: false }]],
     ['non-integer peopleCount', [{ peopleCount: 1.5, description: 'vegan', isAllergy: false }]],
-    ['sum of peopleCount > partySize', [{ peopleCount: 1, description: 'a', isAllergy: false }, { peopleCount: 2, description: 'b', isAllergy: true }]],
+    [
+      'sum of peopleCount > partySize',
+      [
+        { peopleCount: 1, description: 'a', isAllergy: false },
+        { peopleCount: 2, description: 'b', isAllergy: true },
+      ],
+    ],
   ])('returns 400 INVALID_INPUT and saves nothing when %s', async (_label, requirements) => {
     const hiker = await newHiker();
     const slotId = await newSlot();
@@ -138,8 +176,8 @@ describe('Party requirements e2e', () => {
           slotId,
           partySize: 2,
           requirements: [{ peopleCount: 1, description: `hiker ${i}`, isAllergy: true }],
-        })
-      )
+        }),
+      ),
     );
 
     const confirmed = responses.filter((r) => r.status === 201);

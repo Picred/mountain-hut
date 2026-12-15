@@ -12,18 +12,18 @@ export default function ForgotPasswordForm({ onResetPassword }) {
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setError('');
     setLoading(true);
     try {
       await onResetPassword(email.trim());
       setSent(true);
     } catch (err) {
-      setError(err.message || "Could not send the request. Please try again.");
+      setError(err.message || 'Could not send the request. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -32,23 +32,32 @@ export default function ForgotPasswordForm({ onResetPassword }) {
   return (
     <div className="flex w-full min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
       <div className="relative w-full max-w-lg rounded-3xl border border-white/10 bg-[#0e1622]/90 p-7 shadow-2xl shadow-black/20 sm:p-10">
-
         {/* Go back button */}
         <button
           type="button"
-          onClick={() => navigate("/login")}
+          onClick={() => navigate('/login')}
           className="absolute left-6 top-6 flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 text-slate-400 transition-colors hover:border-sky-300/30 hover:bg-white/5 hover:text-sky-300"
           aria-label="Back to login"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className="text-white">
-            <path d="M19 12H5" /><path d="m12 19-7-7 7-7" />
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth="2"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="text-white"
+          >
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
           </svg>
         </button>
 
         <div className="mb-8 pt-8 text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-white">
-            Forgot your password?
-          </h2>
+          <h2 className="text-3xl font-bold tracking-tight text-white">Forgot your password?</h2>
           <p className="mt-3 text-sm text-slate-400">
             Enter your email and we will send you a link to choose a new password.
           </p>
@@ -60,8 +69,8 @@ export default function ForgotPasswordForm({ onResetPassword }) {
             className="rounded-xl border-2 border-emerald-400 bg-[#172333] px-4 py-4 text-sm font-semibold leading-relaxed text-emerald-200 shadow-xl"
           >
             <p>
-              If an account exists with this email, a link to choose a new
-              password has been sent to it.
+              If an account exists with this email, a link to choose a new password has been sent to
+              it.
             </p>
             <p className="mt-2 text-emerald-200/80">
               The link is valid for 24 hours and can be used only once.
@@ -77,7 +86,10 @@ export default function ForgotPasswordForm({ onResetPassword }) {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="recovery-email" className="mb-2 block text-sm font-medium text-slate-200">
+              <label
+                htmlFor="recovery-email"
+                className="mb-2 block text-sm font-medium text-slate-200"
+              >
                 Email address
               </label>
               <input
@@ -93,8 +105,12 @@ export default function ForgotPasswordForm({ onResetPassword }) {
 
             <AuthErrorAlert error={error} />
 
-            <button type="submit" disabled={loading} className="mt-2 flex w-full cursor-pointer items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60">
-              {loading ? (<span className="loading loading-spinner loading-sm"></span>) : ('Send link')}
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 flex w-full cursor-pointer items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? <span className="loading loading-spinner loading-sm"></span> : 'Send link'}
             </button>
           </form>
         )}

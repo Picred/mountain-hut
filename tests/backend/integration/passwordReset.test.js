@@ -32,7 +32,13 @@ function startServer(dbPath) {
       cwd: BACKEND_DIR,
       // MAIL_USER empty: emails are printed, never sent
       // real hours for the alerts job, whatever backend/.env sets for demos
-      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MAIL_USER: '', MISSING_HIKE_TIME_SCALE: '1' },
+      env: {
+        ...process.env,
+        DB_PATH: dbPath,
+        PORT: String(PORT),
+        MAIL_USER: '',
+        MISSING_HIKE_TIME_SCALE: '1',
+      },
     });
     proc.stdout.on('data', (chunk) => {
       output += chunk.toString();
@@ -54,14 +60,21 @@ async function request(method, url, body) {
 
 const login = (email, password) => request('POST', '/api/sessions', { email, password });
 const requestReset = (email) => request('POST', '/api/users/password-reset', { email });
-const confirmReset = (token, newPassword) => request('POST', '/api/users/password-reset/confirm', { token, newPassword });
+const confirmReset = (token, newPassword) =>
+  request('POST', '/api/users/password-reset/confirm', { token, newPassword });
 
 // The email is printed asynchronously: wait until a new link appears in the output
-const nextResetToken = (previousOutputLength) => vi.waitFor(() => {
-  const match = output.slice(previousOutputLength).match(/reset-password\?token=([A-Za-z0-9_-]+)/);
-  expect(match).not.toBeNull();
-  return match[1];
-}, { timeout: 1000, interval: 20 });
+const nextResetToken = (previousOutputLength) =>
+  vi.waitFor(
+    () => {
+      const match = output
+        .slice(previousOutputLength)
+        .match(/reset-password\?token=([A-Za-z0-9_-]+)/);
+      expect(match).not.toBeNull();
+      return match[1];
+    },
+    { timeout: 1000, interval: 20 },
+  );
 
 async function resetLinkFor(email) {
   const before = output.length;
@@ -71,12 +84,17 @@ async function resetLinkFor(email) {
 }
 
 const tokenColumns = (userId) =>
-  db.prepare('SELECT reset_token_hash, reset_token_expires_at FROM users WHERE user_id = ?').get(userId);
+  db
+    .prepare('SELECT reset_token_hash, reset_token_expires_at FROM users WHERE user_id = ?')
+    .get(userId);
 
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
 
   db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 5000');
@@ -87,10 +105,12 @@ beforeAll(async () => {
 afterEach(() => {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync('password', salt, 32).toString('hex');
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE users
     SET salt = ?, password_hash = ?, password_to_change = 0, reset_token_hash = NULL, reset_token_expires_at = NULL
-  `).run(salt, hash);
+  `,
+  ).run(salt, hash);
 });
 
 afterAll(async () => {
@@ -123,7 +143,10 @@ describe('Password recovery with a reset link', () => {
     expect(noEmail).toEqual({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(blankEmail).toEqual({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(noToken).toEqual({ status: 400, body: { error: 'INVALID_INPUT' } });
-    expect(shortPassword).toEqual({ status: 400, body: { error: 'The password must contain at least 6 characters.' } });
+    expect(shortPassword).toEqual({
+      status: 400,
+      body: { error: 'The password must contain at least 6 characters.' },
+    });
     expect(unknownToken).toEqual({ status: 400, body: { error: 'INVALID_OR_EXPIRED_TOKEN' } });
   });
 
@@ -138,7 +161,9 @@ describe('Password recovery with a reset link', () => {
     const token = await resetLinkFor(`  ${ANNA.email} `);
 
     // the backend prints the emails in order: Anna's link is the only one
-    expect([...output.slice(before).matchAll(RESET_LINK)].map((match) => match[1])).toEqual([token]);
+    expect([...output.slice(before).matchAll(RESET_LINK)].map((match) => match[1])).toEqual([
+      token,
+    ]);
     const saved = tokenColumns(ANNA.user_id);
     expect(saved.reset_token_hash).toBe(hashOf(token));
     const hoursLeft = (new Date(saved.reset_token_expires_at) - Date.now()) / 3600000;
@@ -151,11 +176,16 @@ describe('Password recovery with a reset link', () => {
     const annaToken = await resetLinkFor(ANNA.email);
     const replaced = await resetLinkFor(BRUNO.email);
     const expired = await resetLinkFor(BRUNO.email);
-    db.prepare('UPDATE users SET reset_token_expires_at = ? WHERE user_id = ?')
-      .run(new Date(Date.now() - 1000).toISOString(), BRUNO.user_id);
+    db.prepare('UPDATE users SET reset_token_expires_at = ? WHERE user_id = ?').run(
+      new Date(Date.now() - 1000).toISOString(),
+      BRUNO.user_id,
+    );
 
     expect((await confirmReset(annaToken, 'new-secret')).status).toBe(204);
-    expect(tokenColumns(ANNA.user_id)).toEqual({ reset_token_hash: null, reset_token_expires_at: null });
+    expect(tokenColumns(ANNA.user_id)).toEqual({
+      reset_token_hash: null,
+      reset_token_expires_at: null,
+    });
 
     const [oldPassword, newPassword, usedAgain, replacedLink, expiredLink] = await Promise.all([
       login(ANNA.email, 'password'),

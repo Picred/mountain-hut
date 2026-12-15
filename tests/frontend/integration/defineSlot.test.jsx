@@ -8,8 +8,20 @@ import { App } from '../../../frontend/src/App';
 
 // The real app is rendered (App, routes, Navbar, forms, authAPI): only the network is fake
 const SERVER_URL = 'http://localhost:3001';
-const ANNA = { user_id: 3, name: 'Anna Winden', email: 'anna@mountainhut.test', phone: '+393401234567', role: 'hiker' };
-const CARL = { user_id: 1, name: 'Carl Smith', email: 'employee@mountainhut.test', phone: '+390000000000', role: 'employee' };
+const ANNA = {
+  user_id: 3,
+  name: 'Anna Winden',
+  email: 'anna@mountainhut.test',
+  phone: '+393401234567',
+  role: 'hiker',
+};
+const CARL = {
+  user_id: 1,
+  name: 'Carl Smith',
+  email: 'employee@mountainhut.test',
+  phone: '+390000000000',
+  role: 'employee',
+};
 
 let server;
 
@@ -26,14 +38,22 @@ function mockServer(routes) {
   vi.stubGlobal('fetch', server);
 }
 
-const renderApp = (path = '/') => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+const renderApp = (path = '/') =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
 
 // Calls with that exact method and path (no query string)
-const calls = (method, path) => server.mock.calls.filter(([url, opts = {}]) =>
-  url === `${SERVER_URL}${path}` && (opts.method ?? 'GET') === method);
+const calls = (method, path) =>
+  server.mock.calls.filter(
+    ([url, opts = {}]) => url === `${SERVER_URL}${path}` && (opts.method ?? 'GET') === method,
+  );
 
 // Calls whose URL starts with the path (needed when there is a query string)
-const callsTo = (path) => server.mock.calls.filter(([url]) => url.startsWith(`${SERVER_URL}${path}`));
+const callsTo = (path) =>
+  server.mock.calls.filter(([url]) => url.startsWith(`${SERVER_URL}${path}`));
 
 const navbar = () => within(screen.getByRole('banner'));
 
@@ -70,7 +90,9 @@ describe('Access to the employee area', () => {
     mockServer({ 'GET /api/sessions/current': { body: ANNA } });
     renderApp('/capacity');
     // hiker: sent back to the homepage, with the booking button and without the capacity link
-    expect(await screen.findByRole('heading', { name: 'Welcome to Mountain Hut' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Welcome to Mountain Hut' }),
+    ).toBeInTheDocument();
     await expectLoggedInAs('Anna Winden');
     expect(navbar().getByRole('button', { name: /reserve a table/i })).toBeInTheDocument();
     expect(navbar().queryByRole('button', { name: 'Capacity Management' })).not.toBeInTheDocument();
@@ -82,7 +104,9 @@ describe('Access to the employee area', () => {
 
     renderApp('/reservations');
 
-    expect(await screen.findByRole('heading', { name: 'New reservation for a hiker' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'New reservation for a hiker' }),
+    ).toBeInTheDocument();
     await expectLoggedInAs('Carl Smith');
     expect(navbar().getByRole('button', { name: 'Capacity Management' })).toBeInTheDocument();
     expect(navbar().queryByRole('button', { name: /reserve a table/i })).not.toBeInTheDocument();
@@ -101,7 +125,10 @@ describe('Access to the employee area', () => {
 
     await expectLoggedInAs('Carl Smith');
     expect(navbar().getByRole('button', { name: 'Capacity Management' })).toBeInTheDocument();
-    expect(JSON.parse(calls('POST', '/api/sessions')[0][1].body)).toEqual({ email: CARL.email, password: 'password' });
+    expect(JSON.parse(calls('POST', '/api/sessions')[0][1].body)).toEqual({
+      email: CARL.email,
+      password: 'password',
+    });
   });
 });
 
@@ -237,24 +264,31 @@ describe('Capacity management page', () => {
 
     // the server finds an overlap: a friendly message, the form stays open
     await createSlot('12:00', '13:00');
-    expect(await screen.findByText('This time slot overlaps with an existing slot.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This time slot overlaps with an existing slot.'),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Start Time')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Create Slot' }));
     expect(await screen.findByText(NOON)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByLabelText('Start Time')).not.toBeInTheDocument());
-    expect(calls('POST', '/api/slots').map(([, opts]) => JSON.parse(opts.body)))
-      .toEqual([{ startAt: at(12), endAt: at(13) }, { startAt: at(12), endAt: at(13) }]);
+    expect(calls('POST', '/api/slots').map(([, opts]) => JSON.parse(opts.body))).toEqual([
+      { startAt: at(12), endAt: at(13) },
+      { startAt: at(12), endAt: at(13) },
+    ]);
   });
 
   it('assigns the selected tables to an empty slot, explaining a refused set', async () => {
     const user = userEvent.setup({ delay: null });
     slots = [slot(1, 12, 13)];
     await openCapacityPage({
-      'POST /api/slots/1/tables': failThenSucceed({ status: 400, body: { error: 'DUPLICATE_TABLE_CODE' } }, () => {
-        slots = [slot(1, 12, 13, [T1, T3])];
-        return { status: 201, body: slots[0] };
-      }),
+      'POST /api/slots/1/tables': failThenSucceed(
+        { status: 400, body: { error: 'DUPLICATE_TABLE_CODE' } },
+        () => {
+          slots = [slot(1, 12, 13, [T1, T3])];
+          return { status: 201, body: slots[0] };
+        },
+      ),
     });
     const card = slotCard(NOON);
 
@@ -264,7 +298,9 @@ describe('Capacity management page', () => {
     await user.click(card.getByRole('checkbox', { name: /^T2/ }));
     await user.click(card.getByRole('button', { name: 'Save Tables' }));
 
-    expect(await card.findByText('You cannot assign two tables with the same code to the same slot.')).toBeInTheDocument();
+    expect(
+      await card.findByText('You cannot assign two tables with the same code to the same slot.'),
+    ).toBeInTheDocument();
     expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
 
     await user.click(card.getByRole('checkbox', { name: /^T2/ }));
@@ -272,7 +308,9 @@ describe('Capacity management page', () => {
     await user.click(card.getByRole('button', { name: 'Save Tables' }));
 
     expect(await card.findByText('Table set configured')).toBeInTheDocument();
-    expect(JSON.parse(calls('POST', '/api/slots/1/tables').at(-1)[1].body)).toEqual({ tableIds: [1, 3] });
+    expect(JSON.parse(calls('POST', '/api/slots/1/tables').at(-1)[1].body)).toEqual({
+      tableIds: [1, 3],
+    });
   });
 
   it('tells the employee when there are no tables to assign and no configured slot to copy from', async () => {
@@ -294,10 +332,13 @@ describe('Capacity management page', () => {
     const user = userEvent.setup({ delay: null });
     slots = [slot(1, 12, 13, [T1, T2]), slot(2, 19, 21)];
     await openCapacityPage({
-      'POST /api/slots/2/copy-tables': failThenSucceed({ status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } }, () => {
-        slots = [slots[0], slot(2, 19, 21, [T1, T2])];
-        return { status: 201, body: slots[1] };
-      }),
+      'POST /api/slots/2/copy-tables': failThenSucceed(
+        { status: 409, body: { error: 'SLOT_HAS_RESERVATIONS' } },
+        () => {
+          slots = [slots[0], slot(2, 19, 21, [T1, T2])];
+          return { status: 201, body: slots[1] };
+        },
+      ),
     });
     const card = slotCard(EVENING);
 
@@ -317,18 +358,23 @@ describe('Capacity management page', () => {
     await user.click(copyButton());
 
     expect(await card.findByText('Table set configured')).toBeInTheDocument();
-    expect(JSON.parse(calls('POST', '/api/slots/2/copy-tables').at(-1)[1].body)).toEqual({ fromSlotId: 1 });
+    expect(JSON.parse(calls('POST', '/api/slots/2/copy-tables').at(-1)[1].body)).toEqual({
+      fromSlotId: 1,
+    });
   });
 
   it('creates a table and adds it to the selectable list, rejecting blank codes and existing tables', async () => {
     const user = userEvent.setup({ delay: null });
     slots = [slot(1, 12, 13)];
     await openCapacityPage({
-      'POST /api/tables': failThenSucceed({ status: 409, body: { error: 'TABLE_ALREADY_EXISTS' } }, () => {
-        const created = { tableId: 9, code: 'T9', seats: 4 };
-        tables = [...tables, created];
-        return { status: 201, body: created };
-      }),
+      'POST /api/tables': failThenSucceed(
+        { status: 409, body: { error: 'TABLE_ALREADY_EXISTS' } },
+        () => {
+          const created = { tableId: 9, code: 'T9', seats: 4 };
+          tables = [...tables, created];
+          return { status: 201, body: created };
+        },
+      ),
     });
     const card = slotCard(NOON);
     // The labels of this form are not linked to the inputs, so the fields are found by placeholder
@@ -349,17 +395,24 @@ describe('Capacity management page', () => {
 
     await user.click(card.getByRole('button', { name: '+ Create New Table' }));
     await fillTable('   ', '4');
-    expect(await card.findByText('Table code must contain between 1 and 20 characters.')).toBeInTheDocument();
+    expect(
+      await card.findByText('Table code must contain between 1 and 20 characters.'),
+    ).toBeInTheDocument();
     expect(calls('POST', '/api/tables')).toHaveLength(0);
 
     // already in the catalogue: a message, the form stays open
     await fillTable('T1', '4');
-    expect(await card.findByText('A table with this code and number of seats already exists.')).toBeInTheDocument();
+    expect(
+      await card.findByText('A table with this code and number of seats already exists.'),
+    ).toBeInTheDocument();
     expect(code()).toBeInTheDocument();
 
     await fillTable('T9', '4');
     expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeInTheDocument();
     expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument();
-    expect(JSON.parse(calls('POST', '/api/tables').at(-1)[1].body)).toEqual({ code: 'T9', seats: 4 });
+    expect(JSON.parse(calls('POST', '/api/tables').at(-1)[1].body)).toEqual({
+      code: 'T9',
+      seats: 4,
+    });
   });
 });

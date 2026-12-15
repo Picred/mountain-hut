@@ -65,8 +65,7 @@ function addMenu(slotId, menu) {
 function getMenu(slotId) {
   const db = new DatabaseSync(process.env.DB_PATH);
   try {
-    return db.prepare('SELECT menu FROM slots WHERE slot_id = ?')
-      .get(slotId)?.menu ?? null;
+    return db.prepare('SELECT menu FROM slots WHERE slot_id = ?').get(slotId)?.menu ?? null;
   } finally {
     db.close();
   }
@@ -75,12 +74,16 @@ function getMenu(slotId) {
 function getSlotsInRange(from, to) {
   const db = new DatabaseSync(process.env.DB_PATH);
   try {
-    return db.prepare(`
+    return db
+      .prepare(
+        `
       SELECT slot_id AS slotId, start_at AS startAt
       FROM slots
       WHERE DATE(start_at, 'localtime') BETWEEN ? AND ?
       ORDER BY start_at
-    `).all(from, to);
+    `,
+      )
+      .all(from, to);
   } finally {
     db.close();
   }
@@ -89,11 +92,10 @@ function getSlotsInRange(from, to) {
 const sameLocalDayAndTime = (left, right) => {
   const a = new Date(left);
   const b = new Date(right);
-  return [
-    a.getFullYear(), a.getMonth(), a.getDate(), a.getHours(), a.getMinutes(),
-  ].join(':') === [
-    b.getFullYear(), b.getMonth(), b.getDate(), b.getHours(), b.getMinutes(),
-  ].join(':');
+  return (
+    [a.getFullYear(), a.getMonth(), a.getDate(), a.getHours(), a.getMinutes()].join(':') ===
+    [b.getFullYear(), b.getMonth(), b.getDate(), b.getHours(), b.getMinutes()].join(':')
+  );
 };
 
 describe('POST /api/slots/copy-week e2e', () => {
@@ -104,7 +106,8 @@ describe('POST /api/slots/copy-week e2e', () => {
     expect(anonymous.status).toBe(401);
 
     const hiker = await loginAs('anna@mountainhut.test');
-    const forbidden = await hiker.post('/api/slots/copy-week')
+    const forbidden = await hiker
+      .post('/api/slots/copy-week')
       .send({ fromDate: '2027-01-04', toDate: '2027-01-11' });
     expect(forbidden.status).toBe(403);
   });
@@ -114,20 +117,24 @@ describe('POST /api/slots/copy-week e2e', () => {
     const sourceDate = localDate(weekDate(20, 1));
     const nextWeekDate = localDate(weekDate(21, 1));
 
-    const invalidDate = await employee.post('/api/slots/copy-week')
+    const invalidDate = await employee
+      .post('/api/slots/copy-week')
       .send({ fromDate: 'not-a-date', toDate: nextWeekDate });
     expect(invalidDate.status).toBe(400);
 
-    const invalidOption = await employee.post('/api/slots/copy-week')
+    const invalidOption = await employee
+      .post('/api/slots/copy-week')
       .send({ fromDate: sourceDate, toDate: nextWeekDate, copyTables: 'false' });
     expect(invalidOption.status).toBe(400);
 
-    const sameWeek = await employee.post('/api/slots/copy-week')
+    const sameWeek = await employee
+      .post('/api/slots/copy-week')
       .send({ fromDate: sourceDate, toDate: localDate(weekDate(20, 5)) });
     expect(sameWeek.status).toBe(400);
     expect(sameWeek.body.error).toBe('SOURCE_WEEK_IN_TARGET_WEEKS');
 
-    const emptySource = await employee.post('/api/slots/copy-week')
+    const emptySource = await employee
+      .post('/api/slots/copy-week')
       .send({ fromDate: sourceDate, toDate: nextWeekDate });
     expect(emptySource.status).toBe(400);
     expect(emptySource.body.error).toBe('NO_SLOTS_TO_COPY');
@@ -139,7 +146,6 @@ describe('POST /api/slots/copy-week e2e', () => {
     const sourceTuesday = weekDate(24, 1);
     const sourceThursday = weekDate(24, 3);
     const targetTuesday = weekDate(25, 1);
-    const targetThursday = weekDate(25, 3);
     const oldTargetWednesday = weekDate(25, 2);
 
     const sourceLunch = await createSlot(employee, sourceTuesday, 11);
@@ -152,7 +158,8 @@ describe('POST /api/slots/copy-week e2e', () => {
     const oldTarget = await createSlot(employee, oldTargetWednesday, 14);
     await addTables(employee, oldTarget.slotId, [4]);
     addMenu(oldTarget.slotId, '**Old menu**');
-    const oldReservation = await hiker.post('/api/reservations')
+    const oldReservation = await hiker
+      .post('/api/reservations')
       .send({ slotId: oldTarget.slotId, partySize: 1 });
     expect(oldReservation.status).toBe(201);
     const cancelled = await hiker.delete(`/api/reservations/${oldReservation.body.reservationId}`);
@@ -186,29 +193,27 @@ describe('POST /api/slots/copy-week e2e', () => {
       const expectedDate = new Date(date);
       expectedDate.setDate(expectedDate.getDate() + 7);
       const matching = createdSlots.find(({ startAt }) =>
-        sameLocalDayAndTime(startAt, dateTime(expectedDate, date === sourceTuesday ? 11 : 18))
+        sameLocalDayAndTime(startAt, dateTime(expectedDate, date === sourceTuesday ? 11 : 18)),
       );
       expect(matching).toBeDefined();
       expect(matching.tables.map(({ tableId }) => tableId)).toEqual(
-        slot.slotId === sourceLunch.slotId ? [1, 2] : [3, 5]
+        slot.slotId === sourceLunch.slotId ? [1, 2] : [3, 5],
       );
       expect(getMenu(matching.slotId)).toBe(
-        slot.slotId === sourceLunch.slotId
-          ? '**Lunch menu**\n- Soup'
-          : '**Dinner menu**\n- Pasta'
+        slot.slotId === sourceLunch.slotId ? '**Lunch menu**\n- Soup' : '**Dinner menu**\n- Pasta',
       );
     }
 
-    const targetSlots = getSlotsInRange(
-      localDate(weekDate(25, 0)),
-      localDate(weekDate(25, 6))
-    );
+    const targetSlots = getSlotsInRange(localDate(weekDate(25, 0)), localDate(weekDate(25, 6)));
     expect(targetSlots).toHaveLength(2);
     expect(targetSlots.some(({ slotId }) => slotId === oldTarget.slotId)).toBe(false);
     const removedReservation = new DatabaseSync(process.env.DB_PATH);
     try {
-      expect(removedReservation.prepare('SELECT COUNT(*) AS count FROM reservations WHERE reservation_id = ?')
-        .get(oldReservation.body.reservationId).count).toBe(0);
+      expect(
+        removedReservation
+          .prepare('SELECT COUNT(*) AS count FROM reservations WHERE reservation_id = ?')
+          .get(oldReservation.body.reservationId).count,
+      ).toBe(0);
     } finally {
       removedReservation.close();
     }
@@ -242,12 +247,13 @@ describe('POST /api/slots/copy-week e2e', () => {
     const hiker = await loginAs('bruno@mountainhut.test');
     const sourceDate = weekDate(32, 1);
     const targetDate = weekDate(33, 1);
-    const source = await createSlot(employee, sourceDate, 11);
+    await createSlot(employee, sourceDate, 11);
     const targetWithoutBooking = await createSlot(employee, weekDate(33, 2), 11);
     const targetWithBooking = await createSlot(employee, targetDate, 11);
     await addTables(employee, targetWithBooking.slotId, [1]);
 
-    const booking = await hiker.post('/api/reservations')
+    const booking = await hiker
+      .post('/api/reservations')
       .send({ slotId: targetWithBooking.slotId, partySize: 2 });
     expect(booking.status).toBe(201);
 
@@ -263,10 +269,7 @@ describe('POST /api/slots/copy-week e2e', () => {
     expect(response.status).toBe(409);
     expect(response.body.error).toContain('SLOT_HAS_RESERVATIONS');
     expect(getSlotsInRange(targetMonday, targetSunday)).toEqual(before);
-    expect(getSlotsInRange(
-      localDate(weekDate(32, 0)),
-      localDate(weekDate(32, 6))
-    )).toHaveLength(1);
+    expect(getSlotsInRange(localDate(weekDate(32, 0)), localDate(weekDate(32, 6)))).toHaveLength(1);
     expect(before.map(({ slotId }) => slotId)).toContain(targetWithoutBooking.slotId);
   });
 });

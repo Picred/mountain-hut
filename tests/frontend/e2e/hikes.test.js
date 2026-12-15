@@ -28,7 +28,9 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
     await expect(page.getByRole('heading', { name: 'Lago Nero' })).toBeVisible();
   });
 
-  test('hiker registers a hike (with template, party members, passages) and sees it in My Hikes', async ({ page }) => {
+  test('hiker registers a hike (with template, party members, passages) and sees it in My Hikes', async ({
+    page,
+  }) => {
     await loginUser(page, HIKER);
     await page.goto('/hike-registration');
 
@@ -43,7 +45,9 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     const destination = `Monte Viso E2E ${Date.now()}`;
     await page.getByRole('textbox', { name: 'Destination' }).fill(destination);
-    await page.getByRole('textbox', { name: 'Route' }).fill('Pian del Re - Colle delle Traversette');
+    await page
+      .getByRole('textbox', { name: 'Route' })
+      .fill('Pian del Re - Colle delle Traversette');
     await page.getByLabel('Scheduled departure').fill(futureLocalInput(40, 8));
     await page.getByLabel('Expected arrival').fill(futureLocalInput(40, 17));
 
@@ -53,9 +57,12 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
     await page.getByPlaceholder('Full name').fill('Marco Bianchi');
     await page.getByPlaceholder('Phone number').fill('3339876543');
 
-    // Aggiunge un punto di passaggio    
+    // Aggiunge un punto di passaggio
     await page.getByRole('button', { name: '+ Add passage' }).click();
-    await page.getByPlaceholder(/Passage \d+/).last().fill('Rifugio Quintino Sella');
+    await page
+      .getByPlaceholder(/Passage \d+/)
+      .last()
+      .fill('Rifugio Quintino Sella');
 
     await page.getByRole('button', { name: 'Register hike' }).click();
 
@@ -87,15 +94,17 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     const startAt = new Date(Date.now() + 2000).toISOString();
     const endAt = new Date(Date.now() + 2 * 3600000).toISOString();
-    const created = await (await page.request.post(`${API}/api/hikes`, {
-      data: {
-        destination: 'Punta Rossa Safe Return',
-        route: 'South ridge',
-        scheduledDeparture: startAt,
-        expectedArrival: endAt,
-        partySize: 1,
-      },
-    })).json();
+    const created = await (
+      await page.request.post(`${API}/api/hikes`, {
+        data: {
+          destination: 'Punta Rossa Safe Return',
+          route: 'South ridge',
+          scheduledDeparture: startAt,
+          expectedArrival: endAt,
+          partySize: 1,
+        },
+      })
+    ).json();
 
     // Aspetta che la partenza sia passata così il bottone "Confirm safe arrival" è attivo
     await page.waitForTimeout(2500);
@@ -108,7 +117,9 @@ test.describe('Hikes Flows (Frontend E2E)', () => {
 
     await card.getByRole('button', { name: 'Confirm safe arrival' }).click();
 
-    await expect(page.getByRole('status')).toContainText(`Hike #${created.hikeId} has been marked as safely returned.`);
+    await expect(page.getByRole('status')).toContainText(
+      `Hike #${created.hikeId} has been marked as safely returned.`,
+    );
     await expect(card).toContainText('returned');
     await expect(card.getByRole('button', { name: 'Confirm safe arrival' })).not.toBeVisible();
   });

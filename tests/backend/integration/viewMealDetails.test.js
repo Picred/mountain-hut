@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 
-const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../backend');
+const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend');
 
 const PORT = 3215;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -17,7 +17,6 @@ const DAY = 24 * HOUR;
 
 const TODAY = new Date();
 TODAY.setHours(12, 0, 0, 0);
-
 
 let tmpDir;
 let db;
@@ -84,10 +83,14 @@ function insertSlot(daysFromNow, hour, menu = null) {
   const startAt = start.toISOString();
   const endAt = end.toISOString();
 
-  const result = db.prepare(`
+  const result = db
+    .prepare(
+      `
     INSERT INTO slots (start_at, end_at, menu)
     VALUES (?, ?, ?)
-  `).run(startAt, endAt, menu);
+  `,
+    )
+    .run(startAt, endAt, menu);
 
   return {
     slotId: Number(result.lastInsertRowid),
@@ -101,15 +104,18 @@ function insertSlot(daysFromNow, hour, menu = null) {
 }
 
 function assignTable(slotId, tableId = 1) {
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO slot_tables (slot_id, table_id)
     VALUES (?, ?)
-  `).run(slotId, tableId);
+  `,
+  ).run(slotId, tableId);
 }
 
 // query: the date, or the whole query string when it is an object
 async function getMealsByDate(date) {
-  const query = typeof date === 'object' ? new URLSearchParams(date) : `date=${encodeURIComponent(date)}`;
+  const query =
+    typeof date === 'object' ? new URLSearchParams(date) : `date=${encodeURIComponent(date)}`;
   const response = await fetch(`${BASE_URL}/api/slots/meals?${query}`);
 
   return {
@@ -119,9 +125,7 @@ async function getMealsByDate(date) {
 }
 
 async function getMealBySlotId(slotId) {
-  const response = await fetch(
-    `${BASE_URL}/api/slots/${slotId}/menu`
-  );
+  const response = await fetch(`${BASE_URL}/api/slots/${slotId}/menu`);
 
   return {
     status: response.status,
@@ -154,25 +158,32 @@ beforeAll(async () => {
   db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 5000');
 
-  lastSeedSlotId = db.prepare(`
+  lastSeedSlotId = db
+    .prepare(
+      `
     SELECT COALESCE(MAX(slot_id), 0) AS slotId
     FROM slots
-  `).get().slotId;
+  `,
+    )
+    .get().slotId;
 
   server = await startServer(dbPath);
 }, 20000);
 
 afterEach(() => {
-
-  db.prepare(`
+  db.prepare(
+    `
     DELETE FROM slot_tables
     WHERE slot_id > ?
-  `).run(lastSeedSlotId);
+  `,
+  ).run(lastSeedSlotId);
 
-  db.prepare(`
+  db.prepare(
+    `
     DELETE FROM slots
     WHERE slot_id > ?
-  `).run(lastSeedSlotId);
+  `,
+  ).run(lastSeedSlotId);
 });
 
 afterAll(async () => {
@@ -214,7 +225,10 @@ describe('GET /api/slots/meals', () => {
       getMealsByDate(localDate(new Date(TODAY.getTime() + 365 * DAY).toISOString())),
     ]);
 
-    expect(ofDay).toEqual({ status: 200, body: [expectedMeal(morning), expectedMeal(lunch), expectedMeal(evening)] });
+    expect(ofDay).toEqual({
+      status: 200,
+      body: [expectedMeal(morning), expectedMeal(lunch), expectedMeal(evening)],
+    });
     expect(ofDay.body[1].menu).toBeNull();
     expect(ofDay.body.map((meal) => meal.slotId)).not.toContain(noTables.slotId);
     expect(ofOtherDay).toEqual({ status: 200, body: [expectedMeal(otherDay)] });
@@ -229,13 +243,23 @@ describe('GET /api/slots/meals', () => {
       ['incorrect format', '18-11-2026'],
       ['empty date', ''],
       ['missing date', {}],
-      ['the date given twice', [['date', '2026-11-18'], ['date', '2026-11-19']]],
+      [
+        'the date given twice',
+        [
+          ['date', '2026-11-18'],
+          ['date', '2026-11-19'],
+        ],
+      ],
     ];
 
     const results = await Promise.all(cases.map(([, date]) => getMealsByDate(date)));
 
     cases.forEach(([label], i) => {
-      expect({ label, ...results[i] }).toEqual({ label, status: 400, body: { error: 'INVALID_DATE' } });
+      expect({ label, ...results[i] }).toEqual({
+        label,
+        status: 400,
+        body: { error: 'INVALID_DATE' },
+      });
     });
   });
 });
@@ -247,7 +271,10 @@ describe('GET /api/slots/:slotId/menu', () => {
     const withoutMenu = insertSlot(30, 12);
     assignTable(withoutMenu.slotId);
 
-    const [withMenuRes, withoutMenuRes] = await Promise.all([getMealBySlotId(withMenu.slotId), getMealBySlotId(withoutMenu.slotId)]);
+    const [withMenuRes, withoutMenuRes] = await Promise.all([
+      getMealBySlotId(withMenu.slotId),
+      getMealBySlotId(withoutMenu.slotId),
+    ]);
 
     expect(withMenuRes).toEqual({ status: 200, body: expectedMeal(withMenu) });
     expect(withMenuRes.body.menu).toBe(markdown);

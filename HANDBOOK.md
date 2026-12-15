@@ -12,19 +12,21 @@ EACH TIME YOU MERGE A USER STORY, A DEVELOPMENT OR TESTING BRANCH: DELETE IT!
 
 EACH TIME YOU DO A MERGE OR PULL REQUEST UPDATE ON WHATSAPP WITH FIXED MESSAGE!
 
-messages for commit: build, fix, doc, test, refactor, ... + (USER STORY NUMBER) 
+messages for commit: build, fix, doc, test, refactor, ... + (USER STORY NUMBER)
 
 ## README:
 
 Update Readme in dev, remember to update api documentation in dedicated file
 
 ## Database:
+
 To create and populate databse:
 `npm run db:init`
 To reset the database (delete, recreate and repopulate):
 `npm run db:reset`
 
 ## Docker:
+
 docker compose pull
 docker compose up -d
 docker compose exec backend npm run db:reset
