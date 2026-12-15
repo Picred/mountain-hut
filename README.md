@@ -5,25 +5,28 @@
 You can run the entire application using only **Docker** and **Docker Compose** by pulling the pre-built images from Docker Hub
 
 ### Prerequisites
+
 - [Docker](https://docs.docker.com/get-docker/) (with Docker Compose v2+)
 
 ### Quick Start
 
 **Clone the repository:**
-  
-   ```bash
-   git clone https://github.com/Picred/mountain-hut.git
-   cd mountain-hut
-  ```
 
-*(Optional)* **Configure email delivery:** To enable real email sending via SMTP, copy the environment template and fill in your credentials:
+```bash
+git clone https://github.com/Picred/mountain-hut.git
+cd mountain-hut
+```
+
+_(Optional)_ **Configure email delivery:** To enable real email sending via SMTP, copy the environment template and fill in your credentials:
+
 ```bash
 cp backend/.env.template backend/.env
 ```
 
-*(If skipped, the application will still run normally and print outgoing emails to the backend container logs.)*
+_(If skipped, the application will still run normally and print outgoing emails to the backend container logs.)_
 
 **Pull the images from Docker Hub and start the containers:**
+
 ```bash
 docker compose pull
 docker compose up -d
@@ -33,8 +36,8 @@ docker compose up -d
 
 Once the containers are running, open your browser at:
 
-* **Frontend:** http://localhost:5173
-* **Backend API:** http://localhost:3001
+- **Frontend:** http://localhost:5173
+- **Backend API:** http://localhost:3001
 
 ### Useful Commands
 
@@ -81,6 +84,7 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - If you offer a modified version as an online service, you must make the source code available to the users of that service.
 
 ## Architecture
+
 - Architecture: client - server
 - Backend: Node.js
 - Frontend: React
@@ -89,6 +93,7 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - Email: Nodemailer
 
 ## Database tables
+
 - `users` contains user_id, name (text), email (text), phone (text), password_hash (text), salt (text), role (text)
 - `slots` contains slot_id, start_at (text), end_at (text), menu (text, nullable), is_open (integer 0/1, default 1)
 - `tables` contains table_id, table_code (text), seats (number)
@@ -108,6 +113,7 @@ Recipient: the hiker who made the reservation (email of the user)
 Subject: Mountain Hut - Booking confirmation #9
 
 Content (plain text and HTML):
+
 - booking reference: `#` followed by `reservation_id`
 - date and time slot
 - party size
@@ -123,11 +129,11 @@ After a successful `PUT /api/hikes/:hikeId/confirm-arrival` of a hiker considere
 
 ## APIs
 
-[Documentazione API](API-documentation.md)   
+[Documentazione API](API-documentation.md)
 
 ## Useful account logins
 
 Role | email | password
 Warden | warden@mountainhut.test | password
 Employee | employee@mountainhut.test | password
-Hiker | anna@mountainhut.test  | password
+Hiker | anna@mountainhut.test | password

@@ -11,35 +11,35 @@ let isRunning = false;
  * while the server was down is handled at startup.
  */
 export const startWaitingListJob = () => {
-    if (isRunning) return;
+  if (isRunning) return;
 
-    const intervalMs = checkIntervalMs();
-    isRunning = true;
+  const intervalMs = checkIntervalMs();
+  isRunning = true;
 
-    const run = async () => {
-        if (!isRunning) return;
+  const run = async () => {
+    if (!isRunning) return;
 
-        try {
-            await checkWaitingList(new Date());
-        } catch (err) {
-            // an error must not stop the job
-            console.error('[waiting list] check failed:', err);
-        }
+    try {
+      await checkWaitingList(new Date());
+    } catch (err) {
+      // an error must not stop the job
+      console.error('[waiting list] check failed:', err);
+    }
 
-        if (isRunning) {
-            timeoutId = setTimeout(run, intervalMs);
-        }
-    };
+    if (isRunning) {
+      timeoutId = setTimeout(run, intervalMs);
+    }
+  };
 
-    void run();
+  void run();
 };
 
 export const stopWaitingListJob = () => {
-    isRunning = false;
-    if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-    }
+  isRunning = false;
+  if (timeoutId) {
+    clearTimeout(timeoutId);
+    timeoutId = null;
+  }
 };
 
 /**
@@ -53,16 +53,16 @@ export const stopWaitingListJob = () => {
  * @param {Date} now
  */
 export const checkWaitingList = async (now) => {
-    const result = await runWaitingListMaintenance(now);
+  const result = await runWaitingListMaintenance(now);
 
-    const { closedReservationIds, expiredReservationIds, offers } = result;
-    if (closedReservationIds.length || expiredReservationIds.length || offers.length) {
-        console.log(
-            `[waiting list] closed at slot start: ${closedReservationIds.length}, ` +
-            `expired offers: ${expiredReservationIds.length}, new offers: ${offers.length}`
-        );
-    }
+  const { closedReservationIds, expiredReservationIds, offers } = result;
+  if (closedReservationIds.length || expiredReservationIds.length || offers.length) {
+    console.log(
+      `[waiting list] closed at slot start: ${closedReservationIds.length}, ` +
+        `expired offers: ${expiredReservationIds.length}, new offers: ${offers.length}`,
+    );
+  }
 
-    await notifyPendingOffers();
-    return result;
+  await notifyPendingOffers();
+  return result;
 };

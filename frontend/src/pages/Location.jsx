@@ -1,4 +1,4 @@
-import { InfoPage } from "../components/InfoPage";
+import { InfoPage } from '../components/InfoPage';
 
 // Outline icon in a rounded square, same style as the rest of the site.
 const IconBadge = ({ children }) => (
@@ -22,8 +22,8 @@ const IconBadge = ({ children }) => (
 
 const WAYS = [
   {
-    title: "By car",
-    text: "From Turin it takes about 1 h 30 to reach Borgata Fontana. The car park at the end of the road is free and has limited spaces. On summer weekends it can be full by mid-morning.",
+    title: 'By car',
+    text: 'From Turin it takes about 1 h 30 to reach Borgata Fontana. The car park at the end of the road is free and has limited spaces. On summer weekends it can be full by mid-morning.',
     icon: (
       <>
         <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
@@ -34,8 +34,8 @@ const WAYS = [
     ),
   },
   {
-    title: "By public transport",
-    text: "The nearest railway station is in Ponte Alto, 12 km from Borgata Fontana. There is no regular bus to the car park, so a taxi is needed for the last part.",
+    title: 'By public transport',
+    text: 'The nearest railway station is in Ponte Alto, 12 km from Borgata Fontana. There is no regular bus to the car park, so a taxi is needed for the last part.',
     icon: (
       <>
         <path d="M8 6v6" />
@@ -49,8 +49,8 @@ const WAYS = [
     ),
   },
   {
-    title: "On foot",
-    text: "Path 215, marked with red and white signs. It is about 4.5 km long, with 560 m of ascent, and takes about 2 h 15. It crosses the forest first, then open pastures.",
+    title: 'On foot',
+    text: 'Path 215, marked with red and white signs. It is about 4.5 km long, with 560 m of ascent, and takes about 2 h 15. It crosses the forest first, then open pastures.',
     icon: (
       <>
         <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" />
@@ -72,32 +72,26 @@ export const LocationPage = () => (
       </IconBadge>
 
       <p>
-        Rifugio Pian dei Larici was built as a shelter for shepherds and was
-        turned into a hut for hikers. It stands at the upper end of Val delle
-        Fontane, where the forest ends and the pastures begin.
+        Rifugio Pian dei Larici was built as a shelter for shepherds and was turned into a hut for
+        hikers. It stands at the upper end of Val delle Fontane, where the forest ends and the
+        pastures begin.
       </p>
     </div>
 
     {/* Where the hut is. */}
     <section aria-labelledby="location-how-title" className="mt-10">
-      <h2
-        id="location-how-title"
-        className="mb-4 text-xl font-semibold text-white"
-      >
+      <h2 id="location-how-title" className="mb-4 text-xl font-semibold text-white">
         How to get there
       </h2>
 
       <p className="mb-6">
-        The hut is in Val delle Fontane, about 80 km from Turin. The road ends at
-        Borgata Fontana (1,320 m). The hut is 560 m higher, along a path.
+        The hut is in Val delle Fontane, about 80 km from Turin. The road ends at Borgata Fontana
+        (1,320 m). The hut is 560 m higher, along a path.
       </p>
 
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         {WAYS.map(({ title, text, icon }) => (
-          <article
-            key={title}
-            className="rounded-xl border border-white/10 bg-[#090f19] p-5"
-          >
+          <article key={title} className="rounded-xl border border-white/10 bg-[#090f19] p-5">
             <div className="mb-4 flex items-center gap-3">
               <IconBadge>{icon}</IconBadge>
               <h3 className="font-semibold text-sky-300">{title}</h3>
