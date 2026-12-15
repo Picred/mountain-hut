@@ -4,7 +4,9 @@ import { sanitizeLog } from '../utils/validator.js';
 // variables already set in the environment (.env) are not overwritten
 try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
-} catch {}
+} catch {
+  /* empty */
+}
 
 let transporter;
 

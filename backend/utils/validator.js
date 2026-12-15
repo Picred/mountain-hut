@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex */
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 

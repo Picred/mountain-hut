@@ -383,7 +383,7 @@ export const getSlotFloor = async (slotId) => {
   const reservations = reservationRows.map((row) => {
     const requirements = requirementRows
       .filter((requirement) => requirement.reservationId === row.reservationId)
-      .map(({ reservationId, isAllergy, ...rest }) => ({ ...rest, isAllergy: isAllergy === 1 }));
+      .map(({ _reservationId, isAllergy, ...rest }) => ({ ...rest, isAllergy: isAllergy === 1 }));
 
     return {
       reservationId: row.reservationId,
