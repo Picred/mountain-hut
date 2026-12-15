@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate, useLocation } from "react-router";
-import { listAvailableSlots, checkAvailability } from "../api/reservation_api";
-import { joinWaitingList } from "../api/waiting_list_api";
-import Calendar from "./Calendar";
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router';
+import { listAvailableSlots, checkAvailability } from '../api/reservation_api';
+import { joinWaitingList } from '../api/waiting_list_api';
+import Calendar from './Calendar';
 
 // Format a local date as YYYY-MM-DD without converting it to UTC.
 const dateKey = (date) => {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
 
@@ -45,13 +45,13 @@ const TemporaryPassword = ({ password, email }) => {
           onClick={copyPassword}
           className="shrink-0 cursor-pointer rounded-lg border border-amber-300/40 px-3 py-1.5 text-sm font-medium text-amber-200 transition-colors hover:bg-amber-300/10"
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-amber-100">
         This password is shown only now. Give it to the hiker
-        {email ? ` (${email})` : ""}: it must be changed at the first login.
+        {email ? ` (${email})` : ''}: it must be changed at the first login.
       </p>
     </div>
   );
@@ -93,21 +93,19 @@ export const BookingFlow = ({
   const location = useLocation();
   const savedSelection = location.state?.reservation;
 
-  const [date, setDate] = useState(savedSelection?.date || "");
-  const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [date, setDate] = useState(savedSelection?.date || '');
+  const [selectedSlotId, setSelectedSlotId] = useState('');
   const [partySize, setPartySize] = useState(savedSelection?.partySize || 1);
 
   // Dietary requirements for the party.
-  const [requirements, setRequirements] = useState(
-    savedSelection?.requirements || []
-  );
+  const [requirements, setRequirements] = useState(savedSelection?.requirements || []);
 
   // Controls the visibility of the requirement form.
   const [showRequirementForm, setShowRequirementForm] = useState(false);
 
   // Fields for a new requirement.
   const [requirementPeopleCount, setRequirementPeopleCount] = useState(1);
-  const [requirementDescription, setRequirementDescription] = useState("");
+  const [requirementDescription, setRequirementDescription] = useState('');
   const [requirementIsAllergy, setRequirementIsAllergy] = useState(false);
 
   // Validation error for the requirement form.
@@ -137,7 +135,7 @@ export const BookingFlow = ({
   // Reset the fields used to create a new requirement.
   const resetRequirementForm = () => {
     setRequirementPeopleCount(1);
-    setRequirementDescription("");
+    setRequirementDescription('');
     setRequirementIsAllergy(false);
     setRequirementError(null);
   };
@@ -170,26 +168,26 @@ export const BookingFlow = ({
 
     // Validate the number of people.
     if (!Number.isInteger(peopleCount) || peopleCount <= 0) {
-      setRequirementError("Please enter a valid number of people.");
+      setRequirementError('Please enter a valid number of people.');
       return;
     }
 
     // Validate the description.
     if (!description) {
-      setRequirementError("Please enter a requirement description.");
+      setRequirementError('Please enter a requirement description.');
       return;
     }
 
     // Count the people already covered by existing requirements.
     const assignedPeople = requirements.reduce(
       (total, requirement) => total + requirement.peopleCount,
-      0
+      0,
     );
 
     // The total cannot exceed the number of guests.
     if (assignedPeople + peopleCount > partySize) {
       setRequirementError(
-        "You cannot add requirements for more people than the total number of guests."
+        'You cannot add requirements for more people than the total number of guests.',
       );
       return;
     }
@@ -219,7 +217,7 @@ export const BookingFlow = ({
     const fetchSlots = async () => {
       setIsLoadingSlots(true);
       setFetchError(null);
-      setSelectedSlotId("");
+      setSelectedSlotId('');
       setSlots([]);
 
       try {
@@ -240,9 +238,7 @@ export const BookingFlow = ({
             // Consume the saved selection so a page refresh does not restore it again.
             navigate(location.pathname, { replace: true, state: null });
             try {
-              setAvailability(
-                await checkAvailability(restoredId, savedSelection.partySize)
-              );
+              setAvailability(await checkAvailability(restoredId, savedSelection.partySize));
             } catch {
               // The user can still press "Check availability" manually.
             }
@@ -250,9 +246,7 @@ export const BookingFlow = ({
         }
       } catch (err) {
         if (!isCancelled) {
-          setFetchError(
-            err.message || "Failed to load time slots."
-          );
+          setFetchError(err.message || 'Failed to load time slots.');
           setSlots([]);
         }
       } finally {
@@ -272,12 +266,12 @@ export const BookingFlow = ({
   // Convert ISO timestamps (stored in UTC) to the browser's local time.
   // Plain HH:mm strings are displayed without conversion.
   const formatTime = (timeStr) => {
-    if (!timeStr) return "";
+    if (!timeStr) return '';
 
-    if (timeStr.includes("T")) {
-      return new Date(timeStr).toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
+    if (timeStr.includes('T')) {
+      return new Date(timeStr).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
       });
     }
 
@@ -293,7 +287,7 @@ export const BookingFlow = ({
     if (newDate === date) return;
 
     setDate(newDate);
-    setSelectedSlotId("");
+    setSelectedSlotId('');
     setAvailability(null);
     setSubmitError(null);
     resetRequirements();
@@ -303,8 +297,8 @@ export const BookingFlow = ({
   // the slot or the guests hides it, so "Reserve" always refers to what was checked.
   const currentAvailability =
     availability &&
-      availability.slotId === Number(selectedSlotId) &&
-      availability.partySize === partySize
+    availability.slotId === Number(selectedSlotId) &&
+    availability.partySize === partySize
       ? availability
       : null;
 
@@ -314,7 +308,7 @@ export const BookingFlow = ({
     setSubmitError(null);
 
     if (!date || !selectedSlotId || !partySize) {
-      setSubmitError("Please complete all booking details.");
+      setSubmitError('Please complete all booking details.');
       return;
     }
 
@@ -324,7 +318,7 @@ export const BookingFlow = ({
       setAvailability(await checkAvailability(selectedSlotId, partySize));
     } catch (err) {
       setAvailability(null);
-      setSubmitError(err.message || "Unable to check availability.");
+      setSubmitError(err.message || 'Unable to check availability.');
     } finally {
       setIsChecking(false);
     }
@@ -336,17 +330,15 @@ export const BookingFlow = ({
     setSubmitError(null);
 
     if (!date || !selectedSlotId || !partySize) {
-      setSubmitError("Please complete all booking details.");
+      setSubmitError('Please complete all booking details.');
       return;
     }
 
-    const selectedSlot = slots.find(
-      (slot) => String(slot.slotId) === String(selectedSlotId)
-    );
+    const selectedSlot = slots.find((slot) => String(slot.slotId) === String(selectedSlotId));
 
     if (!selectedSlot || selectedSlot.bookingAllowed !== true) {
-      setSubmitError("This time slot is no longer available for booking.");
-      return
+      setSubmitError('This time slot is no longer available for booking.');
+      return;
     }
 
     setIsSubmitting(true);
@@ -361,9 +353,7 @@ export const BookingFlow = ({
       setReservationDetails(result);
       setIsSubmitted(true);
     } catch (err) {
-      setSubmitError(
-        err.message || "Unable to complete the reservation."
-      );
+      setSubmitError(err.message || 'Unable to complete the reservation.');
     } finally {
       setIsSubmitting(false);
     }
@@ -373,34 +363,26 @@ export const BookingFlow = ({
     setSubmitError(null);
 
     if (!date || !selectedSlotId || !partySize) {
-      setSubmitError("Please complete all booking details.");
+      setSubmitError('Please complete all booking details.');
       return;
     }
 
-    const selectedSlot = slots.find(
-      (slot) => String(slot.slotId) === String(selectedSlotId)
-    );
+    const selectedSlot = slots.find((slot) => String(slot.slotId) === String(selectedSlotId));
 
     if (!selectedSlot || selectedSlot.bookingAllowed !== true) {
-      setSubmitError("This time slot is no longer available for waiting list.");
+      setSubmitError('This time slot is no longer available for waiting list.');
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const result = await joinWaitingList(
-        selectedSlotId,
-        partySize,
-        requirements
-      );
+      const result = await joinWaitingList(selectedSlotId, partySize, requirements);
 
       setReservationDetails(result);
       setIsSubmitted(true);
     } catch (err) {
-      setSubmitError(
-        err.message || "Unable to join the waiting list."
-      );
+      setSubmitError(err.message || 'Unable to join the waiting list.');
     } finally {
       setIsSubmitting(false);
     }
@@ -410,48 +392,57 @@ export const BookingFlow = ({
   const seatingLabel = currentAvailability?.tableAllocation
     ?.map(
       (table) =>
-        `${table.tableCode} (${table.allocatedSeats} ${table.allocatedSeats === 1 ? "seat" : "seats"})`
+        `${table.tableCode} (${table.allocatedSeats} ${table.allocatedSeats === 1 ? 'seat' : 'seats'})`,
     )
-    .join(" + ");
+    .join(' + ');
 
   // Format the selected calendar date for the slot section heading.
   const formattedDate = date
-    ? new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    })
+    ? new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
     : null;
 
   return (
     <div className="self-start w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 text-slate-100">
       <div>
-
-
         {/* Page heading */}
         <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center">
-
           {/* Left: Title and subtitle */}
           <div>
-
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /><path d="M12 14v4" /><path d="M10 16h4" /></svg>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <path d="M16 2v4" />
+                  <path d="M8 2v4" />
+                  <path d="M3 10h18" />
+                  <path d="M12 14v4" />
+                  <path d="M10 16h4" />
+                </svg>
               </span>
-              <h1 className="text-3xl font-bold text-white sm:text-4xl">
-                {title}
-              </h1>
+              <h1 className="text-3xl font-bold text-white sm:text-4xl">{title}</h1>
             </div>
 
-            <p className="mt-3 text-sm text-slate-400">
-              {subtitle}
-            </p>
+            <p className="mt-3 text-sm text-slate-400">{subtitle}</p>
           </div>
 
           {/* Right: Booking information */}
           <div className="space-y-4 lg:pl-4">
-
             <div className="flex items-start gap-3">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -496,15 +487,11 @@ export const BookingFlow = ({
               </svg>
 
               <div>
-                <p className="text-sm font-semibold text-slate-200">
-                  {deadlineText}
-                </p>
+                <p className="text-sm font-semibold text-slate-200">{deadlineText}</p>
               </div>
             </div>
-
           </div>
         </div>
-
 
         {/* Show either the booking confirmation or the reservation form. */}
         {isSubmitted && reservationDetails ? (
@@ -526,14 +513,14 @@ export const BookingFlow = ({
             </div>
 
             <h2 className="text-2xl font-bold text-white">
-              {reservationDetails.status === "waiting"
-                ? "Added to waiting list!"
-                : "Reservation confirmed!"}
+              {reservationDetails.status === 'waiting'
+                ? 'Added to waiting list!'
+                : 'Reservation confirmed!'}
             </h2>
 
             <p className="mt-2 text-sm text-slate-400">
-              {reservationDetails.status === "waiting"
-                ? "You have been added to the waiting list. We will notify you by email if a table becomes available."
+              {reservationDetails.status === 'waiting'
+                ? 'You have been added to the waiting list. We will notify you by email if a table becomes available.'
                 : confirmation.message}
             </p>
 
@@ -547,9 +534,7 @@ export const BookingFlow = ({
             <div className="mt-6 space-y-3 rounded-xl border border-white/10 bg-[#090f19] p-5 text-sm">
               <div className="flex justify-between gap-4">
                 <span className="text-slate-400">Reservation code</span>
-                <strong className="text-sky-300">
-                  #{reservationDetails.reservationId}
-                </strong>
+                <strong className="text-sky-300">#{reservationDetails.reservationId}</strong>
               </div>
 
               {/* Shown when an employee booked for a hiker. */}
@@ -567,9 +552,7 @@ export const BookingFlow = ({
                     </p>
                   )}
                   {reservationDetails.hiker.phone && (
-                    <p className="text-right text-slate-300">
-                      {reservationDetails.hiker.phone}
-                    </p>
+                    <p className="text-right text-slate-300">{reservationDetails.hiker.phone}</p>
                   )}
                   {reservationDetails.hiker.userId == null && (
                     <p className="text-right text-xs text-amber-300">
@@ -581,24 +564,17 @@ export const BookingFlow = ({
 
               <div className="flex justify-between gap-4">
                 <span className="text-slate-400">Guests</span>
-                <strong className="text-white">
-                  {reservationDetails.partySize}
-                </strong>
+                <strong className="text-white">{reservationDetails.partySize}</strong>
               </div>
 
               {/* A booking may be split across multiple tables. */}
               {reservationDetails.tableAllocation?.length > 0 && (
                 <div className="border-t border-white/10 pt-3">
-                  <p className="mb-2 text-slate-400">
-                    Assigned tables
-                  </p>
+                  <p className="mb-2 text-slate-400">Assigned tables</p>
                   <p className="text-slate-200">
                     {reservationDetails.tableAllocation
-                      .map(
-                        (table) =>
-                          `${table.tableCode} (${table.allocatedSeats} seats)`
-                      )
-                      .join(", ")}
+                      .map((table) => `${table.tableCode} (${table.allocatedSeats} seats)`)
+                      .join(', ')}
                   </p>
                 </div>
               )}
@@ -606,21 +582,17 @@ export const BookingFlow = ({
               {/* Display dietary requirements included in the reservation. */}
               {reservationDetails.requirements?.length > 0 && (
                 <div className="border-t border-white/10 pt-3">
-                  <p className="mb-3 text-slate-400">
-                    Party requirements
-                  </p>
+                  <p className="mb-3 text-slate-400">Party requirements</p>
 
                   <div className="space-y-3">
                     {reservationDetails.requirements.map((requirement, index) => (
                       <div key={index}>
                         <div className="flex items-center justify-between gap-3">
-                          <p className="font-semibold text-slate-200">
-                            Requirement {index + 1}
-                          </p>
+                          <p className="font-semibold text-slate-200">Requirement {index + 1}</p>
 
                           <span className="text-sky-300">
-                            {requirement.peopleCount}{" "}
-                            {requirement.peopleCount === 1 ? "person" : "people"}
+                            {requirement.peopleCount}{' '}
+                            {requirement.peopleCount === 1 ? 'person' : 'people'}
                           </span>
                         </div>
 
@@ -651,538 +623,540 @@ export const BookingFlow = ({
           </div>
         ) : (
           <>
-          {topSection && <div className="mb-8">{topSection}</div>}
-          <form
-            onSubmit={handleCheck}
-            className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
-          >
-            {/* Left: Calendar */}
-            <div>
-              <div className="mb-4 flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
-                  {firstStep}
-                </span>
-                <h2 className="text-lg font-semibold text-white">
-                  Select a date
-                </h2>
-              </div>
-
-              <Calendar
-                selectedDate={date}
-                onDateSelect={handleDateSelect}
-                minDate={todayStr}
-              />
-            </div>
-
-            {/* Right: Booking details */}
-            <div className="space-y-6">
-
-              {/* Time slots: loading, error, empty and selectable states. */}
+            {topSection && <div className="mb-8">{topSection}</div>}
+            <form
+              onSubmit={handleCheck}
+              className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
+            >
+              {/* Left: Calendar */}
               <div>
                 <div className="mb-4 flex items-center gap-3">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
-                    {firstStep + 1}
+                    {firstStep}
                   </span>
-                  <h2 className="text-lg font-semibold text-white">
-                    Select a time slot
-                  </h2>
+                  <h2 className="text-lg font-semibold text-white">Select a date</h2>
                 </div>
 
-                <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
-
-                  {!date ? (
-                    <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-5 text-center text-sm text-slate-400">
-                      Select a date on the calendar to view time slots.
-                    </p>
-                  ) : isLoadingSlots ? (
-                    <div className="flex items-center justify-center gap-3 py-10 text-sm text-slate-400">
-                      <span className="loading loading-spinner loading-sm text-sky-300" />
-                      Loading time slots...
-                    </div>
-                  ) : fetchError ? (
-                    <p className="rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl">
-                      {fetchError}
-                    </p>
-                  ) : slots.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-5 text-center text-sm text-slate-400">
-                      No time slots found for this date.
-                    </p>
-                  ) : (
-                    <>
-                      <p className="mb-4 text-sm text-slate-400">
-                        {formattedDate}
-                      </p>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {slots.map((slot) => {
-                          const isClosed = slot.restrictionReason === "Slot closed";
-                          const isBookable = slot.bookingAllowed === true;
-                          const isSelected =
-                            String(selectedSlotId) ===
-                            String(slot.slotId);
-
-                          return (
-                            <button
-                              type="button"
-                              key={slot.slotId}
-                              disabled={!isBookable}
-                              onClick={() => {
-                                if (!isBookable) return;
-
-                                // Do nothing if the selected slot has not changed.
-                                if (String(selectedSlotId) === String(slot.slotId)) return;
-
-                                setSelectedSlotId(String(slot.slotId));
-                                setAvailability(null);
-                                setSubmitError(null);
-                                resetRequirements();
-                              }}
-                              aria-pressed={isSelected}
-                              className={`flex min-h-16 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                                isClosed
-                                    ? "cursor-not-allowed border-rose-400/30 bg-rose-400/5 text-slate-400"
-                                    : !isBookable
-                                        ? "cursor-not-allowed border-white/5 bg-[#090f19]/50 text-slate-500 opacity-50"
-                                        : isSelected
-                                            ? "cursor-pointer border-sky-300 bg-sky-300/10 text-sky-200"
-                                            : "cursor-pointer border-white/10 bg-[#090f19] text-slate-200 hover:border-sky-300/40 hover:bg-white/5"
-                              }`}
-                            >
-                              <span className="space-y-1">
-                                <span className="block text-sm font-medium">
-                                  {formatTime(slot.startTime)}
-                                  {" – "}
-                                  {formatTime(slot.endTime)}
-                                </span>
-                                {!isClosed && (
-                                  <span className={`block text-xs ${slot.availableSeats === 0 ? "text-red-300" : isBookable ? "text-emerald-300" : "text-slate-400"}`}>
-                                    {slot.availableSeats} {slot.availableSeats === 1 ? "seat" : "seats"} available
-                                    </span>
-                                )}
-                              </span>
-
-                              {isClosed ? (
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-2.5 py-1 text-xs font-semibold text-rose-300">
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                                  Closed
-                                </span>
-                              ) : !isBookable && (
-                                <span className="text-xs font-medium text-amber-300">
-                                  Booking closed
-                                </span>
-                              )}
-
-                              {isSelected && (
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  width="18"
-                                  height="18"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  className="shrink-0 text-sky-300"
-                                >
-                                  <path d="M20 6 9 17l-5-5" />
-                                </svg>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </section>
+                <Calendar selectedDate={date} onDateSelect={handleDateSelect} minDate={todayStr} />
               </div>
 
-              {/* Guest count: minimum one guest; no frontend maximum. */}
-              <div>
-                <div className="mb-4 flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
-                    {firstStep + 2}
-                  </span>
-                  <h2 className="text-lg font-semibold text-white">
-                    Select number of guests
-                  </h2>
-                </div>
-
-                <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
-
-                  <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#090f19] p-4">
-                    <span className="text-sm text-slate-300">
-                      Guests
+              {/* Right: Booking details */}
+              <div className="space-y-6">
+                {/* Time slots: loading, error, empty and selectable states. */}
+                <div>
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
+                      {firstStep + 1}
                     </span>
+                    <h2 className="text-lg font-semibold text-white">Select a time slot</h2>
+                  </div>
 
-                    <div className="flex items-center gap-4">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (partySize <= 1) return;
+                  <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
+                    {!date ? (
+                      <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-5 text-center text-sm text-slate-400">
+                        Select a date on the calendar to view time slots.
+                      </p>
+                    ) : isLoadingSlots ? (
+                      <div className="flex items-center justify-center gap-3 py-10 text-sm text-slate-400">
+                        <span className="loading loading-spinner loading-sm text-sky-300" />
+                        Loading time slots...
+                      </div>
+                    ) : fetchError ? (
+                      <p className="rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl">
+                        {fetchError}
+                      </p>
+                    ) : slots.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-5 text-center text-sm text-slate-400">
+                        No time slots found for this date.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="mb-4 text-sm text-slate-400">{formattedDate}</p>
 
-                          setPartySize((current) => current - 1);
-                          setAvailability(null);
-                          setSubmitError(null);
-                          resetRequirements();
-                        }}
-                        disabled={partySize <= 1}
-                        aria-label="Remove one guest"
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
-                      >
-                        −
-                      </button>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {slots.map((slot) => {
+                            const isClosed = slot.restrictionReason === 'Slot closed';
+                            const isBookable = slot.bookingAllowed === true;
+                            const isSelected = String(selectedSlotId) === String(slot.slotId);
 
-                      <span className="min-w-6 text-center text-lg font-semibold text-white">
-                        <input
-                          type="number"
-                          id="party-size"
-                          min={1}
-                          max={500}
-                          value={partySize}
-                          onChange={(e) => {
-                            const rawValue = Number(e.target.value);
-                            const clampedValue = Math.min(500, Math.max(1, rawValue));
+                            return (
+                              <button
+                                type="button"
+                                key={slot.slotId}
+                                disabled={!isBookable}
+                                onClick={() => {
+                                  if (!isBookable) return;
 
-                            setPartySize(clampedValue);
+                                  // Do nothing if the selected slot has not changed.
+                                  if (String(selectedSlotId) === String(slot.slotId)) return;
+
+                                  setSelectedSlotId(String(slot.slotId));
+                                  setAvailability(null);
+                                  setSubmitError(null);
+                                  resetRequirements();
+                                }}
+                                aria-pressed={isSelected}
+                                className={`flex min-h-16 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+                                  isClosed
+                                    ? 'cursor-not-allowed border-rose-400/30 bg-rose-400/5 text-slate-400'
+                                    : !isBookable
+                                      ? 'cursor-not-allowed border-white/5 bg-[#090f19]/50 text-slate-500 opacity-50'
+                                      : isSelected
+                                        ? 'cursor-pointer border-sky-300 bg-sky-300/10 text-sky-200'
+                                        : 'cursor-pointer border-white/10 bg-[#090f19] text-slate-200 hover:border-sky-300/40 hover:bg-white/5'
+                                }`}
+                              >
+                                <span className="space-y-1">
+                                  <span className="block text-sm font-medium">
+                                    {formatTime(slot.startTime)}
+                                    {' – '}
+                                    {formatTime(slot.endTime)}
+                                  </span>
+                                  {!isClosed && (
+                                    <span
+                                      className={`block text-xs ${slot.availableSeats === 0 ? 'text-red-300' : isBookable ? 'text-emerald-300' : 'text-slate-400'}`}
+                                    >
+                                      {slot.availableSeats}{' '}
+                                      {slot.availableSeats === 1 ? 'seat' : 'seats'} available
+                                    </span>
+                                  )}
+                                </span>
+
+                                {isClosed ? (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/10 px-2.5 py-1 text-xs font-semibold text-rose-300">
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      width="12"
+                                      height="12"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <rect width="18" height="11" x="3" y="11" rx="2" />
+                                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                    </svg>
+                                    Closed
+                                  </span>
+                                ) : (
+                                  !isBookable && (
+                                    <span className="text-xs font-medium text-amber-300">
+                                      Booking closed
+                                    </span>
+                                  )
+                                )}
+
+                                {isSelected && (
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="18"
+                                    height="18"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="shrink-0 text-sky-300"
+                                  >
+                                    <path d="M20 6 9 17l-5-5" />
+                                  </svg>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </section>
+                </div>
+
+                {/* Guest count: minimum one guest; no frontend maximum. */}
+                <div>
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
+                      {firstStep + 2}
+                    </span>
+                    <h2 className="text-lg font-semibold text-white">Select number of guests</h2>
+                  </div>
+
+                  <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
+                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#090f19] p-4">
+                      <span className="text-sm text-slate-300">Guests</span>
+
+                      <div className="flex items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (partySize <= 1) return;
+
+                            setPartySize((current) => current - 1);
                             setAvailability(null);
                             setSubmitError(null);
                             resetRequirements();
                           }}
-                          className="w-12 bg-transparent text-center text-lg font-semibold text-white focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                        />
-                      </span>
+                          disabled={partySize <= 1}
+                          aria-label="Remove one guest"
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          −
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (partySize >= 500) return;
-
-                          setPartySize((current) => current + 1);
-                          setAvailability(null);
-                          setSubmitError(null);
-                          resetRequirements();
-                        }}
-                        disabled={partySize >= 500}
-                        aria-label="Add one guest"
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              </div>
-
-              {/* Display availability or validation errors returned during booking. */}
-              {submitError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl"
-                >
-                  {submitError}
-                </div>
-              )}
-
-              {/* The check is available to everyone; it needs a date and a slot. */}
-              <button
-                type="submit"
-                disabled={
-                  !date ||
-                  !selectedSlotId ||
-                  isChecking ||
-                  isLoadingSlots
-                }
-                className={`w-full cursor-pointer rounded-xl px-5 py-3.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${currentAvailability?.available
-                  ? "border border-sky-300/40 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20"
-                  : "bg-sky-300 text-slate-950 shadow-lg shadow-sky-300/10 hover:bg-sky-200"
-                  }`}
-              >
-                {isChecking ? "Checking..." : "Check availability"}
-              </button>
-
-              {/* Result of the check: seating details, or no availability. */}
-              {currentAvailability && (
-                currentAvailability.available ? (
-                  <div
-                    role="status"
-                    className="flex items-start gap-3 rounded-xl border-2 border-emerald-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="mt-0.5 shrink-0 text-emerald-400"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="m8 12 3 3 5-6" />
-                    </svg>
-
-                    <div className="min-w-0">
-                      <p className="font-semibold text-emerald-300">
-                        Table available for {partySize}{" "}
-                        {partySize === 1 ? "guest" : "guests"}
-                      </p>
-                      <p className="mt-1 break-words text-slate-300">
-                        Seating: {seatingLabel}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    role="status"
-                    className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="mt-0.5 shrink-0 text-amber-400"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M12 8v4" />
-                      <path d="M12 16h.01" />
-                    </svg>
-
-                    <div className="min-w-0">
-                      <p className="font-semibold text-amber-300">
-                        Not available
-                      </p>
-                      <p className="mt-1 text-slate-300">
-                        There are not enough free seats for {partySize}{" "}
-                        {partySize === 1 ? "guest" : "guests"} in this time slot.
-                        {firstStep === 1 && " You can join the waiting list below."}
-                      </p>
-                    </div>
-                  </div>
-                )
-              )}
-
-              {/* Party requirements are available only to authenticated hikers
-    after a successful availability check (or when joining the waiting list). */}
-              {loggedIn && currentAvailability && (currentAvailability.available || firstStep === 1) && (
-                <div>
-                  <div className="mb-4 flex items-center gap-3">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
-                      {firstStep + 3}
-                    </span>
-                    <h2 className="text-lg font-semibold text-white">
-                      Party requirements
-                    </h2>
-                  </div>
-
-                  <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
-                    {/* List of requirements already added. */}
-                    {requirements.length > 0 && (
-                      <div className="mb-5 space-y-3">
-                        {requirements.map((requirement, index) => (
-                          <div
-                            key={index}
-                            className="rounded-xl border border-white/10 bg-[#090f19] p-4"
-                          >
-                            <div className="mb-2 flex items-center justify-between gap-3">
-                              <p className="text-sm font-semibold text-white">
-                                Requirement {index + 1}
-                              </p>
-
-                              <span className="text-xs font-medium text-sky-300">
-                                {requirement.peopleCount}{" "}
-                                {requirement.peopleCount === 1 ? "person" : "people"}
-                              </span>
-                            </div>
-
-                            <p className="whitespace-pre-wrap break-words text-sm text-slate-300">
-                              {requirement.description}
-                            </p>
-
-                            {requirement.isAllergy && (
-                              <p className="mt-3 flex items-center gap-2 text-sm text-amber-300">
-                                <span aria-hidden="true">⚠</span>
-                                Allergy
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Requirement validation error. */}
-                    {requirementError && (
-                      <div
-                        role="alert"
-                        className="mb-4 rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl"
-                      >
-                        {requirementError}
-                      </div>
-                    )}
-
-                    {/* Button to open or cancel the requirement form. */}
-                    <button
-                      type="button"
-                      onClick={handleToggleRequirementForm}
-                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-300/40 bg-sky-300/10 px-5 py-3 font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
-                    >
-                      {showRequirementForm ? (
-                        <>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-                          Cancel
-                        </>
-                      ) : (
-                        "+ Add requirement"
-                      )}
-                    </button>
-
-                    {/* Form for a new requirement. */}
-                    {showRequirementForm && (
-                      <div className="mt-5 space-y-4 rounded-xl border border-white/10 bg-[#090f19] p-4">
-                        <div>
-                          <label
-                            htmlFor="requirement-people-count"
-                            className="mb-2 block text-sm font-medium text-slate-300"
-                          >
-                            Number of people
-                          </label>
-
+                        <span className="min-w-6 text-center text-lg font-semibold text-white">
                           <input
-                            id="requirement-people-count"
                             type="number"
-                            min="1"
-                            step="1"
-                            value={requirementPeopleCount}
+                            id="party-size"
+                            min={1}
+                            max={500}
+                            value={partySize}
                             onChange={(e) => {
-                              setRequirementPeopleCount(e.target.value);
-                              setRequirementError(null);
+                              const rawValue = Number(e.target.value);
+                              const clampedValue = Math.min(500, Math.max(1, rawValue));
+
+                              setPartySize(clampedValue);
+                              setAvailability(null);
+                              setSubmitError(null);
+                              resetRequirements();
                             }}
-                            className="w-full rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300"
+                            className="w-12 bg-transparent text-center text-lg font-semibold text-white focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="requirement-description"
-                            className="mb-2 block text-sm font-medium text-slate-300"
-                          >
-                            Description
-                          </label>
-
-                          <textarea
-                            id="requirement-description"
-                            rows="3"
-                            value={requirementDescription}
-                            onChange={(e) => {
-                              setRequirementDescription(e.target.value);
-                              setRequirementError(null);
-                            }}
-                            placeholder="e.g. Vegan, peanut allergy"
-                            className="w-full resize-y rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300"
-                          />
-                        </div>
-
-                        <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-300">
-                          <input
-                            type="checkbox"
-                            checked={requirementIsAllergy}
-                            onChange={(e) => setRequirementIsAllergy(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 accent-sky-300"
-                          />
-                          <span>
-                            Contains allergies
-                          </span>
-                        </label>
+                        </span>
 
                         <button
                           type="button"
-                          onClick={handleAddRequirement}
-                          className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+                          onClick={() => {
+                            if (partySize >= 500) return;
+
+                            setPartySize((current) => current + 1);
+                            setAvailability(null);
+                            setSubmitError(null);
+                            resetRequirements();
+                          }}
+                          disabled={partySize >= 500}
+                          aria-label="Add one guest"
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
                         >
-                          + Add requirement
+                          +
                         </button>
                       </div>
-                    )}
+                    </div>
                   </section>
                 </div>
-              )}
 
-              {/* Waiting list action when slot is full (hiker flow only). */}
-              {currentAvailability && !currentAvailability.available && firstStep === 1 && (
-                loggedIn ? (
-                  <button
-                    type="button"
-                    onClick={handleJoinWaitingList}
-                    disabled={isSubmitting}
-                    className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                {/* Display availability or validation errors returned during booking. */}
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl"
                   >
-                    {isSubmitting ? "Joining waiting list..." : "Join waiting list"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate("/login", {
-                        state: {
-                          from: "/reservations",
-                          reservation: { date, slotId: selectedSlotId, partySize, requirements },
-                        },
-                      })
-                    }
-                    className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300"
-                  >
-                    Log in to join waiting list
-                  </button>
-                )
-              )}
+                    {submitError}
+                  </div>
+                )}
 
-              {/* Only hikers can reserve: the others are asked to log in first. */}
-              {currentAvailability?.available && (
-                loggedIn ? (
-                  <>
-                  {!canReserve && reserveHint && (
-                    <p className="text-center text-sm text-amber-300 rounded-xl border-2 border-amber-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl">
-                      {reserveHint}
-                    </p>
+                {/* The check is available to everyone; it needs a date and a slot. */}
+                <button
+                  type="submit"
+                  disabled={!date || !selectedSlotId || isChecking || isLoadingSlots}
+                  className={`w-full cursor-pointer rounded-xl px-5 py-3.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    currentAvailability?.available
+                      ? 'border border-sky-300/40 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20'
+                      : 'bg-sky-300 text-slate-950 shadow-lg shadow-sky-300/10 hover:bg-sky-200'
+                  }`}
+                >
+                  {isChecking ? 'Checking...' : 'Check availability'}
+                </button>
+
+                {/* Result of the check: seating details, or no availability. */}
+                {currentAvailability &&
+                  (currentAvailability.available ? (
+                    <div
+                      role="status"
+                      className="flex items-start gap-3 rounded-xl border-2 border-emerald-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="mt-0.5 shrink-0 text-emerald-400"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="m8 12 3 3 5-6" />
+                      </svg>
+
+                      <div className="min-w-0">
+                        <p className="font-semibold text-emerald-300">
+                          Table available for {partySize} {partySize === 1 ? 'guest' : 'guests'}
+                        </p>
+                        <p className="mt-1 break-words text-slate-300">Seating: {seatingLabel}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      role="status"
+                      className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="mt-0.5 shrink-0 text-amber-400"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M12 8v4" />
+                        <path d="M12 16h.01" />
+                      </svg>
+
+                      <div className="min-w-0">
+                        <p className="font-semibold text-amber-300">Not available</p>
+                        <p className="mt-1 text-slate-300">
+                          There are not enough free seats for {partySize}{' '}
+                          {partySize === 1 ? 'guest' : 'guests'} in this time slot.
+                          {firstStep === 1 && ' You can join the waiting list below.'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+
+                {/* Party requirements are available only to authenticated hikers
+    after a successful availability check (or when joining the waiting list). */}
+                {loggedIn &&
+                  currentAvailability &&
+                  (currentAvailability.available || firstStep === 1) && (
+                    <div>
+                      <div className="mb-4 flex items-center gap-3">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
+                          {firstStep + 3}
+                        </span>
+                        <h2 className="text-lg font-semibold text-white">Party requirements</h2>
+                      </div>
+
+                      <section className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
+                        {/* List of requirements already added. */}
+                        {requirements.length > 0 && (
+                          <div className="mb-5 space-y-3">
+                            {requirements.map((requirement, index) => (
+                              <div
+                                key={index}
+                                className="rounded-xl border border-white/10 bg-[#090f19] p-4"
+                              >
+                                <div className="mb-2 flex items-center justify-between gap-3">
+                                  <p className="text-sm font-semibold text-white">
+                                    Requirement {index + 1}
+                                  </p>
+
+                                  <span className="text-xs font-medium text-sky-300">
+                                    {requirement.peopleCount}{' '}
+                                    {requirement.peopleCount === 1 ? 'person' : 'people'}
+                                  </span>
+                                </div>
+
+                                <p className="whitespace-pre-wrap break-words text-sm text-slate-300">
+                                  {requirement.description}
+                                </p>
+
+                                {requirement.isAllergy && (
+                                  <p className="mt-3 flex items-center gap-2 text-sm text-amber-300">
+                                    <span aria-hidden="true">⚠</span>
+                                    Allergy
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Requirement validation error. */}
+                        {requirementError && (
+                          <div
+                            role="alert"
+                            className="mb-4 rounded-xl border-2 border-red-400 bg-[#172333] p-4 text-sm font-semibold text-red-300 shadow-xl"
+                          >
+                            {requirementError}
+                          </div>
+                        )}
+
+                        {/* Button to open or cancel the requirement form. */}
+                        <button
+                          type="button"
+                          onClick={handleToggleRequirementForm}
+                          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-300/40 bg-sky-300/10 px-5 py-3 font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
+                        >
+                          {showRequirementForm ? (
+                            <>
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="24"
+                                height="24"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M18 6 6 18" />
+                                <path d="m6 6 12 12" />
+                              </svg>
+                              Cancel
+                            </>
+                          ) : (
+                            '+ Add requirement'
+                          )}
+                        </button>
+
+                        {/* Form for a new requirement. */}
+                        {showRequirementForm && (
+                          <div className="mt-5 space-y-4 rounded-xl border border-white/10 bg-[#090f19] p-4">
+                            <div>
+                              <label
+                                htmlFor="requirement-people-count"
+                                className="mb-2 block text-sm font-medium text-slate-300"
+                              >
+                                Number of people
+                              </label>
+
+                              <input
+                                id="requirement-people-count"
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={requirementPeopleCount}
+                                onChange={(e) => {
+                                  setRequirementPeopleCount(e.target.value);
+                                  setRequirementError(null);
+                                }}
+                                className="w-full rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="requirement-description"
+                                className="mb-2 block text-sm font-medium text-slate-300"
+                              >
+                                Description
+                              </label>
+
+                              <textarea
+                                id="requirement-description"
+                                rows="3"
+                                value={requirementDescription}
+                                onChange={(e) => {
+                                  setRequirementDescription(e.target.value);
+                                  setRequirementError(null);
+                                }}
+                                placeholder="e.g. Vegan, peanut allergy"
+                                className="w-full resize-y rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300"
+                              />
+                            </div>
+
+                            <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-300">
+                              <input
+                                type="checkbox"
+                                checked={requirementIsAllergy}
+                                onChange={(e) => setRequirementIsAllergy(e.target.checked)}
+                                className="mt-0.5 h-4 w-4 accent-sky-300"
+                              />
+                              <span>Contains allergies</span>
+                            </label>
+
+                            <button
+                              type="button"
+                              onClick={handleAddRequirement}
+                              className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+                            >
+                              + Add requirement
+                            </button>
+                          </div>
+                        )}
+                      </section>
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={handleReserve}
-                    disabled={isSubmitting || !canReserve}
-                    className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {isSubmitting ? "Reserving..." : "Reserve"}
-                  </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate("/login", {
-                        state: {
-                          from: "/reservations",
-                          reservation: { date, slotId: selectedSlotId, partySize, requirements, },
-                        },
-                      })
-                    }
-                    className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200"
-                  >
-                    Log in to reserve
-                  </button>
-                )
-              )}
-            </div>
-          </form>
+
+                {/* Waiting list action when slot is full (hiker flow only). */}
+                {currentAvailability &&
+                  !currentAvailability.available &&
+                  firstStep === 1 &&
+                  (loggedIn ? (
+                    <button
+                      type="button"
+                      onClick={handleJoinWaitingList}
+                      disabled={isSubmitting}
+                      className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {isSubmitting ? 'Joining waiting list...' : 'Join waiting list'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate('/login', {
+                          state: {
+                            from: '/reservations',
+                            reservation: { date, slotId: selectedSlotId, partySize, requirements },
+                          },
+                        })
+                      }
+                      className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300"
+                    >
+                      Log in to join waiting list
+                    </button>
+                  ))}
+
+                {/* Only hikers can reserve: the others are asked to log in first. */}
+                {currentAvailability?.available &&
+                  (loggedIn ? (
+                    <>
+                      {!canReserve && reserveHint && (
+                        <p className="text-center text-sm text-amber-300 rounded-xl border-2 border-amber-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl">
+                          {reserveHint}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleReserve}
+                        disabled={isSubmitting || !canReserve}
+                        className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {isSubmitting ? 'Reserving...' : 'Reserve'}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate('/login', {
+                          state: {
+                            from: '/reservations',
+                            reservation: { date, slotId: selectedSlotId, partySize, requirements },
+                          },
+                        })
+                      }
+                      className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200"
+                    >
+                      Log in to reserve
+                    </button>
+                  ))}
+              </div>
+            </form>
           </>
         )}
       </div>

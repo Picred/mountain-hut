@@ -5,11 +5,11 @@ import { getSlotFloor } from '../models/dao/employeeReservationDAO.js';
 import { sendCancellationConfirmation } from '../services/confirmation.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
-    getSlotsByDate,
-    getSecondsUntilStart,
-    setSlotMenu,
-    getPreviousMenus,
-    closeSlot
+  getSlotsByDate,
+  getSecondsUntilStart,
+  setSlotMenu,
+  getPreviousMenus,
+  closeSlot,
 } from '../models/dao/slotDAO.js';
 import { getMealBySlotId, getMealsByDate } from '../models/dao/mealDAO.js';
 
@@ -18,7 +18,6 @@ import BadRequestError from '../models/errors/BadRequestError.js';
 import NotFoundError from '../models/errors/NotFoundError.js';
 import { isString, isValidDate, isId, parseId } from '../utils/validator.js';
 import { getAffectedReservations } from '../services/affectedReservations.js';
-
 
 dayjs.extend(customParseFormat);
 
@@ -38,18 +37,17 @@ const MAX_MENU_LENGTH = 2000;
  * whether each slot can still be booked.
  */
 router.get('/', async (req, res) => {
-    const { date } = req.query;
+  const { date } = req.query;
 
-    // Validate the date using the expected YYYY-MM-DD format.
-    if (!isValidDate(date)) {
-        throw new BadRequestError('INVALID_DATE');
-    }
+  // Validate the date using the expected YYYY-MM-DD format.
+  if (!isValidDate(date)) {
+    throw new BadRequestError('INVALID_DATE');
+  }
 
-    const slots = await getSlotsByDate(date, hasRole(req.user, 'employee'));
+  const slots = await getSlotsByDate(date, hasRole(req.user, 'employee'));
 
-    return res.status(200).json(slots);
+  return res.status(200).json(slots);
 });
-
 
 /**
  * GET /api/slots/meals?date=YYYY-MM-DD
@@ -58,16 +56,14 @@ router.get('/', async (req, res) => {
  * one table on the given date (required).
  */
 router.get('/meals', async (req, res) => {
-    const { date } = req.query;
+  const { date } = req.query;
 
-    if (!isValidDate(date) || !isString(date))
-        throw new BadRequestError('INVALID_DATE');
+  if (!isValidDate(date) || !isString(date)) throw new BadRequestError('INVALID_DATE');
 
-    const meals = await getMealsByDate(date);
+  const meals = await getMealsByDate(date);
 
-    return res.status(200).json(meals);
+  return res.status(200).json(meals);
 });
-
 
 /**
  * GET /api/slots/:slotId/availability?partySize=N
@@ -76,39 +72,36 @@ router.get('/meals', async (req, res) => {
  * free seats and the table layout, and how it would be seated.
  */
 router.get('/:slotId/availability', async (req, res) => {
-    const slotId = Number(req.params.slotId);
-    const partySize = Number(req.query.partySize);
+  const slotId = Number(req.params.slotId);
+  const partySize = Number(req.query.partySize);
 
-    if (
-        !isId(slotId) ||
-        !Number.isInteger(partySize) ||
-        partySize <= 0
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId) || !Number.isInteger(partySize) || partySize <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const secondsUntilStart = await getSecondsUntilStart(slotId);
+  const secondsUntilStart = await getSecondsUntilStart(slotId);
 
-    if (secondsUntilStart === null) {
-        throw new NotFoundError('SLOT_NOT_FOUND');
-    }
+  if (secondsUntilStart === null) {
+    throw new NotFoundError('SLOT_NOT_FOUND');
+  }
 
-    // Hikers book at least 2 hours before the slot starts, an employee until it starts.
-    const minimumSeconds = hasRole(req.user, 'employee') ? 1 : 7200;
-    const { available, tableAllocation } = secondsUntilStart >= minimumSeconds
-        ? await checkAvailability(slotId, partySize)
-        : { available: false, tableAllocation: [] };
+  // Hikers book at least 2 hours before the slot starts, an employee until it starts.
+  const minimumSeconds = hasRole(req.user, 'employee') ? 1 : 7200;
+  const { available, tableAllocation } =
+    secondsUntilStart >= minimumSeconds
+      ? await checkAvailability(slotId, partySize)
+      : { available: false, tableAllocation: [] };
 
-    return res.status(200).json({
-        slotId,
-        partySize,
-        available,
-        tableAllocation: tableAllocation.map(table => ({
-            tableId: table.tableId,
-            tableCode: table.tableCode,
-            allocatedSeats: table.allocatedSeats
-        }))
-    });
+  return res.status(200).json({
+    slotId,
+    partySize,
+    available,
+    tableAllocation: tableAllocation.map((table) => ({
+      tableId: table.tableId,
+      tableCode: table.tableCode,
+      allocatedSeats: table.allocatedSeats,
+    })),
+  });
 });
 
 /**
@@ -117,11 +110,10 @@ router.get('/:slotId/availability', async (req, res) => {
  * Returns the menus already defined, to reuse (and change) them.
  */
 router.get('/menus', employeeOnly, async (req, res) => {
-    const menus = await getPreviousMenus();
+  const menus = await getPreviousMenus();
 
-    return res.status(200).json(menus);
+  return res.status(200).json(menus);
 });
-
 
 /**
  * GET /api/slots/:slotId/menu
@@ -129,22 +121,20 @@ router.get('/menus', employeeOnly, async (req, res) => {
  * Public endpoint: returns meal times and menu for a specific slot.
  */
 router.get('/:slotId/menu', async (req, res) => {
-    const slotId = parseId(req.params.slotId);
+  const slotId = parseId(req.params.slotId);
 
-    if (!isId(slotId)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const meal = await getMealBySlotId(slotId);
+  const meal = await getMealBySlotId(slotId);
 
-    if (!meal) {
-        throw new NotFoundError('SLOT_NOT_FOUND');
-    }
+  if (!meal) {
+    throw new NotFoundError('SLOT_NOT_FOUND');
+  }
 
-    return res.status(200).json(meal);
+  return res.status(200).json(meal);
 });
-
-
 
 /**
  * PUT /api/slots/:slotId/menu
@@ -153,16 +143,16 @@ router.get('/:slotId/menu', async (req, res) => {
  * (**bold**, *italic*, lists and sub-items), rendered by the frontend.
  */
 router.put('/:slotId/menu', employeeOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
-    const menu = typeof req.body?.menu === 'string' ? req.body.menu.trim() : '';
+  const slotId = parseId(req.params.slotId);
+  const menu = typeof req.body?.menu === 'string' ? req.body.menu.trim() : '';
 
-    if (!isId(slotId) || menu === '' || menu.length > MAX_MENU_LENGTH) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId) || menu === '' || menu.length > MAX_MENU_LENGTH) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const slot = await setSlotMenu(slotId, menu);
+  const slot = await setSlotMenu(slotId, menu);
 
-    return res.status(200).json(slot);
+  return res.status(200).json(slot);
 });
 
 /**
@@ -171,15 +161,15 @@ router.put('/:slotId/menu', employeeOnly, async (req, res) => {
  * Removes the menu of a slot.
  */
 router.delete('/:slotId/menu', employeeOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
+  const slotId = parseId(req.params.slotId);
 
-    if (!isId(slotId)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    await setSlotMenu(slotId, null);
+  await setSlotMenu(slotId, null);
 
-    return res.status(204).end();
+  return res.status(204).end();
 });
 
 /**
@@ -190,13 +180,13 @@ router.delete('/:slotId/menu', employeeOnly, async (req, res) => {
  * - reservations[]: details of each reservation and the tables where its people are seated
  */
 router.get('/:slotId/floor', employeeOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
+  const slotId = parseId(req.params.slotId);
 
-    if (!isId(slotId)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    return res.status(200).json(await getSlotFloor(slotId));
+  return res.status(200).json(await getSlotFloor(slotId));
 });
 
 /**
@@ -205,26 +195,25 @@ router.get('/:slotId/floor', employeeOnly, async (req, res) => {
  * preserving reservation history.
  */
 router.put('/:slotId/close', wardenOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
+  const slotId = parseId(req.params.slotId);
 
-    if (!isId(slotId)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(slotId)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const cancelledReservationIds = await closeSlot(slotId);
+  const cancelledReservationIds = await closeSlot(slotId);
 
-    // Notify registered hikers after the transaction has committed.
-    for (const reservationId of cancelledReservationIds) {
-        void sendCancellationConfirmation(
-            reservationId,
-            true,
-            'The meal slot has been closed due to service unavailability.'
-        );
-    }
+  // Notify registered hikers after the transaction has committed.
+  for (const reservationId of cancelledReservationIds) {
+    void sendCancellationConfirmation(
+      reservationId,
+      true,
+      'The meal slot has been closed due to service unavailability.',
+    );
+  }
 
-    return res.sendStatus(204);
+  return res.sendStatus(204);
 });
-
 
 /**
  * GET /:slotId/affected-reservations
@@ -236,16 +225,16 @@ router.put('/:slotId/close', wardenOnly, async (req, res) => {
  * when the slot is closed.
  */
 router.get('/:slotId/affected-reservations', wardenOnly, async (req, res) => {
-    const slotId = parseId(req.params.slotId);
+  const slotId = parseId(req.params.slotId);
 
-    const affectedReservations = await getAffectedReservations(slotId);
+  const affectedReservations = await getAffectedReservations(slotId);
 
-    return res.status(200).json({
-        slotId,
-        affectedReservations,
-        count: affectedReservations.length,
-        message: 'These are the reservations that will be affected if the slot is closed.'
-    });
+  return res.status(200).json({
+    slotId,
+    affectedReservations,
+    count: affectedReservations.length,
+    message: 'These are the reservations that will be affected if the slot is closed.',
+  });
 });
 
 export default router;

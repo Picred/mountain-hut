@@ -1,22 +1,29 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import { makeReservation, updateReservation, cancelReservation } from '../models/dao/reservationDAO.js';
+import {
+  makeReservation,
+  updateReservation,
+  cancelReservation,
+} from '../models/dao/reservationDAO.js';
 import { joinWaitingList, acceptOffer } from '../models/dao/waitingListDAO.js';
 import { notifyPendingOffers } from '../services/waitingListNotification.js';
 import { hashPassword } from '../models/dao/authenticationDAO.js';
-import { sendBookingConfirmation, sendChangesConfirmation, sendCancellationConfirmation } from '../services/confirmation.js';
+import {
+  sendBookingConfirmation,
+  sendChangesConfirmation,
+  sendCancellationConfirmation,
+} from '../services/confirmation.js';
 import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import UnauthorizedError from '../models/errors/UnauthorizedError.js';
 import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
-    employeeUpdateReservation,
-    getReservationDetail
+  employeeUpdateReservation,
+  getReservationDetail,
 } from '../models/dao/employeeReservationDAO.js';
 import { isId, isNonEmptyString, sanitizeLog } from '../utils/validator.js';
 
 const router = Router();
-
 
 /**
  * Reads the hiker an employee is booking for:
@@ -26,48 +33,59 @@ const router = Router();
  * - { name, phone? }: a temporary hiker, who cannot log in
  */
 const readHiker = async (hiker, employeeId) => {
-    if (!hiker || typeof hiker !== 'object' || Array.isArray(hiker)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!hiker || typeof hiker !== 'object' || Array.isArray(hiker)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    if (hiker.userId !== undefined) {
-        if (!Number.isInteger(hiker.userId) || hiker.userId <= 0) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-        return { userId: hiker.userId, byEmployee: { employeeId } };
+  if (hiker.userId !== undefined) {
+    if (!Number.isInteger(hiker.userId) || hiker.userId <= 0) {
+      throw new BadRequestError('INVALID_INPUT');
     }
+    return { userId: hiker.userId, byEmployee: { employeeId } };
+  }
 
-    if (hiker.email !== undefined) {
-        const { name, email, phone, emergency_contact, notes } = hiker;
-        const emergencyContact = typeof emergency_contact === 'string'
-            ? emergency_contact.trim() || null
-            : null;
+  if (hiker.email !== undefined) {
+    const { name, email, phone, emergency_contact, notes } = hiker;
+    const emergencyContact =
+      typeof emergency_contact === 'string' ? emergency_contact.trim() || null : null;
 
-        const userNotes = typeof notes === 'string'
-            ? notes.trim() || null
-            : null;
-        if (![name, email, phone].every(isNonEmptyString)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-        const password = crypto.randomBytes(9).toString('base64url');
-        const { salt, passwordHash } = await hashPassword(password);
-        return {
-            userId: null,
-            temporaryPassword: password,
-            byEmployee: {
-                employeeId,
-                newHiker: { name: name.trim(), email: email.trim(), phone: phone.trim(), salt, passwordHash, emergencyContact, userNotes }
-            }
-        };
+    const userNotes = typeof notes === 'string' ? notes.trim() || null : null;
+    if (![name, email, phone].every(isNonEmptyString)) {
+      throw new BadRequestError('INVALID_INPUT');
     }
-
-    if (!isNonEmptyString(hiker.name) || (hiker.phone !== undefined && typeof hiker.phone !== 'string')) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+    const password = crypto.randomBytes(9).toString('base64url');
+    const { salt, passwordHash } = await hashPassword(password);
     return {
-        userId: null,
-        byEmployee: { employeeId, guest: { name: hiker.name.trim(), phone: hiker.phone?.trim() || null } }
+      userId: null,
+      temporaryPassword: password,
+      byEmployee: {
+        employeeId,
+        newHiker: {
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          salt,
+          passwordHash,
+          emergencyContact,
+          userNotes,
+        },
+      },
     };
+  }
+
+  if (
+    !isNonEmptyString(hiker.name) ||
+    (hiker.phone !== undefined && typeof hiker.phone !== 'string')
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+  return {
+    userId: null,
+    byEmployee: {
+      employeeId,
+      guest: { name: hiker.name.trim(), phone: hiker.phone?.trim() || null },
+    },
+  };
 };
 
 /**
@@ -77,40 +95,43 @@ const readHiker = async (hiker, employeeId) => {
  * or for the hiker given in the body when the user is an employee.
  */
 router.post('/', async (req, res) => {
-    // The authenticated user is provided by the authentication middleware.
-    const userId = req.user?.user_id;
+  // The authenticated user is provided by the authentication middleware.
+  const userId = req.user?.user_id;
 
-    if (!userId) {
-        throw new UnauthorizedError('UNAUTHORIZED');
+  if (!userId) {
+    throw new UnauthorizedError('UNAUTHORIZED');
+  }
+
+  const { slotId, partySize, requirements, hiker } = req.body ?? {};
+
+  // Validate the reservation data.
+  if (!isId(slotId) || !Number.isInteger(partySize) || partySize <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  let reservation;
+  if (hasRole(req.user, 'employee')) {
+    const booking = await readHiker(hiker, userId);
+    reservation = await makeReservation(
+      slotId,
+      booking.userId,
+      partySize,
+      requirements,
+      booking.byEmployee,
+    );
+    if (booking.temporaryPassword) {
+      reservation.temporaryPassword = booking.temporaryPassword;
     }
+  } else {
+    reservation =
+      requirements === undefined
+        ? await makeReservation(slotId, userId, partySize)
+        : await makeReservation(slotId, userId, partySize, requirements);
+  }
+  // no await!!
+  void sendBookingConfirmation(reservation.reservationId);
 
-    const { slotId, partySize, requirements, hiker } = req.body ?? {};
-
-    // Validate the reservation data.
-    if (
-        !isId(slotId) ||
-        !Number.isInteger(partySize) ||
-        partySize <= 0
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    let reservation;
-    if (hasRole(req.user, 'employee')) {
-        const booking = await readHiker(hiker, userId);
-        reservation = await makeReservation(slotId, booking.userId, partySize, requirements, booking.byEmployee);
-        if (booking.temporaryPassword) {
-            reservation.temporaryPassword = booking.temporaryPassword;
-        }
-    } else {
-        reservation = requirements === undefined
-            ? await makeReservation(slotId, userId, partySize)
-            : await makeReservation(slotId, userId, partySize, requirements);
-    }
-    // no await!!
-    void sendBookingConfirmation(reservation.reservationId);
-
-    return res.status(201).json(reservation);
+  return res.status(201).json(reservation);
 });
 
 /**
@@ -120,17 +141,12 @@ router.post('/', async (req, res) => {
  * when the selected slot cannot accommodate their party.
  */
 router.post('/waiting-list', ensureRole('hiker'), async (req, res) => {
-    const userId = req.user.user_id;
-    const { slotId, partySize, requirements } = req.body ?? {};
+  const userId = req.user.user_id;
+  const { slotId, partySize, requirements } = req.body ?? {};
 
-    const reservation = await joinWaitingList(
-        slotId,
-        userId,
-        partySize,
-        requirements
-    );
+  const reservation = await joinWaitingList(slotId, userId, partySize, requirements);
 
-    return res.status(201).json(reservation);
+  return res.status(201).json(reservation);
 });
 
 /**
@@ -140,18 +156,18 @@ router.post('/waiting-list', ensureRole('hiker'), async (req, res) => {
  * seats become a confirmed reservation.
  */
 router.post('/:reservationId/accept-offer', ensureRole('hiker'), async (req, res) => {
-    const reservationId = Number(req.params.reservationId);
+  const reservationId = Number(req.params.reservationId);
 
-    if (!Number.isInteger(reservationId) || reservationId <= 0) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!Number.isInteger(reservationId) || reservationId <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const reservation = await acceptOffer(reservationId, req.user.user_id);
+  const reservation = await acceptOffer(reservationId, req.user.user_id);
 
-    // no await: the reservation is already committed
-    void sendBookingConfirmation(reservation.reservationId);
+  // no await: the reservation is already committed
+  void sendBookingConfirmation(reservation.reservationId);
 
-    return res.status(200).json(reservation);
+  return res.status(200).json(reservation);
 });
 
 /**
@@ -160,13 +176,13 @@ router.post('/:reservationId/accept-offer', ensureRole('hiker'), async (req, res
  * Employee only: full detail of a reservation (hiker, contacts, requirements, tables).
  */
 router.get('/:reservationId', ensureRole('employee'), async (req, res) => {
-    const reservationId = Number(req.params.reservationId);
+  const reservationId = Number(req.params.reservationId);
 
-    if (!Number.isInteger(reservationId) || reservationId <= 0) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!Number.isInteger(reservationId) || reservationId <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    return res.status(200).json(await getReservationDetail(reservationId));
+  return res.status(200).json(await getReservationDetail(reservationId));
 });
 
 /**
@@ -176,79 +192,71 @@ router.get('/:reservationId', ensureRole('employee'), async (req, res) => {
  * Employee: updates any confirmed reservation (slotId, partySize, requirements).
  */
 router.patch('/:reservationId', async (req, res) => {
-    const userId = req.user?.user_id;
-    const reservationId = Number(req.params.reservationId);
+  const userId = req.user?.user_id;
+  const reservationId = Number(req.params.reservationId);
 
-    if (!userId) {
-        throw new UnauthorizedError('UNAUTHORIZED');
+  if (!userId) {
+    throw new UnauthorizedError('UNAUTHORIZED');
+  }
+
+  if (!Number.isInteger(reservationId) || reservationId <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  const { slotId, partySize, requirements } = req.body ?? {};
+  const isEmployee = hasRole(req.user, 'employee');
+
+  if (slotId !== undefined && (!Number.isInteger(slotId) || slotId <= 0)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  if (partySize !== undefined && (!Number.isInteger(partySize) || partySize <= 0)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  if (requirements !== undefined) {
+    if (!requirements || typeof requirements !== 'object' || Array.isArray(requirements)) {
+      throw new BadRequestError('INVALID_INPUT');
     }
 
-    if (!Number.isInteger(reservationId) || reservationId <= 0) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    const { slotId, partySize, requirements } = req.body ?? {};
-    const isEmployee = hasRole(req.user, 'employee');
-
-    if (slotId !== undefined && (!Number.isInteger(slotId) || slotId <= 0)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    if (partySize !== undefined && (!Number.isInteger(partySize) || partySize <= 0)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    if (requirements !== undefined) {
-        if (!requirements || typeof requirements !== 'object' || Array.isArray(requirements)) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-
-        const { add, update, remove } = requirements;
-
-        if (
-            (add !== undefined && !Array.isArray(add)) ||
-            (update !== undefined && !Array.isArray(update)) ||
-            (remove !== undefined && !Array.isArray(remove))
-        ) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-    }
+    const { add, update, remove } = requirements;
 
     if (
-        slotId === undefined &&
-        partySize === undefined &&
-        requirements === undefined
+      (add !== undefined && !Array.isArray(add)) ||
+      (update !== undefined && !Array.isArray(update)) ||
+      (remove !== undefined && !Array.isArray(remove))
     ) {
-        throw new BadRequestError('INVALID_INPUT');
+      throw new BadRequestError('INVALID_INPUT');
     }
+  }
 
-    // Retrieve the booking details before applying the changes.
-    let previousBooking = null;
+  if (slotId === undefined && partySize === undefined && requirements === undefined) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    try {
-        previousBooking = await getBookingConfirmationData(reservationId);
-    } catch (err) {
-        console.error(
-            `[mail] previous details of reservation ${sanitizeLog(reservationId)} not retrieved:`,
-            sanitizeLog(err?.message)
-        );
-    }
+  // Retrieve the booking details before applying the changes.
+  let previousBooking = null;
 
-    const reservation = isEmployee
-        ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements })
-        : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
-
-    // Notify the hiker only if the booking details have actually changed.
-    void sendChangesConfirmation(
-        reservation.reservationId,
-        previousBooking,
-        isEmployee
+  try {
+    previousBooking = await getBookingConfirmationData(reservationId);
+  } catch (err) {
+    console.error(
+      `[mail] previous details of reservation ${sanitizeLog(reservationId)} not retrieved:`,
+      sanitizeLog(err?.message),
     );
+  }
 
-    // Offers created by the waiting list (seats released in the original slot).
-    void notifyPendingOffers();
+  const reservation = isEmployee
+    ? await employeeUpdateReservation(reservationId, { slotId, partySize, requirements })
+    : await updateReservation(reservationId, userId, { slotId, partySize, requirements });
 
-    return res.status(200).json(reservation);
+  // Notify the hiker only if the booking details have actually changed.
+  void sendChangesConfirmation(reservation.reservationId, previousBooking, isEmployee);
+
+  // Offers created by the waiting list (seats released in the original slot).
+  void notifyPendingOffers();
+
+  return res.status(200).json(reservation);
 });
 
 /**
@@ -258,42 +266,37 @@ router.patch('/:reservationId', async (req, res) => {
  * Warden: cancels any reservation.
  */
 router.delete('/:reservationId', ensureRole('hiker', 'warden'), async (req, res) => {
-    const userId = req.user?.user_id;
-    const reservationId = Number(req.params.reservationId);
+  const userId = req.user?.user_id;
+  const reservationId = Number(req.params.reservationId);
 
-    if (!userId) {
-        throw new UnauthorizedError('UNAUTHORIZED');
-    }
+  if (!userId) {
+    throw new UnauthorizedError('UNAUTHORIZED');
+  }
 
-    if (!Number.isInteger(reservationId) || reservationId <= 0) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!Number.isInteger(reservationId) || reservationId <= 0) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const isWarden = hasRole(req.user, 'warden');
-    const reason = isWarden && typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const isWarden = hasRole(req.user, 'warden');
+  const reason = isWarden && typeof req.body?.reason === 'string' ? req.body.reason : '';
 
-    const { previousStatus, ...reservation } = await cancelReservation(
-        reservationId,
-        userId,
-        isWarden
-    );
+  const { previousStatus, ...reservation } = await cancelReservation(
+    reservationId,
+    userId,
+    isWarden,
+  );
 
-    // A hiker who cancels receives the email only for a confirmed reservation.
-    // When the cancellation is made by a warden the hiker is always notified,
-    // also if the reservation was in the waiting list or a pending offer.
-    if (previousStatus === 'confirmed' || isWarden) {
-        void sendCancellationConfirmation(
-            reservation.reservationId,
-            isWarden,
-            reason,
-            previousStatus
-        );
-    }
+  // A hiker who cancels receives the email only for a confirmed reservation.
+  // When the cancellation is made by a warden the hiker is always notified,
+  // also if the reservation was in the waiting list or a pending offer.
+  if (previousStatus === 'confirmed' || isWarden) {
+    void sendCancellationConfirmation(reservation.reservationId, isWarden, reason, previousStatus);
+  }
 
-    // Offers created by the waiting list (seats released by the cancellation).
-    void notifyPendingOffers();
+  // Offers created by the waiting list (seats released by the cancellation).
+  void notifyPendingOffers();
 
-    return res.status(200).json(reservation);
+  return res.status(200).json(reservation);
 });
 
 export default router;

@@ -1,60 +1,59 @@
 import {
-    getOverdueScheduledHikes,
-    getMissingHikes,
-    createHikeAlert,
-    getHikesWithEmailToSend,
-    getWardenEmails,
-    markAlertEmailSent,
-    getReturnedMissingHikes
-} from "../models/dao/hikeDAO.js";
-import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from "../utils/missingHikeRules.js";
-import { sendEmail } from "./emailService.js";
-import { notifyLateHikers } from "./lateHikeNotification.js";
+  getOverdueScheduledHikes,
+  getMissingHikes,
+  createHikeAlert,
+  getHikesWithEmailToSend,
+  getWardenEmails,
+  markAlertEmailSent,
+  getReturnedMissingHikes,
+} from '../models/dao/hikeDAO.js';
+import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from '../utils/missingHikeRules.js';
+import { sendEmail } from './emailService.js';
+import { notifyLateHikers } from './lateHikeNotification.js';
 
 let timeoutId = null;
 let isRunning = false;
 
 export const startMissingHikeJob = () => {
-    if (isRunning) return;
+  if (isRunning) return;
 
-    const intervalMs = checkIntervalMs();
-    isRunning = true;
+  const intervalMs = checkIntervalMs();
+  isRunning = true;
 
-    const run = async () => {
-        if (!isRunning) return;
+  const run = async () => {
+    if (!isRunning) return;
 
-        const now = new Date();
+    const now = new Date();
 
-        // a failed check must not stop the job, nor the other check
-        try {
-            await checkMissingHikes(now);
-        } catch (err) {
-            console.error('[missing hikes] check failed:', err);
-        }
+    // a failed check must not stop the job, nor the other check
+    try {
+      await checkMissingHikes(now);
+    } catch (err) {
+      console.error('[missing hikes] check failed:', err);
+    }
 
-        // hikers late by more than 30 minutes: email (the pop-up reads GET /api/hikes/late)
-        try {
-            await notifyLateHikers(now);
-        } catch (err) {
-            console.error('[late hikes] check failed:', err);
-        }
+    // hikers late by more than 30 minutes: email (the pop-up reads GET /api/hikes/late)
+    try {
+      await notifyLateHikers(now);
+    } catch (err) {
+      console.error('[late hikes] check failed:', err);
+    }
 
-        if (isRunning) {
-            timeoutId = setTimeout(run, intervalMs);
-        }
-    };
+    if (isRunning) {
+      timeoutId = setTimeout(run, intervalMs);
+    }
+  };
 
-    timeoutId = setTimeout(run, intervalMs);
+  timeoutId = setTimeout(run, intervalMs);
 };
 
 export const stopMissingHikeJob = () => {
-    isRunning = false;
-    if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-    }
+  isRunning = false;
+  if (timeoutId) {
+    clearTimeout(timeoutId);
+    timeoutId = null;
+  }
 };
-
 
 /**
  * Main check function.
@@ -62,30 +61,29 @@ export const stopMissingHikeJob = () => {
  * @param {Object} [deps] - Dependency overrides for testing
  */
 export const checkMissingHikes = async (now, deps = {}) => {
-    const {
-        getOverdueScheduledHikes: getOverdue = getOverdueScheduledHikes,
-        getMissingHikes: getMissing = getMissingHikes,
-        createHikeAlert: createAlert = createHikeAlert,
-        getHikesWithEmailToSend: getEmailHikes = getHikesWithEmailToSend,
-        getWardenEmails: getWardens = getWardenEmails,
-        sendEmail: sendEmailFn = sendEmail,
-        markAlertEmailSent: markSent = markAlertEmailSent
-    } = deps;
+  const {
+    getOverdueScheduledHikes: getOverdue = getOverdueScheduledHikes,
+    getMissingHikes: getMissing = getMissingHikes,
+    createHikeAlert: createAlert = createHikeAlert,
+    getHikesWithEmailToSend: getEmailHikes = getHikesWithEmailToSend,
+    getWardenEmails: getWardens = getWardenEmails,
+    sendEmail: sendEmailFn = sendEmail,
+    markAlertEmailSent: markSent = markAlertEmailSent,
+  } = deps;
 
-    const nowIso = now.toISOString();
-    const nowMs = now.getTime();
+  const nowIso = now.toISOString();
+  const nowMs = now.getTime();
 
-    const overdueHikes = await getOverdue(nowIso);
-    const existingAlerts = await getMissing();
+  const overdueHikes = await getOverdue(nowIso);
+  const existingAlerts = await getMissing();
 
-    const dueAlerts = computeDueAlerts(overdueHikes, existingAlerts, nowMs);
-    await createMissingAlerts(dueAlerts, createAlert, nowIso);
+  const dueAlerts = computeDueAlerts(overdueHikes, existingAlerts, nowMs);
+  await createMissingAlerts(dueAlerts, createAlert, nowIso);
 
-    const hikesWithEmailToSend = await getEmailHikes();
-    const wardenEmails = await getWardens();
-    await sendPendingAlertEmails(hikesWithEmailToSend, wardenEmails, sendEmailFn, markSent, nowIso);
+  const hikesWithEmailToSend = await getEmailHikes();
+  const wardenEmails = await getWardens();
+  await sendPendingAlertEmails(hikesWithEmailToSend, wardenEmails, sendEmailFn, markSent, nowIso);
 };
-
 
 /**
  * Computes which alert needs to be created for each overdue hike.
@@ -96,22 +94,22 @@ export const checkMissingHikes = async (now, deps = {}) => {
  * @returns {Array<{hikeId: number, alertNumber: number}>}
  */
 export const computeDueAlerts = (overdueHikes, existingAlerts, nowMs) => {
-    const lastAlertByHikeId = new Map(existingAlerts.map(h => [h.hikeId, h.alertNumber]));
+  const lastAlertByHikeId = new Map(existingAlerts.map((h) => [h.hikeId, h.alertNumber]));
 
-    return overdueHikes
-        .map(hike => {
-            const expectedArrivalMs = Date.parse(hike.expectedArrival);
-            const elapsedMs = nowMs - expectedArrivalMs;
-            const dueAlert = dueAlertNumber(elapsedMs);
-            const lastAlert = lastAlertByHikeId.get(hike.hikeId) ?? 0;
+  return overdueHikes
+    .map((hike) => {
+      const expectedArrivalMs = Date.parse(hike.expectedArrival);
+      const elapsedMs = nowMs - expectedArrivalMs;
+      const dueAlert = dueAlertNumber(elapsedMs);
+      const lastAlert = lastAlertByHikeId.get(hike.hikeId) ?? 0;
 
-            // Only create the current due alert, not past missed ones
-            if (dueAlert > lastAlert) {
-                return { hikeId: hike.hikeId, alertNumber: dueAlert };
-            }
-            return null;
-        })
-        .filter(Boolean);
+      // Only create the current due alert, not past missed ones
+      if (dueAlert > lastAlert) {
+        return { hikeId: hike.hikeId, alertNumber: dueAlert };
+      }
+      return null;
+    })
+    .filter(Boolean);
 };
 
 /**
@@ -121,22 +119,22 @@ export const computeDueAlerts = (overdueHikes, existingAlerts, nowMs) => {
  * @returns {{subject: string, text: string}}
  */
 export const buildAlertEmail = (hike, alertNum) => {
-    const expectedArrival = new Date(hike.expectedArrival).toLocaleString();
-    const members = (hike.members ?? [])
-        .map(member => member.phone ? `${member.name} (${member.phone})` : member.name)
-        .join(', ');
-    const subject = `[Mountain Hut] Missing Hiker Alert #${alertNum} - ${hike.hiker.name}`;
-    const text = `Hiker ${hike.hiker.name} (${hike.hiker.email}) has not returned from hike to ${hike.destination}.\n` +
-        `Expected return: ${expectedArrival}\n` +
-        `Alert number: ${alertNum} of ${MAX_ALERTS}\n` +
-        `Route: ${hike.route}\n` +
-        `Party size: ${hike.partySize}\n` +
-        `Party members: ${members || 'N/A'}\n` +
-        `Hiker phone: ${hike.hiker.phone ?? 'N/A'}\n` +
-        `Emergency contact: ${hike.hiker.emergencyContact ?? 'N/A'}\n`;
-    return { subject, text };
+  const expectedArrival = new Date(hike.expectedArrival).toLocaleString();
+  const members = (hike.members ?? [])
+    .map((member) => (member.phone ? `${member.name} (${member.phone})` : member.name))
+    .join(', ');
+  const subject = `[Mountain Hut] Missing Hiker Alert #${alertNum} - ${hike.hiker.name}`;
+  const text =
+    `Hiker ${hike.hiker.name} (${hike.hiker.email}) has not returned from hike to ${hike.destination}.\n` +
+    `Expected return: ${expectedArrival}\n` +
+    `Alert number: ${alertNum} of ${MAX_ALERTS}\n` +
+    `Route: ${hike.route}\n` +
+    `Party size: ${hike.partySize}\n` +
+    `Party members: ${members || 'N/A'}\n` +
+    `Hiker phone: ${hike.hiker.phone ?? 'N/A'}\n` +
+    `Emergency contact: ${hike.hiker.emergencyContact ?? 'N/A'}\n`;
+  return { subject, text };
 };
-
 
 /**
  * Creates hike alerts in the database.
@@ -145,12 +143,12 @@ export const buildAlertEmail = (hike, alertNum) => {
  * @param {string} nowIso
  */
 export const createMissingAlerts = async (dueAlerts, createHikeAlertFn, nowIso) => {
-    for (const { hikeId, alertNumber } of dueAlerts) {
-        const created = await createHikeAlertFn(hikeId, alertNumber, nowIso);
-        if (created) {
-            console.log(`Created alert #${alertNumber} for hike ${hikeId}`);
-        }
+  for (const { hikeId, alertNumber } of dueAlerts) {
+    const created = await createHikeAlertFn(hikeId, alertNumber, nowIso);
+    if (created) {
+      console.log(`Created alert #${alertNumber} for hike ${hikeId}`);
     }
+  }
 };
 
 /**
@@ -161,38 +159,46 @@ export const createMissingAlerts = async (dueAlerts, createHikeAlertFn, nowIso) 
  * @param {Function} markAlertEmailSentFn
  * @param {string} nowIso
  */
-export const sendPendingAlertEmails = async (hikesWithEmailToSend, wardenEmails, sendEmailFn, markAlertEmailSentFn, nowIso) => {
-    if (wardenEmails.length === 0) {
-        console.log('No wardens configured, skipping email sending');
-        return;
+export const sendPendingAlertEmails = async (
+  hikesWithEmailToSend,
+  wardenEmails,
+  sendEmailFn,
+  markAlertEmailSentFn,
+  nowIso,
+) => {
+  if (wardenEmails.length === 0) {
+    console.log('No wardens configured, skipping email sending');
+    return;
+  }
+
+  for (const hike of hikesWithEmailToSend) {
+    const alertNum = hike.alertNumber;
+    const { subject, text } = buildAlertEmail(hike, alertNum);
+
+    let allSent = true;
+    for (const email of wardenEmails) {
+      try {
+        await sendEmailFn({ to: email, subject, text });
+      } catch (err) {
+        allSent = false;
+        console.error(
+          `Failed to send email to ${email} for alert #${alertNum} of hike ${hike.hikeId}:`,
+          err,
+        );
+      }
     }
 
-    for (const hike of hikesWithEmailToSend) {
-        const alertNum = hike.alertNumber;
-        const { subject, text } = buildAlertEmail(hike, alertNum);
+    // marked as sent only if every warden received it: otherwise it is sent again at the next check
+    if (!allSent) continue;
 
-        let allSent = true;
-        for (const email of wardenEmails) {
-            try {
-                await sendEmailFn({ to: email, subject, text });
-            } catch (err) {
-                allSent = false;
-                console.error(`Failed to send email to ${email} for alert #${alertNum} of hike ${hike.hikeId}:`, err);
-            }
-        }
-
-        // marked as sent only if every warden received it: otherwise it is sent again at the next check
-        if (!allSent) continue;
-
-        try {
-            await markAlertEmailSentFn(hike.hikeId, alertNum, nowIso);
-            console.log(`Alert #${alertNum} for hike ${hike.hikeId} marked as sent`);
-        } catch (err) {
-            console.error(`Failed to mark alert #${alertNum} of hike ${hike.hikeId} as sent:`, err);
-        }
+    try {
+      await markAlertEmailSentFn(hike.hikeId, alertNum, nowIso);
+      console.log(`Alert #${alertNum} for hike ${hike.hikeId} marked as sent`);
+    } catch (err) {
+      console.error(`Failed to mark alert #${alertNum} of hike ${hike.hikeId} as sent:`, err);
     }
+  }
 };
-
 
 /**
  * Builds the email telling the wardens that a missing hiker is back, so that they can
@@ -201,12 +207,13 @@ export const sendPendingAlertEmails = async (hikesWithEmailToSend, wardenEmails,
  * @returns {{subject: string, text: string}}
  */
 export const buildReturnedEmail = (hike) => {
-    const subject = `[Mountain Hut] Hiker returned - ${hike.hiker.name}`;
-    const text = `Hiker ${hike.hiker.name} (${hike.hiker.email}), considered missing, has confirmed the safe arrival ` +
-        `from the hike to ${hike.destination}: the emergency is solved.\n` +
-        `Expected return: ${new Date(hike.expectedArrival).toLocaleString()}\n` +
-        `Safe arrival confirmed: ${new Date(hike.returnedAt).toLocaleString()}\n`;
-    return { subject, text };
+  const subject = `[Mountain Hut] Hiker returned - ${hike.hiker.name}`;
+  const text =
+    `Hiker ${hike.hiker.name} (${hike.hiker.email}), considered missing, has confirmed the safe arrival ` +
+    `from the hike to ${hike.destination}: the emergency is solved.\n` +
+    `Expected return: ${new Date(hike.expectedArrival).toLocaleString()}\n` +
+    `Safe arrival confirmed: ${new Date(hike.returnedAt).toLocaleString()}\n`;
+  return { subject, text };
 };
 
 /**
@@ -215,19 +222,22 @@ export const buildReturnedEmail = (hike) => {
  * @param {number} hikeId
  */
 export const sendHikerReturnedEmail = async (hikeId) => {
-    try {
-        const [hike] = await getReturnedMissingHikes({ hikeId });
-        if (!hike) return;
+  try {
+    const [hike] = await getReturnedMissingHikes({ hikeId });
+    if (!hike) return;
 
-        const email = buildReturnedEmail(hike);
-        for (const to of await getWardenEmails()) {
-            try {
-                await sendEmail({ to, ...email });
-            } catch (err) {
-                console.error(`[mail] hiker returned email of hike ${hikeId} not sent to ${to}:`, err.message);
-            }
-        }
-    } catch (err) {
-        console.error(`[mail] hiker returned email of hike ${hikeId} not sent:`, err.message);
+    const email = buildReturnedEmail(hike);
+    for (const to of await getWardenEmails()) {
+      try {
+        await sendEmail({ to, ...email });
+      } catch (err) {
+        console.error(
+          `[mail] hiker returned email of hike ${hikeId} not sent to ${to}:`,
+          err.message,
+        );
+      }
     }
+  } catch (err) {
+    console.error(`[mail] hiker returned email of hike ${hikeId} not sent:`, err.message);
+  }
 };
