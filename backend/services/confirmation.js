@@ -1,6 +1,12 @@
-import { getBookingConfirmationData } from '../models/dao/confirmationDAO.js';
 import { sendEmail } from './emailService.js';
 import { sanitizeLog } from '../utils/validator.js';
+
+const getBookingConfirmationData = async (reservationId) => {
+  const { getBookingConfirmationData: getData } = await import(
+    '../models/dao/confirmationDAO.js'
+  );
+  return getData(reservationId);
+};
 
 export const formatBookingReference = (reservationId) => `#${reservationId}`;
 
