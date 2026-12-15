@@ -299,7 +299,7 @@ export const HikeRegistrationPage = () => {
             <h1 className="text-3xl font-bold text-white sm:text-4xl">Register a hike</h1>
           </div>
         </div>
-        <p className="mt-3 text-sm text-slate-400">
+        <p className="mt-3 text-sm text-slate-300">
           Tell us about your planned mountain hike before you leave.
         </p>
       </header>

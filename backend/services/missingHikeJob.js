@@ -10,6 +10,7 @@ import {
 import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from '../utils/missingHikeRules.js';
 import { sendEmail } from './emailService.js';
 import { notifyLateHikers } from './lateHikeNotification.js';
+import { formatDate, formatTime, escapeHtml, detailsRowsHtml } from './confirmation.js';
 
 let timeoutId = null;
 let isRunning = false;
@@ -116,13 +117,15 @@ export const computeDueAlerts = (overdueHikes, existingAlerts, nowMs) => {
  * Builds email content for a missing hiker alert.
  * @param {{hiker: {name: string, email: string, phone: string|null, emergencyContact: string|null}, destination: string, route: string, partySize: number, members?: Array<{name: string, phone: string|null}>, expectedArrival: string}} hike
  * @param {number} alertNum
- * @returns {{subject: string, text: string}}
+ * @returns {{subject: string, text: string, html: string}}
  */
 export const buildAlertEmail = (hike, alertNum) => {
   const expectedArrival = new Date(hike.expectedArrival).toLocaleString();
+
   const members = (hike.members ?? [])
     .map((member) => (member.phone ? `${member.name} (${member.phone})` : member.name))
     .join(', ');
+
   const subject = `[Mountain Hut] Missing Hiker Alert #${alertNum} - ${hike.hiker.name}`;
   const text =
     `Hiker ${hike.hiker.name} (${hike.hiker.email}) has not returned from hike to ${hike.destination}.\n` +
@@ -133,7 +136,26 @@ export const buildAlertEmail = (hike, alertNum) => {
     `Party members: ${members || 'N/A'}\n` +
     `Hiker phone: ${hike.hiker.phone ?? 'N/A'}\n` +
     `Emergency contact: ${hike.hiker.emergencyContact ?? 'N/A'}\n`;
-  return { subject, text };
+
+  const details = [
+    ['Expected return', `${formatDate(hike.expectedArrival)}, ${formatTime(hike.expectedArrival)}`],
+    ['Alert number', `${alertNum} of ${MAX_ALERTS}`],
+    ['Route', hike.route],
+    ['Party size', hike.partySize],
+    ['Party members', members || 'N/A'],
+    ['Hiker phone', hike.hiker.phone ?? 'N/A'],
+    ['Emergency contact', hike.hiker.emergencyContact ?? 'N/A'],
+  ];
+
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<h3 style="color:#b91c1c">Missing Hiker Alert #${escapeHtml(alertNum)}</h3>
+<p>Hiker <strong>${escapeHtml(hike.hiker.name)}</strong> (${escapeHtml(hike.hiker.email)}) has not returned from hike to <strong>${escapeHtml(hike.destination)}</strong>.</p>
+<table style="border-collapse:collapse">
+${detailsRowsHtml(details)}
+</table>
+</div>`;
+
+  return { subject, text, html };
 };
 
 /**
@@ -173,12 +195,12 @@ export const sendPendingAlertEmails = async (
 
   for (const hike of hikesWithEmailToSend) {
     const alertNum = hike.alertNumber;
-    const { subject, text } = buildAlertEmail(hike, alertNum);
+    const { subject, text, html } = buildAlertEmail(hike, alertNum);
 
     let allSent = true;
     for (const email of wardenEmails) {
       try {
-        await sendEmailFn({ to: email, subject, text });
+        await sendEmailFn({ to: email, subject, text, html });
       } catch (err) {
         allSent = false;
         console.error(
@@ -204,7 +226,7 @@ export const sendPendingAlertEmails = async (
  * Builds the email telling the wardens that a missing hiker is back, so that they can
  * stop any safety procedure they have started.
  * @param {{hiker: {name: string, email: string}, destination: string, expectedArrival: string, returnedAt: string}} hike
- * @returns {{subject: string, text: string}}
+ * @returns {{subject: string, text: string, html: string}}
  */
 export const buildReturnedEmail = (hike) => {
   const subject = `[Mountain Hut] Hiker returned - ${hike.hiker.name}`;
@@ -213,7 +235,21 @@ export const buildReturnedEmail = (hike) => {
     `from the hike to ${hike.destination}: the emergency is solved.\n` +
     `Expected return: ${new Date(hike.expectedArrival).toLocaleString()}\n` +
     `Safe arrival confirmed: ${new Date(hike.returnedAt).toLocaleString()}\n`;
-  return { subject, text };
+
+  const details = [
+    ['Expected return', `${formatDate(hike.expectedArrival)}, ${formatTime(hike.expectedArrival)}`],
+    ['Safe arrival confirmed', `${formatDate(hike.returnedAt)}, ${formatTime(hike.returnedAt)}`],
+  ];
+
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<h3 style="color:#15803d">Hiker returned</h3>
+<p>Hiker <strong>${escapeHtml(hike.hiker.name)}</strong> (${escapeHtml(hike.hiker.email)}), considered missing, has confirmed the safe arrival from the hike to <strong>${escapeHtml(hike.destination)}</strong>: the emergency is solved.</p>
+<table style="border-collapse:collapse">
+${detailsRowsHtml(details)}
+</table>
+</div>`;
+
+  return { subject, text, html };
 };
 
 /**

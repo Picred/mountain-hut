@@ -44,8 +44,8 @@ export const MealsPage = () => {
   });
 
   return (
-    <div className="min-h-screen px-4 py-10 text-slate-100 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
+    <div className="w-full max-w-6xl mx-auto self-start px-4 sm:px-6 py-10 sm:py-12 text-slate-100">
+      <div>
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
             <svg
@@ -67,7 +67,7 @@ export const MealsPage = () => {
           </span>
           <h1 className="text-3xl font-bold text-white sm:text-4xl">Meals and menus</h1>
         </div>
-        <p className="mt-3 text-sm text-slate-400">
+        <p className="mt-3 text-sm text-slate-300">
           Choose a day to see when meals are served and what is on the menu.
         </p>
 
