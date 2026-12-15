@@ -87,7 +87,7 @@ test.describe('Close Slot (Frontend E2E)', () => {
         const dialog = page.getByRole('dialog', { name: 'Close this slot?' });
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText('12:00 – 13:00');
-        await expect(dialog).toContainText('All existing reservations will be cancelled.');
+        await expect(dialog).toContainText('All the reservations below will be cancelled.');
 
         await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(dialog).not.toBeVisible();
@@ -123,7 +123,9 @@ test.describe('Close Slot (Frontend E2E)', () => {
         const booking = await res.json();
 
         await page.goto('/my-reservations');
-        const card = page.locator('article').filter({ hasText: `Reservation #${booking.reservationId}` });
+        const card = page.locator('article').filter({
+            hasText: new RegExp(`Reservation #${booking.reservationId}(?!\\d)`)
+        });
         await expect(card).toContainText('confirmed');
         await expect(card).toContainText('2 guests');
 

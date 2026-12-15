@@ -14,6 +14,8 @@ export const useNotifications = (user, loggedIn) => {
         setHikesVersion((current) => current + 1);
     }, []);
     const [missingHikes, setMissingHikes] = useState([]);
+    // missing hikers who confirmed the safe arrival (the emergency is solved)
+    const [returnedHikes, setReturnedHikes] = useState([]);
 
     const refreshRef = useRef(async () => { });
 
@@ -32,6 +34,7 @@ export const useNotifications = (user, loggedIn) => {
         setOffers([]);
         setLateHikes([]);
         setMissingHikes([]);
+        setReturnedHikes([]);
         setHikerReservations(null);
 
         const refresh = async () => {
@@ -63,15 +66,21 @@ export const useNotifications = (user, loggedIn) => {
                     }),
                 ]);
             } else if (staff) {
-                try {
-                    const hikes = await hikeAPI.getOverdueHikes();
+                // Independent requests: a failure of the returns must not hide the missing hikers.
+                // A failed request keeps the previous notifications and is retried at the next polling.
+                await Promise.allSettled([
+                    hikeAPI.getOverdueHikes().then((hikes) => {
+                        if (!isCurrent() || !Array.isArray(hikes)) return;
 
-                    if (isCurrent() && Array.isArray(hikes)) {
                         setMissingHikes(hikes);
-                    }
-                } catch {
-                    // Keep the previous notifications and retry at the next polling.
-                }
+                    }),
+
+                    hikeAPI.getReturnedHikes().then((hikes) => {
+                        if (!isCurrent() || !Array.isArray(hikes)) return;
+
+                        setReturnedHikes(hikes);
+                    }),
+                ]);
             }
         };
 
@@ -98,6 +107,7 @@ export const useNotifications = (user, loggedIn) => {
         hikerReservations,
         lateHikes,
         missingHikes,
+        returnedHikes,
         hikesVersion,
         notifyHikesChanged,
         offerCount: offers.length,

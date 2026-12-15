@@ -15,7 +15,6 @@ const JULIA = 'warden@mountainhut.test';
 const CARL = 'employee@mountainhut.test';
 const ANNA = 'anna@mountainhut.test';
 const BRUNO = 'bruno@mountainhut.test';
-const OVERDUE_SEED_HIKE = 4;
 const HOUR = 60 * 60 * 1000;
 
 let tmpDir, db, server;
@@ -52,7 +51,7 @@ const getJson = async (url, cookie) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-function insertHike({ email = ANNA, departure = fromNow(-4), arrival = fromNow(-0.25), status = 'scheduled', partySize = 1, passages = [], members = [] } = {}) {
+function insertHike({ email = ANNA, departure = fromNow(-4), arrival = fromNow(-3), status = 'scheduled', partySize = 1, passages = [], members = [] } = {}) {
   const { lastInsertRowid } = db.prepare(
     `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
      VALUES (?, 'Monte Viso', 'Via the Chiaretto lake', ?, ?, ?, ?)`,
@@ -73,7 +72,8 @@ beforeAll(async () => {
   const dbPath = path.join(tmpDir, 'test.sqlite');
   execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
   db = new DatabaseSync(dbPath, { timeout: 5000 });
-  db.prepare("UPDATE hikes SET status = 'returned' WHERE hike_id = ?").run(OVERDUE_SEED_HIKE);
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.prepare("UPDATE hikes SET status = 'returned' WHERE status = 'scheduled'").run();
   server = await startServer(dbPath);
 }, 20000);
 
@@ -93,56 +93,111 @@ afterAll(async () => {
   if (tmpDir) rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-describe('Overdue hikes e2e (warden only)', () => {
-  it('enforces warden-only access (401 unauthenticated, 403 employee/hiker) on list and detail endpoints', async () => {
-    const hikeId = insertHike();
-    expect((await getJson('/api/hikes/overdue', null)).status).toBe(401);
-    expect((await getJson(`/api/hikes/${hikeId}`, null)).status).toBe(401);
 
-    for (const email of [CARL, ANNA]) {
-      const cookie = await loginAs(email);
-      expect((await getJson('/api/hikes/overdue', cookie)).status).toBe(403);
-      expect((await getJson(`/api/hikes/${hikeId}`, cookie)).status).toBe(403);
-    }
+describe('Active hikes e2e (employee and warden)', () => {
+  it('allows employee and warden, rejects unauthenticated users and hikers', async () => {
+    insertHike();
+
+    // Senza autenticazione.
+    expect((await getJson('/api/hikes/active')).status).toBe(401);
+
+    // Employee: accesso consentito.
+    const employeeCookie = await loginAs(CARL);
+    expect((await getJson('/api/hikes/active', employeeCookie)).status).toBe(200);
+
+    // Hiker: accesso negato.
+    const hikerCookie = await loginAs(ANNA);
+    expect((await getJson('/api/hikes/active', hikerCookie)).status).toBe(403);
+
+    // Warden: accesso consentito.
+    const wardenCookie = await loginAs(JULIA);
+    expect((await getJson('/api/hikes/active', wardenCookie)).status).toBe(200);
   });
 
-  it('lists overdue scheduled hikes ordered by expectedArrival with latest alert info, excluding non-overdue/returned/cancelled', async () => {
+  it('lists started scheduled hikes ordered by expectedArrival, excluding future, returned and cancelled hikes', async () => {
     const cookie = await loginAs(JULIA);
-    const later = insertHike({ email: ANNA, arrival: fromNow(-0.1) });
-    const sooner = insertHike({ email: BRUNO, arrival: fromNow(-0.5) });
-    insertAlert(later, 1, fromNow(-0.2), fromNow(-0.2));
-    insertAlert(later, 2, fromNow(-0.05), fromNow(-0.05));
 
-    insertHike({ arrival: fromNow(2) }); // not overdue
+    const later = insertHike({
+      email: ANNA,
+      arrival: fromNow(-2.1),
+    });
+
+    const sooner = insertHike({
+      email: BRUNO,
+      arrival: fromNow(-2.5),
+    });
+
+    const late = insertHike({
+      arrival: fromNow(-1),
+    });
+
+    // Escursioni che non devono comparire.
+    insertHike({
+      departure: fromNow(2),
+      arrival: fromNow(5),
+    });
+
     insertHike({ status: 'returned' });
     insertHike({ status: 'cancelled' });
 
-    const res = await getJson('/api/hikes/overdue', cookie);
+    insertAlert(later, 1, fromNow(-0.2), fromNow(-0.2));
+    insertAlert(later, 2, fromNow(-0.05), fromNow(-0.05));
+
+    const res = await getJson('/api/hikes/active', cookie);
+
     expect(res.status).toBe(200);
-    expect(res.body.map((h) => h.hikeId)).toEqual([sooner, later]);
-    expect(res.body[1]).toMatchObject({ hikeId: later, alertNumber: 2, totalAlerts: 5 });
+
+    // Anche l'escursione late compare: è iniziata, ma non è ancora missing.
+    expect(res.body.map((h) => h.hikeId)).toEqual([
+      sooner,
+      later,
+      late,
+    ]);
+
+    // Il warden riceve i dettagli di emergenza per l'escursione overdue.
+    expect(res.body.find((h) => h.hikeId === later)).toMatchObject({
+      hikeId: later,
+      alertNumber: 2,
+      totalAlerts: 5,
+    });
   });
 
-  it('returns full details and ordered alert history for an overdue hike', async () => {
+  it('returns emergency details and ordered alert history to the warden for an overdue hike', async () => {
     const cookie = await loginAs(JULIA);
+
     const hikeId = insertHike({
       partySize: 3,
       passages: ['Viso Mozzo', 'Chiaretto saddle'],
-      members: [{ name: 'Luca Verdi', phone: '+393332222222' }, { name: 'Sara Neri', phone: null }],
+      members: [
+        { name: 'Luca Verdi', phone: '+393332222222' },
+        { name: 'Sara Neri', phone: null },
+      ],
     });
 
-    const t1 = fromNow(-0.2), t2 = fromNow(-0.1);
+    const t1 = fromNow(-0.2);
+    const t2 = fromNow(-0.1);
+
     insertAlert(hikeId, 2, t2, t2);
     insertAlert(hikeId, 1, t1, t1);
 
-    const res = await getJson(`/api/hikes/${hikeId}`, cookie);
+    const res = await getJson('/api/hikes/active', cookie);
+
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({
+
+    const hike = res.body.find((h) => h.hikeId === hikeId);
+
+    expect(hike).toMatchObject({
       hikeId,
       isOverdue: true,
       passages: ['Viso Mozzo', 'Chiaretto saddle'],
-      members: [{ name: 'Luca Verdi', phone: '+393332222222' }, { name: 'Sara Neri', phone: null }],
-      hiker: { name: 'Anna Winden', emergencyContact: 'Peter Winden (brother), +39 340 7654321' },
+      members: [
+        { name: 'Luca Verdi', phone: '+393332222222' },
+        { name: 'Sara Neri', phone: null },
+      ],
+      hiker: {
+        name: 'Anna Winden',
+        emergencyContact: 'Peter Winden (brother), +39 340 7654321',
+      },
       alertNumber: 2,
       alerts: [
         { alertNumber: 1, createdAt: t1, emailSentAt: t1 },
@@ -151,14 +206,26 @@ describe('Overdue hikes e2e (warden only)', () => {
     });
   });
 
-  it('handles 400 invalid ID, 404 not found, and 409 when hike is not overdue/scheduled', async () => {
-    const cookie = await loginAs(JULIA);
-    expect((await getJson('/api/hikes/abc', cookie)).status).toBe(400);
-    expect((await getJson('/api/hikes/999999', cookie)).status).toBe(404);
+  it('does not expose emergency details to employees', async () => {
+    const hikeId = insertHike({
+      partySize: 2,
+      members: [
+        { name: 'Luca Verdi', phone: '+393332222222' },
+      ],
+    });
 
-    const futureHike = insertHike({ arrival: fromNow(2) });
-    const returnedHike = insertHike({ status: 'returned' });
-    expect((await getJson(`/api/hikes/${futureHike}`, cookie)).body.error).toBe('HIKE_NOT_OVERDUE');
-    expect((await getJson(`/api/hikes/${returnedHike}`, cookie)).body.error).toBe('HIKE_NOT_OVERDUE');
+    const cookie = await loginAs(CARL);
+    const res = await getJson('/api/hikes/active', cookie);
+
+    expect(res.status).toBe(200);
+
+    const hike = res.body.find((h) => h.hikeId === hikeId);
+
+    expect(hike).toBeDefined();
+    expect(hike).not.toHaveProperty('members');
+    expect(hike.hiker).not.toHaveProperty('notes');
+    expect(hike.hiker).not.toHaveProperty('emergencyContact');
+    expect(hike).not.toHaveProperty('alerts');
+    expect(hike).not.toHaveProperty('totalAlerts');
   });
 });

@@ -98,7 +98,7 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await expect(page.getByText('The reservation has been created.')).toBeVisible();
   });
   
-  test('employee edits a reservation and rearranges seating on /employee/seating-reservations', async ({ page }) => {
+  test('employee edits a reservation on /employee/seating-reservations', async ({ page }) => {
     await loginUser(page, EMPLOYEE);
 
     const day = 57;
@@ -138,17 +138,8 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(alphaCard).toContainText('Allergy');
 
-    // 2. Riarrangia i posti spostando Party Beta su T2
-    await page.getByRole('button', { name: 'Rearrange seating' }).click();
-    const seatingDialog = page.getByRole('dialog', { name: 'Rearrange seating' });
-    await seatingDialog.getByLabel('Party Beta guests at T1').fill('0');
-    await seatingDialog.getByLabel('Party Beta guests at T2').fill('2');
-    await seatingDialog.getByRole('button', { name: 'Save seating' }).click();
-
-    await expect(page.getByRole('dialog', { name: 'Changes saved' })).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
-    await expect(alphaCard).toContainText('T1');
-    await expect(page.locator('li').filter({ hasText: 'Party Beta' })).toContainText('T2');
+    // 2. Le persone non si spostano a mano tra i tavoli (#60): li assegna l'algoritmo
+    await expect(page.getByRole('button', { name: 'Rearrange seating' })).toHaveCount(0);
 
     // 3. Il Warden può cancellare una prenotazione dal floor
     await loginUser(page, WARDEN);

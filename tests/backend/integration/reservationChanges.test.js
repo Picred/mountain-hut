@@ -67,7 +67,6 @@ const book = (cookie, body) => request('POST', '/api/reservations', cookie, body
 const change = (cookie, reservationId, body) => request('PATCH', `/api/reservations/${reservationId}`, cookie, body);
 const detail = (cookie, reservationId) => request('GET', `/api/reservations/${reservationId}`, cookie);
 const floor = (cookie, slotId) => request('GET', `/api/slots/${slotId}/floor`, cookie);
-const rearrange = (cookie, slotId, reservations) => request('PUT', `/api/slots/${slotId}/allocations`, cookie, { reservations });
 
 // Creates a slot starting in the given hours with the given tables and returns its id
 function createSlot(hours, tableIds) {
@@ -215,7 +214,6 @@ describe('PATCH /api/reservations/:reservationId (hiker)', () => {
       ['a requirement to update has no valid id', anna(id, { requirements: { update: [{ id: 0, ...vegan() }] } }), 400, 'INVALID_INPUT'],
       ['a requirement removed twice', anna(id, { requirements: { remove: [5, 5] } }), 400, 'INVALID_INPUT'],
       ['a requirement updated and removed', anna(id, { requirements: { update: [{ id: 5, ...vegan() }], remove: [5] } }), 400, 'INVALID_INPUT'],
-      ['a hiker cannot choose the tables', anna(id, { allocation: [{ tableId: 3, seats: 2 }] }), 400, 'INVALID_INPUT'],
       ['requirements for more people than the party', anna(id, { requirements: { add: [vegan()] } }), 400, 'INVALID_INPUT'],
       ['a party smaller than its requirements', anna(id, { partySize: 1 }), 400, 'INVALID_INPUT'],
       ['the reservation does not exist', anna(999, { partySize: 2 }), 404, 'RESERVATION_NOT_FOUND'],
@@ -348,18 +346,18 @@ describe('GET /api/reservations', () => {
 });
 
 describe('PATCH /api/reservations/:reservationId (employee)', () => {
-  it("changes party, requirements, slot and seating of another hiker's reservation", async () => {
-    const [grown, requirements, chosen, reduced, moved] = await Promise.all([
+  it("changes party, requirements and slot of another hiker's reservation, seating the party again", async () => {
+    const [grown, requirements, reduced, moved] = await Promise.all([
       annaBooks({ partySize: 3 }),
       annaBooks({ partySize: 4, requirements: [{ ...vegan(), description: 'vegetarian' }, vegan()] }),
-      annaBooks({ partySize: 3 }),
-      annaBooks({ partySize: 3 }),
+      // over T1 (4) and T3 (4 of 6)
+      annaBooks({ partySize: 8 }),
       annaBooks({ partySize: 3 }),
     ]);
     const [vegetarianId, veganId] = requirementIds(requirements.reservation.reservationId);
     const employee = (booking, body) => change(cookies.employee, booking.reservation.reservationId, body);
 
-    const [grownRes, requirementsRes, chosenRes, reducedRes, movedRes] = await Promise.all([
+    const [grownRes, requirementsRes, reducedRes, movedRes] = await Promise.all([
       employee(grown, { partySize: 5 }),
       employee(requirements, {
         requirements: {
@@ -368,31 +366,24 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
           remove: [veganId],
         },
       }),
-      employee(chosen, { partySize: 5, allocation: [{ tableId: 1, seats: 2 }, { tableId: 3, seats: 3 }] }),
-      employee(reduced, { partySize: 2 }),
+      employee(reduced, { partySize: 6 }),
       employee(moved, { slotId: 6 }),
     ]);
 
-    // the new people use the current table first
+    // any change of the party is a new booking (#60): the party leaves T1 for a table where it fits
     expect(grownRes.status).toBe(200);
     expect(grownRes.body).toMatchObject({
       reservationId: grown.reservation.reservationId,
       slotId: grown.slotId,
       partySize: 5,
       status: 'confirmed',
-      tableAllocation: [
-        { tableId: 1, tableCode: 'T1', allocatedSeats: 4 },
-        { tableId: 3, tableCode: 'T3', allocatedSeats: 1 },
-      ],
+      tableAllocation: [{ tableId: 3, tableCode: 'T3', allocatedSeats: 5 }],
       overbookedTables: [],
     });
     expect(savedReservation(grown.reservation.reservationId)).toEqual({
       slot_id: grown.slotId,
       party_size: 5,
-      tables: [
-        { slot_id: grown.slotId, table_id: 1, allocated_seats: 4 },
-        { slot_id: grown.slotId, table_id: 3, allocated_seats: 1 },
-      ],
+      tables: [{ slot_id: grown.slotId, table_id: 3, allocated_seats: 5 }],
       requirements: [],
     });
 
@@ -406,22 +397,11 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
       { people_count: 1, description: 'peanuts', is_allergy: 1 },
     ]);
 
-    // the final seating chosen by the employee
-    expect(chosenRes.status).toBe(200);
-    expect(chosenRes.body.tableAllocation).toEqual([
-      { tableId: 1, tableCode: 'T1', allocatedSeats: 2 },
-      { tableId: 3, tableCode: 'T3', allocatedSeats: 3 },
-    ]);
-    expect(savedReservation(chosen.reservation.reservationId).tables).toEqual([
-      { slot_id: chosen.slotId, table_id: 1, allocated_seats: 2 },
-      { slot_id: chosen.slotId, table_id: 3, allocated_seats: 3 },
-    ]);
-
-    // a smaller party at a single table stays there
+    // a smaller party split over two tables is seated again at a single table
     expect(reducedRes.status).toBe(200);
     expect(savedReservation(reduced.reservation.reservationId)).toMatchObject({
-      party_size: 2,
-      tables: [{ slot_id: reduced.slotId, table_id: 1, allocated_seats: 2 }],
+      party_size: 6,
+      tables: [{ slot_id: reduced.slotId, table_id: 3, allocated_seats: 6 }],
     });
 
     // moved to another slot, the party is seated again automatically
@@ -431,41 +411,25 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
   });
 
   it('rejects invalid or impossible changes, rolling back everything', async () => {
-    const [{ reservation }, split, started] = await Promise.all([
+    const [{ reservation }, started] = await Promise.all([
       annaBooks({ partySize: 3, requirements: [vegan()] }),
-      // over T1 (4) and T3 (4 of 6)
-      annaBooks({ partySize: 8 }),
       annaBooks({ partySize: 2 }),
     ]);
-    // Bruno takes the last 2 seats of T3 in the slot of the split party
-    expect((await book(cookies.bruno, { slotId: split.slotId, partySize: 2 })).status).toBe(201);
     moveSlotStart(started.slotId, -10);
     const startedSlotId = createSlot(-1, [1]);
     const id = reservation.reservationId;
     const [requirementId] = requirementIds(id);
     const [otherReservationRequirementId] = requirementIds(1);
     const before = savedReservation(id);
-    const splitBefore = savedReservation(split.reservation.reservationId);
     const employee = (reservationId, body) => () => change(cookies.employee, reservationId, body);
 
     await expectErrors([
-      ['an empty allocation', employee(id, { allocation: [] }), 400, 'INVALID_INPUT'],
-      ['an allocation that is not a list', employee(id, { allocation: { tableId: 1, seats: 3 } }), 400, 'INVALID_INPUT'],
-      ['no seats at a table', employee(id, { allocation: [{ tableId: 1, seats: 0 }] }), 400, 'INVALID_INPUT'],
-      ['seats not an integer', employee(id, { allocation: [{ tableId: 1, seats: 1.5 }] }), 400, 'INVALID_INPUT'],
-      ['the same table twice', employee(id, { allocation: [{ tableId: 1, seats: 1 }, { tableId: 1, seats: 2 }] }), 400, 'INVALID_INPUT'],
-      ['a table not in the slot', employee(id, { allocation: [{ tableId: 2, seats: 3 }] }), 400, 'TABLE_NOT_IN_SLOT'],
-      ['fewer seats than the party', employee(id, { allocation: [{ tableId: 1, seats: 2 }] }), 400, 'ALLOCATION_MISMATCH'],
-      ['requirement changes with a wrong allocation', employee(id, {
-        partySize: 4,
-        requirements: { update: [{ id: requirementId, ...peanuts(2) }] },
-        allocation: [{ tableId: 1, seats: 3 }],
-      }), 400, 'ALLOCATION_MISMATCH'],
       ['requirements for more people than the party', employee(id, { requirements: { add: [vegan(3)] } }), 400, 'INVALID_INPUT'],
       ['a requirement of another reservation', employee(id, { requirements: { remove: [otherReservationRequirementId] } }), 404, 'REQUIREMENT_NOT_FOUND'],
-      ['a smaller party over more tables', employee(split.reservation.reservationId, { partySize: 6 }), 400, 'ALLOCATION_REQUIRED'],
-      ['a table over its seats', employee(split.reservation.reservationId, { allocation: [{ tableId: 1, seats: 2 }, { tableId: 3, seats: 6 }] }), 409, 'TABLE_OVERBOOKED'],
-      ['the new party does not fit', employee(id, { partySize: 20 }), 409, 'NO_AVAILABILITY'],
+      ['the new party does not fit, with requirement changes', employee(id, {
+        partySize: 20,
+        requirements: { update: [{ id: requirementId, ...peanuts(2) }] },
+      }), 409, 'NO_AVAILABILITY'],
       ['the reservation does not exist', employee(99999, { partySize: 2 }), 404, 'RESERVATION_NOT_FOUND'],
       ['a cancelled reservation', employee(7, { partySize: 3 }), 409, 'RESERVATION_NOT_EDITABLE'],
       ['the slot has already started', employee(started.reservation.reservationId, { partySize: 3 }), 409, 'SLOT_ALREADY_STARTED'],
@@ -475,7 +439,6 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
     ]);
 
     expect(savedReservation(id)).toEqual(before);
-    expect(savedReservation(split.reservation.reservationId)).toEqual(splitBefore);
   });
 
   it('emails the hiker, not the employee, only when the reservation of a registered hiker really changes', async () => {
@@ -484,9 +447,9 @@ describe('PATCH /api/reservations/:reservationId (employee)', () => {
     expect(guest.status).toBe(201);
     const from = serverOutput.length;
 
-    // no email: the same seating as now, an invalid change, the change of a guest without email
+    // no email: the same party as now, an invalid change, the change of a guest without email
     const [same, invalid, ofGuest] = await Promise.all([
-      change(cookies.employee, reservation.reservationId, { allocation: [{ tableId: 1, seats: 3 }] }),
+      change(cookies.employee, reservation.reservationId, { partySize: 3 }),
       change(cookies.employee, reservation.reservationId, { partySize: 20 }),
       change(cookies.employee, guest.body.reservationId, { partySize: 3 }),
     ]);
@@ -565,80 +528,5 @@ describe('GET /api/reservations/:reservationId and GET /api/slots/:slotId/floor'
       expect(res.status).toBe(status);
       if (error) expect(res.body.error).toBe(error);
     }
-  });
-});
-
-describe('PUT /api/slots/:slotId/allocations', () => {
-  // A slot with Anna (3), Bruno (3) and Edward (2)
-  async function slotWithThreeParties() {
-    const { slotId, reservation } = await annaBooks({ partySize: 3 });
-    const second = await book(cookies.bruno, { slotId, partySize: 3 });
-    const third = await book(cookies.edward, { slotId, partySize: 2 });
-    expect([second.status, third.status]).toEqual([201, 201]);
-    return { slotId, first: reservation.reservationId, second: second.body.reservationId, third: third.body.reservationId };
-  }
-
-  it('rearranges several reservations at once, for employees and wardens only, without changing the others', async () => {
-    const { slotId, first, second, third } = await slotWithThreeParties();
-    const unchanged = savedReservation(third);
-    const firstBefore = savedReservation(first);
-    const moves = [
-      { reservationId: first, tables: [{ tableId: 3, seats: 3 }] },
-      { reservationId: second, tables: [{ tableId: 1, seats: 2 }, { tableId: 3, seats: 1 }] },
-    ];
-
-    const [anonymous, hiker] = await Promise.all([rearrange(null, slotId, moves), rearrange(cookies.anna, slotId, moves)]);
-    expect([anonymous.status, hiker.status]).toEqual([401, 403]);
-    expect(savedReservation(first)).toEqual(firstBefore);
-
-    const res = await rearrange(cookies.employee, slotId, moves);
-
-    expect(res.status).toBe(200);
-    expect(res.body.slotId).toBe(slotId);
-    expect(res.body.changedReservationIds).toEqual([first, second]);
-    expect(res.body.overbookedTables).toEqual([]);
-    expect(savedReservation(first).tables).toEqual([{ slot_id: slotId, table_id: 3, allocated_seats: 3 }]);
-    expect(savedReservation(second).tables).toEqual([
-      { slot_id: slotId, table_id: 1, allocated_seats: 2 },
-      { slot_id: slotId, table_id: 3, allocated_seats: 1 },
-    ]);
-    expect(savedReservation(third)).toEqual(unchanged);
-    // The returned floor reflects the new allocation
-    expect(res.body.floor.reservations.find((r) => r.reservationId === first).allocation)
-      .toEqual([{ tableId: 3, tableCode: 'T3', seats: 3 }]);
-
-    // the warden can do it too; a reservation already seated as asked does not change
-    const byWarden = await rearrange(cookies.warden, slotId, [
-      { reservationId: first, tables: [{ tableId: 1, seats: 2 }, { tableId: 3, seats: 1 }] },
-      { reservationId: third, tables: unchanged.tables.map((t) => ({ tableId: t.table_id, seats: t.allocated_seats })) },
-    ]);
-    expect(byWarden.status).toBe(200);
-    expect(byWarden.body.changedReservationIds).toEqual([first]);
-  });
-
-  it('rejects invalid rearrangements, rolling back all of them', async () => {
-    const { slotId, first, second, third } = await slotWithThreeParties();
-    const cancelled = (await book(cookies.employee, { slotId, partySize: 1, hiker: { name: 'Gone' } })).body.reservationId;
-    db.prepare("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = ?").run(cancelled);
-    const startedSlotId = createSlot(-1, [1]);
-    const before = [first, second, third].map(savedReservation);
-    const toT3 = (reservationId, seats) => ({ reservationId, tables: [{ tableId: 3, seats }] });
-    const employee = (id, moves) => () => rearrange(cookies.employee, id, moves);
-
-    await expectErrors([
-      ['the second move is wrong', employee(slotId, [toT3(first, 3), { reservationId: second, tables: [{ tableId: 1, seats: 2 }] }]), 400, 'ALLOCATION_MISMATCH'],
-      ['the slot id is not an id', employee('abc', [toT3(first, 3)]), 400, 'INVALID_INPUT'],
-      ['no moves', employee(slotId, []), 400, 'INVALID_INPUT'],
-      ['a move without tables', employee(slotId, [{ reservationId: first }]), 400, 'INVALID_INPUT'],
-      ['the same reservation twice', employee(slotId, [toT3(first, 3), toT3(first, 3)]), 400, 'INVALID_INPUT'],
-      ['a reservation of another slot', employee(slotId, [{ reservationId: 1, tables: [{ tableId: 1, seats: 1 }] }]), 400, 'RESERVATION_NOT_IN_SLOT'],
-      ['the slot does not exist', employee(999999, [toT3(first, 3)]), 404, 'SLOT_NOT_FOUND'],
-      ['the reservation does not exist', employee(slotId, [toT3(99999, 3)]), 404, 'RESERVATION_NOT_FOUND'],
-      ['a cancelled reservation', employee(slotId, [toT3(cancelled, 1)]), 409, 'RESERVATION_NOT_EDITABLE'],
-      ['the slot has already started', employee(startedSlotId, [toT3(first, 3)]), 409, 'SLOT_ALREADY_STARTED'],
-      ['more people than the seats of a table', employee(slotId, [toT3(first, 3), toT3(second, 3), toT3(third, 2)]), 409, 'TABLE_OVERBOOKED'],
-    ]);
-
-    expect([first, second, third].map(savedReservation)).toEqual(before);
   });
 });

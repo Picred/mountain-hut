@@ -78,12 +78,12 @@ describe('Confirm Safe Arrival & GET /api/hikes e2e', () => {
     }
   });
 
-  it('marks a scheduled hike as returned and rejects re-confirmation (409)', async () => {
+  it('cancels a hike declared completed before its departure and rejects re-confirmation (409)', async () => {
     const anna = await loginAs('anna@mountainhut.test');
     const hike = await createHike(anna, { scheduledDeparture: at(24, 7), expectedArrival: at(24, 15) });
 
     expect((await anna.put(`/api/hikes/${hike.hikeId}/confirm-arrival`)).status).toBe(200);
-    expect(getHikeStatusFromDb(hike.hikeId)).toBe('returned');
+    expect(getHikeStatusFromDb(hike.hikeId)).toBe('cancelled');
     expect((await anna.put(`/api/hikes/${hike.hikeId}/confirm-arrival`)).status).toBe(409);
   });
 

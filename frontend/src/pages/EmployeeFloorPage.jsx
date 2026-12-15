@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import employeeReservationAPI from "../api/employee_reservation_api";
 import { CancelReservationModal } from "../components/CancelReservationModal";
 import { isWarden } from "../utils/roles";
@@ -17,16 +17,6 @@ const formatDateTime = (value) => new Date(value).toLocaleString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
 });
-
-const allocationMap = (allocation = []) =>
-    new Map(allocation.map(({ tableId, seats }) => [tableId, seats]));
-
-const allocationsEqual = (left = [], right = []) => {
-    const leftMap = allocationMap(left);
-    const rightMap = allocationMap(right);
-    const tableIds = new Set([...leftMap.keys(), ...rightMap.keys()]);
-    return [...tableIds].every((tableId) => (leftMap.get(tableId) ?? 0) === (rightMap.get(tableId) ?? 0));
-};
 
 const requirementChanges = (original, current) => {
     const originalById = new Map(original.map((item) => [item.id, item]));
@@ -70,16 +60,11 @@ export const EmployeeFloorPage = ({ user }) => {
     const [loadingFloor, setLoadingFloor] = useState(false);
     const [slotsError, setSlotsError] = useState("");
     const [floorError, setFloorError] = useState("");
-    const [isSeatingEditorOpen, setIsSeatingEditorOpen] = useState(false);
-    const [seatingDraft, setSeatingDraft] = useState({});
-    const [seatingError, setSeatingError] = useState("");
-    const [isSavingSeating, setIsSavingSeating] = useState(false);
     const [editingReservationId, setEditingReservationId] = useState(null);
     const [cancellingReservation, setCancellingReservation] = useState(null);
     const [isCancellingReservation, setIsCancellingReservation] = useState(false);
     const [cancelError, setCancelError] = useState("");
     const [partySize, setPartySize] = useState("");
-    const [reservationAllocation, setReservationAllocation] = useState({});
     const [targetSlotDate, setTargetSlotDate] = useState("");
     const [targetSlotId, setTargetSlotId] = useState("");
     const [targetSlots, setTargetSlots] = useState([]);
@@ -186,132 +171,6 @@ export const EmployeeFloorPage = ({ user }) => {
             });
     }, [selectedDate, slotsVersion]);
 
-    const openSeatingEditor = () => {
-        const initial = {};
-        for (const reservation of floor?.reservations ?? []) {
-            if (reservation.status === "confirmed") {
-                initial[reservation.reservationId] = Object.fromEntries(
-                    (floor.tables ?? []).map((table) => [
-                        table.tableId,
-                        allocationMap(reservation.allocation).get(table.tableId) ?? 0,
-                    ])
-                );
-            }
-        }
-        setSeatingDraft(initial);
-        setSeatingError("");
-        setSaveError("");
-        setNotice("");
-        setSaveConfirmation("");
-        setIsSeatingEditorOpen(true);
-        setEditingReservationId(null);
-    };
-
-    const changeSeating = (reservationId, tableId, value) => {
-        const seats = value === "" ? "" : Number(value);
-        setSeatingDraft((current) => ({
-            ...current,
-            [reservationId]: {
-                ...current[reservationId],
-                [tableId]: seats,
-            },
-        }));
-        setSeatingError("");
-    };
-
-    const changedSeating = useMemo(() => {
-        if (!floor) return [];
-        return floor.reservations.filter((reservation) => {
-            if (reservation.status !== "confirmed") return false;
-            const draft = seatingDraft[reservation.reservationId];
-            if (!draft) return false;
-            const updated = Object.entries(draft)
-                .filter(([, seats]) => Number(seats) > 0)
-                .map(([tableId, seats]) => ({ tableId: Number(tableId), seats: Number(seats) }));
-            return !allocationsEqual(reservation.allocation, updated);
-        });
-    }, [floor, seatingDraft]);
-
-    const saveSeating = async (event) => {
-        event.preventDefault();
-        if (!floor || !selectedSlotId) return;
-        setSeatingError("");
-        setSaveError("");
-        setNotice("");
-
-        const invalid = changedSeating.find((reservation) => {
-            const draft = seatingDraft[reservation.reservationId] ?? {};
-            const values = Object.values(draft);
-            return values.some((seats) => seats === "" || !Number.isInteger(Number(seats)) || Number(seats) < 0) ||
-                values.reduce((total, seats) => total + Number(seats), 0) !== reservation.partySize ||
-                values.every((seats) => Number(seats) === 0);
-        });
-        if (invalid) {
-            setSeatingError(`The table allocations for ${invalid.displayName} must total ${invalid.partySize} guests.`);
-            return;
-        }
-        if (changedSeating.length === 0) {
-            setSeatingError("Change at least one reservation's seating before saving.");
-            return;
-        }
-
-        const occupiedByTable = new Map(
-            floor.tables.map((table) => [
-                table.tableId,
-                table.bookedSeats + (table.temporarilyReservedSeats ?? 0)
-            ])
-        );
-        for (const reservation of changedSeating) {
-            for (const allocation of reservation.allocation) {
-                occupiedByTable.set(
-                    allocation.tableId,
-                    (occupiedByTable.get(allocation.tableId) ?? 0) - allocation.seats
-                );
-            }
-            for (const [tableId, seats] of Object.entries(seatingDraft[reservation.reservationId] ?? {})) {
-                occupiedByTable.set(
-                    Number(tableId),
-                    (occupiedByTable.get(Number(tableId)) ?? 0) + Number(seats)
-                );
-            }
-        }
-        const overCapacity = floor.tables.find((table) =>
-            (occupiedByTable.get(table.tableId) ?? 0) > table.seats
-        );
-        if (overCapacity) {
-            setSeatingError(
-                `${overCapacity.code} would exceed its capacity of ${overCapacity.seats}. Reassign guests before saving.`
-            );
-            return;
-        }
-
-        setIsSavingSeating(true);
-        try {
-            const result = await employeeReservationAPI.rearrangeAllocations(
-                selectedSlotId,
-                changedSeating.map((reservation) => ({
-                    reservationId: reservation.reservationId,
-                    tables: Object.entries(seatingDraft[reservation.reservationId])
-                        .filter(([, seats]) => Number(seats) > 0)
-                        .map(([tableId, seats]) => ({ tableId: Number(tableId), seats: Number(seats) })),
-                }))
-            );
-            setFloor({
-                ...result.floor,
-                canEdit: result.floor.slot.isOpen && Date.parse(result.floor.slot.startAt) > Date.now(),
-            });
-            setIsSeatingEditorOpen(false);
-            setSelectedReservationId(null);
-            setNotice("");
-            setSaveConfirmation("Seating changes saved successfully.");
-        } catch (error) {
-            setSeatingError(error.message);
-            setSaveError(error.message);
-        } finally {
-            setIsSavingSeating(false);
-        }
-    };
-
     const openReservationEditor = (reservation) => {
         setSelectedReservationId(reservation.reservationId);
         setEditingReservationId(reservation.reservationId);
@@ -319,19 +178,12 @@ export const EmployeeFloorPage = ({ user }) => {
         setTargetSlotDate(dateKey(new Date(floor.slot.startAt)));
         setTargetSlotsError("");
         loadTargetSlots(dateKey(new Date(floor.slot.startAt)), selectedSlotId);
-        setReservationAllocation(Object.fromEntries(
-            (floor.tables ?? []).map((table) => [
-                table.tableId,
-                allocationMap(reservation.allocation).get(table.tableId) ?? 0,
-            ])
-        ));
         setRequirements(reservation.requirements.map((requirement) => ({ ...requirement })));
         setRequirementDraft({ peopleCount: "1", description: "", isAllergy: false });
         setReservationError("");
         setSaveError("");
         setNotice("");
         setSaveConfirmation("");
-        setIsSeatingEditorOpen(false);
     };
 
     const requirementPeople = requirements.reduce(
@@ -391,52 +243,11 @@ export const EmployeeFloorPage = ({ user }) => {
         }
         const slotChanged = nextSlotId !== Number(selectedSlotId);
 
-        const allocation = Object.entries(reservationAllocation)
-            .filter(([, seats]) => Number(seats) > 0)
-            .map(([tableId, seats]) => ({ tableId: Number(tableId), seats: Number(seats) }));
-        const allocationTotal = allocation.reduce((total, entry) => total + entry.seats, 0);
-        const allocationChanged = !slotChanged &&
-            !allocationsEqual(selectedReservation.allocation, allocation);
         const partySizeChanged = newPartySize !== selectedReservation.partySize;
-
-        if (allocationChanged &&
-            (Object.values(reservationAllocation).some((seats) =>
-                seats === "" || !Number.isInteger(Number(seats)) || Number(seats) < 0
-            ) || allocationTotal !== newPartySize || allocation.length === 0)) {
-            setReservationError("The seating allocation must contain one or more tables and match the party size.");
-            return;
-        }
-
-        if (!slotChanged && partySizeChanged && newPartySize < selectedReservation.partySize &&
-            selectedReservation.allocation.length > 1 && !allocationChanged) {
-            setReservationError("This party is split across tables. Adjust its table allocation to match the reduced party size.");
-            return;
-        }
-
-        if (allocationChanged) {
-            const capacityError = allocation.find((entry) => {
-                const table = floor.tables.find((item) => item.tableId === entry.tableId);
-                const previouslyAssigned = selectedReservation.allocation
-                    .find((item) => item.tableId === entry.tableId)?.seats ?? 0;
-                return !table ||
-                    table.bookedSeats +
-                    (table.temporarilyReservedSeats ?? 0) -
-                    previouslyAssigned +
-                    entry.seats > table.seats;
-            });
-            if (capacityError) {
-                const table = floor.tables.find((item) => item.tableId === capacityError.tableId);
-                setReservationError(
-                    `${table?.code ?? "That table"} does not have enough free seats for this allocation.`
-                );
-                return;
-            }
-        }
 
         const changes = {};
         if (slotChanged) changes.slotId = nextSlotId;
         if (partySizeChanged) changes.partySize = newPartySize;
-        if (allocationChanged) changes.allocation = allocation;
         const requirementOps = requirementChanges(selectedReservation.requirements, requirements);
         if (requirementOps.add.length || requirementOps.update.length || requirementOps.remove.length) {
             changes.requirements = requirementOps;
@@ -572,7 +383,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                 setSelectedSlotId("");
                                 setFloor(null);
                                 setSelectedReservationId(null);
-                                setIsSeatingEditorOpen(false);
                                 setEditingReservationId(null);
                                 setNotice("");
                                 setSaveError("");
@@ -596,7 +406,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                     setFloorError("");
                                     setLoadingFloor(Boolean(slotId));
                                     setSelectedReservationId(null);
-                                    setIsSeatingEditorOpen(false);
                                     setEditingReservationId(null);
                                     setNotice("");
                                     setSaveError("");
@@ -673,14 +482,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                 className="btn border-white/15 bg-white/5 text-white hover:bg-white/10 disabled:opacity-50"
                             >
                                 Refresh
-                            </button>
-                            <button
-                                type="button"
-                                onClick={openSeatingEditor}
-                                disabled={!canEditSlot || floor.reservations.every((reservation) => reservation.status !== "confirmed")}
-                                className="btn border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-50"
-                            >
-                                Rearrange seating
                             </button>
                         </div>
                     </div>
@@ -835,7 +636,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                                         onClick={() => {
                                                             setSelectedReservationId(active ? null : reservation.reservationId);
                                                             setEditingReservationId(null);
-                                                            setIsSeatingEditorOpen(false);
                                                         }}
                                                         className="w-full text-left"
                                                     >
@@ -870,7 +670,13 @@ export const EmployeeFloorPage = ({ user }) => {
                                                     </button>
                                                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
                                                         <span className="text-xs text-slate-400">
-                                                            {reservation.editable && canEditSlot ? "Confirmed reservation" : "View only"}
+                                                            {reservation.status === "waiting"
+                                                                ? "Waiting list"
+                                                                : reservation.status === "offered"
+                                                                    ? "Pending offer"
+                                                                    : canEditSlot
+                                                                        ? "Confirmed reservation"
+                                                                        : "Confirmed reservation (slot started)"}
                                                         </span>
                                                         <div className="flex items-center gap-2">
                                                             {isWarden(user) && (
@@ -880,7 +686,6 @@ export const EmployeeFloorPage = ({ user }) => {
                                                                         setCancelError("");
                                                                         setCancellingReservation(reservation);
                                                                     }}
-                                                                    disabled={!canEditSlot || !reservation.editable}
                                                                     className="btn btn-sm border-rose-400/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
                                                                 >
                                                                     Cancel
@@ -905,67 +710,6 @@ export const EmployeeFloorPage = ({ user }) => {
                         </div>
                     )}
 
-                    {canEditSlot && isSeatingEditorOpen && (
-                        <div
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="seating-editor-title"
-                            onClick={(event) => {
-                                if (event.target === event.currentTarget && !isSavingSeating) setIsSeatingEditorOpen(false);
-                            }}
-                            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                        >
-                            <section className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/15 bg-[#0e1622] p-5 shadow-2xl sm:p-6">
-                                <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <h2 id="seating-editor-title" className="text-xl font-semibold text-white">Rearrange seating</h2>
-                                        <p className="mt-1 text-sm text-slate-400">
-                                            Redistribute guests among the existing tables. Each party must add up to its guest count, and no table can exceed capacity. Changes save together.
-                                        </p>
-                                    </div>
-                                </div>
-                                <form onSubmit={saveSeating} className="space-y-4">
-                                    {floor.reservations.filter((reservation) => reservation.status === "confirmed").map((reservation) => (
-                                        <fieldset key={reservation.reservationId} className="rounded-xl border border-white/10 bg-[#090f19] p-4">
-                                            <legend className="px-2 font-semibold text-white">
-                                                {reservation.displayName} · {reservation.partySize} {reservation.partySize === 1 ? "guest" : "guests"}
-                                            </legend>
-                                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                                {floor.tables.map((table) => (
-                                                    <label key={table.tableId} className="space-y-1 text-sm text-slate-300">
-                                                        <span className="block">{table.code} · capacity {table.seats}</span>
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            max={table.seats}
-                                                            step="1"
-                                                            aria-label={`${reservation.displayName} guests at ${table.code}`}
-                                                            value={seatingDraft[reservation.reservationId]?.[table.tableId] ?? 0}
-                                                            onChange={(event) => changeSeating(reservation.reservationId, table.tableId, event.target.value)}
-                                                            className="h-11 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
-                                                        />
-                                                    </label>
-                                                ))}
-                                            </div>
-                                            <p className="mt-3 text-xs text-slate-400">
-                                                Assigned: {Object.values(seatingDraft[reservation.reservationId] ?? {}).reduce((total, seats) => total + (Number(seats) || 0), 0)} / {reservation.partySize}
-                                            </p>
-                                        </fieldset>
-                                    ))}
-                                    {seatingError && <p role="alert" className="text-sm text-red-300">{seatingError}</p>}
-                                    <div className="flex flex-wrap justify-end gap-3">
-                                        <button type="button" onClick={() => setIsSeatingEditorOpen(false)} disabled={isSavingSeating} className="btn border-white/15 bg-white/5 text-white hover:bg-white/10">
-                                            Cancel
-                                        </button>
-                                        <button type="submit" disabled={isSavingSeating || changedSeating.length === 0} className="btn border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-50">
-                                            {isSavingSeating ? "Saving..." : "Save seating"}
-                                        </button>
-                                    </div>
-                                </form>
-                            </section>
-                        </div>
-                    )}
-
                     {canEditSlot && editingReservationId !== null && selectedReservation && (
                         <div
                             role="dialog"
@@ -984,7 +728,7 @@ export const EmployeeFloorPage = ({ user }) => {
                                     <div>
                                         <h2 id="reservation-editor-title" className="text-xl font-semibold text-white">Edit {selectedReservation.displayName}&apos;s reservation</h2>
                                         <p className="mt-1 text-sm text-slate-400">
-                                            Change the time slot, party size, seating, or dietary needs. Registered hikers are sent an email when their reservation is modified.
+                                            Change the time slot, party size, or dietary needs. Registered hikers are sent an email when their reservation is modified.
                                         </p>
                                     </div>
                                 </div>
@@ -1059,54 +803,12 @@ export const EmployeeFloorPage = ({ user }) => {
                                                 className="h-12 w-full rounded-xl border border-white/15 bg-[#090f19] px-4 text-white outline-none focus:border-sky-300"
                                             />
                                         </div>
-                                        {Number(targetSlotId) === Number(selectedSlotId) ? (
-                                            <div className="rounded-xl border border-white/10 bg-[#090f19] p-4 text-sm text-slate-300">
-                                                <p className="font-semibold text-white">Table allocation</p>
-                                                <p className="mt-1 text-xs text-slate-400">
-                                                    Optional manual seating. Without a seating change, added guests are placed in available seats automatically. No table can exceed capacity.
-                                                </p>
-                                                <div className="mt-3 grid grid-cols-2 gap-3">
-                                                    {floor.tables.map((table) => {
-                                                        const currentSeats = selectedReservation.allocation
-                                                            .find((item) => item.tableId === table.tableId)?.seats ?? 0;
-                                                        const maxSeats = Math.max(
-                                                            0,
-                                                            table.seats -
-                                                            (table.bookedSeats - currentSeats) -
-                                                            (table.temporarilyReservedSeats ?? 0)
-                                                        );
-                                                        return (
-                                                            <label key={table.tableId} className="space-y-1">
-                                                                <span className="block text-xs">{table.code} · capacity {table.seats}</span>
-                                                                <input
-                                                                    type="number"
-                                                                    min="0"
-                                                                    max={maxSeats}
-                                                                    step="1"
-                                                                    aria-label={`Party allocation at ${table.code}`}
-                                                                    value={reservationAllocation[table.tableId] ?? 0}
-                                                                    onChange={(event) => {
-                                                                        const value = event.target.value === "" ? "" : Number(event.target.value);
-                                                                        setReservationAllocation((current) => ({ ...current, [table.tableId]: value }));
-                                                                    }}
-                                                                    className="h-10 w-full rounded-lg border border-white/15 bg-[#0e1622] px-3 text-white outline-none focus:border-sky-300"
-                                                                />
-                                                            </label>
-                                                        );
-                                                    })}
-                                                </div>
-                                                <p className="mt-2 text-xs text-slate-400">
-                                                    Assigned: {Object.values(reservationAllocation).reduce((total, seats) => total + (Number(seats) || 0), 0)} / {Number(partySize) || 0}
-                                                </p>
-                                            </div>
-                                        ) : (
-                                            <div className="rounded-xl border border-sky-300/20 bg-sky-300/5 p-4 text-sm text-slate-300">
-                                                <p className="font-semibold text-white">Automatic seating</p>
-                                                <p className="mt-1 text-xs text-slate-400">
-                                                    Table assignments from the current slot won’t carry over. The party will be seated automatically if the new slot has enough capacity.
-                                                </p>
-                                            </div>
-                                        )}
+                                        <div className="rounded-xl border border-sky-300/20 bg-sky-300/5 p-4 text-sm text-slate-300">
+                                            <p className="font-semibold text-white">Automatic seating</p>
+                                            <p className="mt-1 text-xs text-slate-400">
+                                                When the time slot or the party size changes, the whole party is seated again automatically, possibly at other tables, if there is enough capacity.
+                                            </p>
+                                        </div>
                                     </div>
 
                                     <div className="border-t border-white/10 pt-5">
