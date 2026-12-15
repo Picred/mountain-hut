@@ -126,6 +126,7 @@ After a successful `DELETE /api/reservations/:reservationId`, a confirmation ema
 After a successful `PUT /api/users/password`, a recovery password email is sent to the hiker who requested the password recovery.
 When the expected return time of a hike has passed by more than 30 minutes without the safe arrival confirmed, a late return email is sent once to the hiker who registered the hike (Subject: Mountain Hut - Late return from your hike to `destination`).
 After a successful `PUT /api/hikes/:hikeId/confirm-arrival` of a hiker considered missing, a "hiker returned" email is sent to the wardens (Subject: [Mountain Hut] Hiker returned - `hiker name`).
+After a successful `PATCH /api/hikes/:hikeId` that changes the expected arrival of a hiker considered missing, a "hiker plans updated" email is sent to the wardens (Subject: [Mountain Hut] Hiker plans updated - `hiker name`).
 
 ## APIs
 
