@@ -303,7 +303,10 @@ export const buildPlanUpdatedEmail = (hike) => {
     ['Route', hike.route],
     ['Passage points', passages || 'N/A'],
     ['Departure', `${formatDate(hike.scheduledDeparture)}, ${formatTime(hike.scheduledDeparture)}`],
-    ['New expected return', `${formatDate(hike.expectedArrival)}, ${formatTime(hike.expectedArrival)}`],
+    [
+      'New expected return',
+      `${formatDate(hike.expectedArrival)}, ${formatTime(hike.expectedArrival)}`,
+    ],
     ['Hiker phone', hike.hiker.phone ?? 'N/A'],
   ];
 

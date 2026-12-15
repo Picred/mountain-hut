@@ -2,9 +2,7 @@ import { sendEmail } from './emailService.js';
 import { sanitizeLog } from '../utils/validator.js';
 
 const getBookingConfirmationData = async (reservationId) => {
-  const { getBookingConfirmationData: getData } = await import(
-    '../models/dao/confirmationDAO.js'
-  );
+  const { getBookingConfirmationData: getData } = await import('../models/dao/confirmationDAO.js');
   return getData(reservationId);
 };
 
