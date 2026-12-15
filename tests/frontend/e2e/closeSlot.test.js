@@ -123,7 +123,9 @@ test.describe('Close Slot (Frontend E2E)', () => {
         const booking = await res.json();
 
         await page.goto('/my-reservations');
-        const card = page.locator('article').filter({ hasText: `Reservation #${booking.reservationId}` });
+        const card = page.locator('article').filter({
+            hasText: new RegExp(`Reservation #${booking.reservationId}(?!\\d)`)
+        });
         await expect(card).toContainText('confirmed');
         await expect(card).toContainText('2 guests');
 

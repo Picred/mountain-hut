@@ -66,7 +66,9 @@ test.describe('Hiker My Reservations & Public Info Pages (Frontend E2E)', () => 
     await page.goto('/my-reservations');
     await expect(page.getByRole('heading', { name: 'My reservations' })).toBeVisible();
 
-    const card = page.locator('article').filter({ hasText: `Reservation #${booking.reservationId}` });
+    const card = page.locator('article').filter({
+      hasText: new RegExp(`Reservation #${booking.reservationId}(?!\\d)`)
+    });
     await expect(card).toBeVisible();
     await expect(card).toContainText('2 guests');
 
@@ -99,11 +101,19 @@ test.describe('Hiker My Reservations & Public Info Pages (Frontend E2E)', () => 
     await loginUser(page, HIKER);
     await page.goto('/my-reservations');
 
-    // La seed reservation #1 di Anna è sullo slot 1 (domani -> < 48h)
-    const tomorrowCard = page.locator('article').filter({ hasText: 'Reservation #1' });
-    if (await tomorrowCard.isVisible()) {
-      await expect(tomorrowCard.getByRole('button', { name: 'Change reservation' })).not.toBeVisible();
-      await expect(tomorrowCard).toContainText('Changes are no longer allowed less than 48 hours before the booked date.');
-    }
+    // Anna's seed reservation #1 starts tomorrow, less than 48 hours from now.
+    const tomorrowCard = page.locator('article').filter({
+      hasText: /Reservation #1(?!\d)/
+    });
+
+    await expect(tomorrowCard).toBeVisible();
+
+    await expect(tomorrowCard.getByRole('button', {
+      name: 'Change reservation'
+    })).not.toBeVisible();
+
+    await expect(tomorrowCard).toContainText(
+      'Changes are no longer allowed less than 48 hours before the booked date.'
+    );
   });
 });
