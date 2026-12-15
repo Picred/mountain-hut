@@ -5,7 +5,11 @@ import { defineConfig } from '@playwright/test';
 // An empty MAIL_USER is not overwritten by backend/.env: emails are printed, never sent
 export default defineConfig({
   testDir: './tests/frontend/e2e',
-  use: { baseURL: 'http://localhost:5174' },
+  use: {
+    baseURL: 'http://localhost:5174',
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
+  },
   webServer: [
     {
       command: 'node db/init-db.js --reset && node index.js',
