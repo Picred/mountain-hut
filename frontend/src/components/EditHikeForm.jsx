@@ -142,9 +142,7 @@ export const EditHikeForm = ({ hike, onClose, onSaved }) => {
       aria-label="Update your plans"
       className="mt-5 space-y-5 border-t border-white/10 pt-4"
     >
-      <p className="text-sm text-slate-400">
-        Update your plans
-      </p>
+      <p className="text-sm text-slate-400">Update your plans</p>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block">

@@ -168,7 +168,8 @@ async function updateHike(hikeId, changes) {
       ...HikeRegistrationErrors,
       ARRIVAL_IN_THE_PAST: 'Expected arrival must be in the future.',
       HIKE_NOT_FOUND: 'This hike could not be found.',
-      HIKE_ALREADY_STARTED: 'This hike has already started: its departure can no longer be changed.',
+      HIKE_ALREADY_STARTED:
+        'This hike has already started: its departure can no longer be changed.',
       HIKE_ALREADY_CONFIRMED: 'This hike has already been completed or cancelled.',
     };
 
