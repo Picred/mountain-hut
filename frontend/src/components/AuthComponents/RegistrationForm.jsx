@@ -70,7 +70,7 @@ export default function RegisterForm({ onRegister }) {
 
         <div className="mb-8 pt-8 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white">Create an account</h2>
-          <p className="mt-3 text-sm text-slate-400">Join us for your next mountain adventure.</p>
+          <p className="mt-3 text-sm text-slate-300">Join us for your next mountain adventure.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

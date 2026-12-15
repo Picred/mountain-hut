@@ -441,10 +441,10 @@ export const MyReservationsPage = () => {
   const selectedTimeSlot = slots.find((slot) => String(slot.slotId) === String(slotId));
 
   return (
-    <section className="w-full px-4 py-10 text-slate-100 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl">
+    <section className="w-full max-w-6xl mx-auto self-start px-4 sm:px-6 py-10 sm:py-12 text-slate-100">
+      <div>
         <header className="mb-8">
-          <div className="mt-2 flex items-center gap-3">
+          <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -467,7 +467,7 @@ export const MyReservationsPage = () => {
             </span>
             <h1 className="text-3xl font-bold text-white sm:text-4xl">My reservations</h1>
           </div>
-          <p className="mt-3 max-w-2xl text-slate-300">
+          <p className="mt-3 text-sm text-slate-300">
             Review your bookings and update the date, time, party size, or party requirements.
             Changes are allowed until 48 hours before the booked date.
           </p>
@@ -696,7 +696,7 @@ export const MyReservationsPage = () => {
         )}
 
         {reservationToCancel && (
-          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
             <section
               role="dialog"
               aria-modal="true"
@@ -752,7 +752,7 @@ export const MyReservationsPage = () => {
         )}
 
         {selectedReservation && (
-          <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-4 py-8 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-4 py-8">
             <section
               role="dialog"
               aria-modal="true"

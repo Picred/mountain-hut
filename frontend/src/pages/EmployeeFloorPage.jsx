@@ -311,7 +311,7 @@ export const EmployeeFloorPage = ({ user }) => {
   return (
     <section className="mx-auto w-full max-w-6xl self-start px-4 py-10 text-slate-100 sm:px-6 sm:py-12">
       <header className="mb-8">
-        <div className="mb-3 flex items-center gap-3">
+        <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -335,7 +335,7 @@ export const EmployeeFloorPage = ({ user }) => {
             Manage seating &amp; reservations
           </h1>
         </div>
-        <p className="text-slate-300">
+        <p className="mt-3 text-sm text-slate-300">
           Choose a service time, review the seating, then select a reservation to make changes.
         </p>
       </header>

@@ -72,7 +72,7 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await card.getByRole('button', { name: 'Save Menu' }).click();
 
     await expect(card).toContainText('Menu configured');
-    await card.getByRole('button', { name: 'Close' }).click();
+    await expect(card.getByRole('button', { name: 'Close', exact: true })).not.toBeVisible();
     await expect(card.getByRole('button', { name: 'Edit Menu' })).toBeVisible();
   });
 

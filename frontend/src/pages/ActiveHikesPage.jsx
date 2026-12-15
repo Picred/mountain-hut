@@ -60,10 +60,10 @@ export const ActiveHikesPage = () => {
   const overdueCount = hikes.filter((hike) => hike.isOverdue).length;
 
   return (
-    <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+    <section className="w-full max-w-6xl mx-auto self-start px-4 sm:px-6 py-10 sm:py-12">
       <header className="mb-8">
-        <div className="flex items-center gap-3 mb-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -82,7 +82,7 @@ export const ActiveHikesPage = () => {
           </span>
           <h1 className="text-3xl sm:text-4xl font-bold text-white">Active Hikes</h1>
         </div>
-        <p className="text-slate-300">
+        <p className="mt-3 text-sm text-slate-300">
           Monitor hikers currently on a hike and their expected return times.
         </p>
       </header>

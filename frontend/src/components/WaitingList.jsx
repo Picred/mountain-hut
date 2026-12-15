@@ -522,7 +522,7 @@ export const WaitingListPage = () => {
             </span>
             <h1 className="text-3xl font-bold text-white sm:text-4xl">Waiting list</h1>
           </div>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-300">
             Join the waiting list for slots that are currently full. You'll be notified if a table
             becomes available.
           </p>

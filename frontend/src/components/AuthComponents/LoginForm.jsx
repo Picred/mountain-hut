@@ -51,7 +51,7 @@ export default function LoginForm({ onLogin }) {
 
         <div className="mb-8 pt-8 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white">Welcome back!</h2>
-          <p className="mt-3 text-sm text-slate-400">Log into your account to continue</p>
+          <p className="mt-3 text-sm text-slate-300">Log into your account to continue</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">

@@ -439,7 +439,7 @@ export const BookingFlow = ({
               <h1 className="text-3xl font-bold text-white sm:text-4xl">{title}</h1>
             </div>
 
-            <p className="mt-3 text-sm text-slate-400">{subtitle}</p>
+            <p className="mt-3 text-sm text-slate-300">{subtitle}</p>
           </div>
 
           {/* Right: Booking information */}

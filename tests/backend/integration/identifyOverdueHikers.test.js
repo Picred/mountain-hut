@@ -190,6 +190,7 @@ describe('check of the missing hikers', () => {
       to: JULIA,
       subject: subject(1),
       text: expect.stringContaining('Alert number: 1 of 5'),
+      html: expect.stringContaining('Missing Hiker Alert #1'),
     });
 
     // a check within the same hour sends nothing, and there are no alerts after the fifth

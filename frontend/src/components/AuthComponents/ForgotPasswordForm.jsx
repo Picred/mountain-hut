@@ -58,7 +58,7 @@ export default function ForgotPasswordForm({ onResetPassword }) {
 
         <div className="mb-8 pt-8 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white">Forgot your password?</h2>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-300">
             Enter your email and we will send you a link to choose a new password.
           </p>
         </div>

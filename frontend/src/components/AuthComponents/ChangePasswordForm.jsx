@@ -47,7 +47,7 @@ export default function ChangePasswordForm({
       <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#0e1622]/90 p-7 shadow-2xl shadow-black/20 sm:p-10">
         <div className="mb-8 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white">Choose a new password</h2>
-          <p className="mt-3 text-sm text-slate-400">{subtitle}</p>
+          <p className="mt-3 text-sm text-slate-300">{subtitle}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
