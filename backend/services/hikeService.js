@@ -9,6 +9,7 @@ import {
   getReturnedMissingHikes,
   getHikeOfHiker,
   updateHikeParty,
+  updateHike,
 } from '../models/dao/hikeDAO.js';
 import BadRequestError from '../models/errors/BadRequestError.js';
 import {
@@ -24,7 +25,7 @@ import {
   overdueCutoffIso,
   returnedNoticeSinceIso,
 } from '../utils/missingHikeRules.js';
-import { sendHikerReturnedEmail } from './missingHikeJob.js';
+import { sendHikerReturnedEmail, sendHikerPlanUpdatedEmail } from './missingHikeJob.js';
 
 // A party member: { name, phone? }, with a non-empty name and, if given, a non-empty phone
 export const isValidMember = (member) =>
@@ -199,4 +200,89 @@ export const listHikersHikes = async (userId) => {
     throw new BadRequestError('INVALID_INPUT');
   }
   return await getHikersHikes(Number(userId));
+};
+
+/**
+ * Changes destination, route, passage points and times of a hike of the hiker until it is
+ * completed (US19). A field not given is left unchanged; an empty array of passages removes
+ * them all. The expected arrival, if given, must be in the future. The checks that need the
+ * hike as it is now (departure already started, overlaps) are done by updateHike.
+ *
+ * If the hiker was considered missing, the wardens are told that the plans have changed.
+ * Returns the updated hike.
+ */
+export const modifyHike = async (
+  userId,
+  hikeId,
+  destination,
+  route,
+  passages,
+  scheduledDeparture,
+  expectedArrival,
+) => {
+  const id = parseId(hikeId);
+
+  if (!isId(userId) || !isId(id)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  // at least one field to change
+  if (
+    destination == null &&
+    route == null &&
+    passages == null &&
+    scheduledDeparture == null &&
+    expectedArrival == null
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  if (
+    (destination != null && !isNonEmptyString(destination)) ||
+    (route != null && !isNonEmptyString(route)) ||
+    (passages != null &&
+      (!Array.isArray(passages) || passages.some((passage) => !isNonEmptyString(passage)))) ||
+    (scheduledDeparture != null && !isNonEmptyString(scheduledDeparture)) ||
+    (expectedArrival != null && !isNonEmptyString(expectedArrival))
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  if (
+    (scheduledDeparture != null && !isValidIsoDateTime(scheduledDeparture)) ||
+    (expectedArrival != null && !isValidIsoDateTime(expectedArrival))
+  ) {
+    throw new BadRequestError('INVALID_DATE');
+  }
+
+  // dates in the same format of the database (ISO 8601, UTC), so that they can be compared
+  const departureIso =
+    scheduledDeparture == null ? null : new Date(Date.parse(scheduledDeparture)).toISOString();
+  const arrivalIso =
+    expectedArrival == null ? null : new Date(Date.parse(expectedArrival)).toISOString();
+
+  if (departureIso !== null && arrivalIso !== null && arrivalIso <= departureIso) {
+    throw new BadRequestError('INVALID_TIME_RANGE');
+  }
+
+  if (arrivalIso !== null && Date.parse(arrivalIso) <= Date.now()) {
+    throw new BadRequestError('ARRIVAL_IN_THE_PAST');
+  }
+
+  const wasMissing = await updateHike(
+    userId,
+    id,
+    destination?.trim(),
+    route?.trim(),
+    passages?.map((passage) => passage.trim()),
+    departureIso,
+    arrivalIso,
+  );
+
+  // the wardens are told that the hiker is no longer missing (not awaited, as in confirmArrival)
+  if (wasMissing) {
+    void sendHikerPlanUpdatedEmail(id);
+  }
+
+  return await getHikeOfHiker(userId, id);
 };
