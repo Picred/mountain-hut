@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from 'react-router';
 
 /**
  * Detail page opened from a card of the homepage: a back link and one large

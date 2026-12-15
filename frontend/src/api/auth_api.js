@@ -1,14 +1,14 @@
-const SERVER_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+const SERVER_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
 // 1. REGISTRAZIONE
-async function register(name, email, phone, password , emergency_contact, notes, role = 'hiker') {
+async function register(name, email, phone, password, emergency_contact, notes, role = 'hiker') {
   const response = await fetch(`${SERVER_URL}/api/users`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     credentials: 'include',
-    body: JSON.stringify({ name, email, phone, password,emergency_contact, notes, role}),
+    body: JSON.stringify({ name, email, phone, password, emergency_contact, notes, role }),
   });
 
   if (!response.ok) {
@@ -112,7 +112,6 @@ async function resetPassword(email) {
 
 // 7. NEW PASSWORD FROM THE RECOVERY LINK
 async function confirmPasswordReset(token, newPassword) {
-
   const response = await fetch(`${SERVER_URL}/api/users/password-reset/confirm`, {
     method: 'POST',
     headers: {
@@ -133,5 +132,13 @@ async function confirmPasswordReset(token, newPassword) {
   return true;
 }
 
-const authAPI = { register, login, logout, getCurrentUser, changePassword, resetPassword, confirmPasswordReset };
+const authAPI = {
+  register,
+  login,
+  logout,
+  getCurrentUser,
+  changePassword,
+  resetPassword,
+  confirmPasswordReset,
+};
 export default authAPI;

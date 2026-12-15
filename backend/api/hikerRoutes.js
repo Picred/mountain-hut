@@ -12,13 +12,13 @@ const router = Router();
  * Lets an employee find a registered hiker by name, email or phone.
  */
 router.get('/', ensureRole('employee'), async (req, res) => {
-    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
 
-    if (!search) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!search) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    return res.status(200).json(await searchHikers(search));
+  return res.status(200).json(await searchHikers(search));
 });
 
 export default router;

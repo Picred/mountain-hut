@@ -7,7 +7,6 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH ?? path.join(__dirname, 'db.sqlite');
 
-
 // Dates in UTC, format ISO 8601
 const DAY_MS = 24 * 60 * 60 * 1000;
 const now = new Date();
@@ -15,26 +14,77 @@ const TODAY = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.get
 
 const at = (dayOffset, hour, minute = 0) =>
   new Date(TODAY.getTime() + dayOffset * DAY_MS + (hour * 60 + minute) * 60000).toISOString();
-const hoursAgo = h => new Date(Date.now() - h * 3600000).toISOString();
+const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 
 const DEMO_PASSWORD = 'password';
 
 const USERS = [
-  { id: 1, name: 'Julia White', email: 'warden@mountainhut.test', phone: '0165123456', role: 'warden' },
-  { id: 2, name: 'Carl Smith', email: 'employee@mountainhut.test', phone: '3331234567', role: 'employee' },
   {
-    id: 3, name: 'Anna Winden', email: 'anna@mountainhut.test', phone: '+393401234567', role: 'hiker',
-    notes: 'Registered mountain guide', emergencyContact: 'Peter Winden (brother), +39 340 7654321'
+    id: 1,
+    name: 'Julia White',
+    email: 'warden@mountainhut.test',
+    phone: '0165123456',
+    role: 'warden',
   },
   {
-    id: 4, name: 'Bruno Ryn', email: 'bruno@mountainhut.test', phone: '0112345678', role: 'hiker',
-    emergencyContact: 'Clara Ryn (wife), +39 011 7654321'
+    id: 2,
+    name: 'Carl Smith',
+    email: 'employee@mountainhut.test',
+    phone: '3331234567',
+    role: 'employee',
   },
-  { id: 5, name: 'Edward Coles', email: 'edward@mountainhut.test', phone: '+393451234567', role: 'hiker' },
-  { id: 6, name: 'Niccolo Cristoforetti', email: 's359369@studenti.polito.it', phone: '+393401234567', role: 'hiker' },
-  { id: 7, name: 'Letizia Pontarolo', email: 's352496@studenti.polito.it', phone: '0112345678', role: 'hiker' },
-  { id: 8, name: 'Caterina Maccarini', email: 's336160@studenti.polito.it', phone: '+393331234567', role: 'hiker' },
-  { id: 9, name: 'Francesco Nicolini', email: 's361082@studenti.polito.it', phone: '000112233', role: 'hiker' }
+  {
+    id: 3,
+    name: 'Anna Winden',
+    email: 'anna@mountainhut.test',
+    phone: '+393401234567',
+    role: 'hiker',
+    notes: 'Registered mountain guide',
+    emergencyContact: 'Peter Winden (brother), +39 340 7654321',
+  },
+  {
+    id: 4,
+    name: 'Bruno Ryn',
+    email: 'bruno@mountainhut.test',
+    phone: '0112345678',
+    role: 'hiker',
+    emergencyContact: 'Clara Ryn (wife), +39 011 7654321',
+  },
+  {
+    id: 5,
+    name: 'Edward Coles',
+    email: 'edward@mountainhut.test',
+    phone: '+393451234567',
+    role: 'hiker',
+  },
+  {
+    id: 6,
+    name: 'Niccolo Cristoforetti',
+    email: 's359369@studenti.polito.it',
+    phone: '+393401234567',
+    role: 'hiker',
+  },
+  {
+    id: 7,
+    name: 'Letizia Pontarolo',
+    email: 's352496@studenti.polito.it',
+    phone: '0112345678',
+    role: 'hiker',
+  },
+  {
+    id: 8,
+    name: 'Caterina Maccarini',
+    email: 's336160@studenti.polito.it',
+    phone: '+393331234567',
+    role: 'hiker',
+  },
+  {
+    id: 9,
+    name: 'Francesco Nicolini',
+    email: 's361082@studenti.polito.it',
+    phone: '000112233',
+    role: 'hiker',
+  },
 ];
 
 const TABLES = [
@@ -112,74 +162,166 @@ const MENUS = { 1: LUNCH_MENU, 2: DINNER_MENU, 3: LUNCH_MENU, 4: DINNER_MENU };
 
 const RESERVATIONS = [
   {
-    id: 1, slotId: 1, userId: 3, createdBy: 3, partySize: 5, createdAt: hoursAgo(72),
-    seats: [[3, 5]], requirements: [[2, 'vegetarian', 0]]
+    id: 1,
+    slotId: 1,
+    userId: 3,
+    createdBy: 3,
+    partySize: 5,
+    createdAt: hoursAgo(72),
+    seats: [[3, 5]],
+    requirements: [[2, 'vegetarian', 0]],
   },
   {
-    id: 2, slotId: 1, userId: 4, createdBy: 4, partySize: 4, createdAt: hoursAgo(30),
-    seats: [[1, 4]]
+    id: 2,
+    slotId: 1,
+    userId: 4,
+    createdBy: 4,
+    partySize: 4,
+    createdAt: hoursAgo(30),
+    seats: [[1, 4]],
   },
-  //unregistered 
+  //unregistered
   {
-    id: 3, slotId: 1, guestName: 'Mark Rossi', guestPhone: '0123456789', createdBy: 2, partySize: 2, createdAt: hoursAgo(2),
-    seats: [[4, 2]]
+    id: 3,
+    slotId: 1,
+    guestName: 'Mark Rossi',
+    guestPhone: '0123456789',
+    createdBy: 2,
+    partySize: 2,
+    createdAt: hoursAgo(2),
+    seats: [[4, 2]],
   },
   //party splitted in two tables
   {
-    id: 4, slotId: 2, userId: 5, createdBy: 5, partySize: 8, createdAt: hoursAgo(10),
-    seats: [[1, 4], [2, 4]], requirements: [[3, 'lactose free', 1]]
+    id: 4,
+    slotId: 2,
+    userId: 5,
+    createdBy: 5,
+    partySize: 8,
+    createdAt: hoursAgo(10),
+    seats: [
+      [1, 4],
+      [2, 4],
+    ],
+    requirements: [[3, 'lactose free', 1]],
   },
   //two partis in same table
   {
-    id: 5, slotId: 2, userId: 3, createdBy: 3, partySize: 2, createdAt: hoursAgo(5),
-    seats: [[3, 2]]
+    id: 5,
+    slotId: 2,
+    userId: 3,
+    createdBy: 3,
+    partySize: 2,
+    createdAt: hoursAgo(5),
+    seats: [[3, 2]],
   },
   {
-    id: 6, slotId: 2, userId: 4, createdBy: 4, partySize: 3, createdAt: hoursAgo(4),
-    seats: [[3, 3]]
+    id: 6,
+    slotId: 2,
+    userId: 4,
+    createdBy: 4,
+    partySize: 3,
+    createdAt: hoursAgo(4),
+    seats: [[3, 3]],
   },
   //cancelled reservation
-  { id: 7, slotId: 2, userId: 4, createdBy: 4, partySize: 2, status: 'cancelled', createdAt: hoursAgo(20) },
   {
-    id: 8, slotId: 3, userId: 5, createdBy: 5, partySize: 3, createdAt: hoursAgo(1),
-    seats: [[5, 2], [4, 1]], requirements: [[1, 'celiac', 1]]
-  }
+    id: 7,
+    slotId: 2,
+    userId: 4,
+    createdBy: 4,
+    partySize: 2,
+    status: 'cancelled',
+    createdAt: hoursAgo(20),
+  },
+  {
+    id: 8,
+    slotId: 3,
+    userId: 5,
+    createdBy: 5,
+    partySize: 3,
+    createdAt: hoursAgo(1),
+    seats: [
+      [5, 2],
+      [4, 1],
+    ],
+    requirements: [[1, 'celiac', 1]],
+  },
 ];
 
 // status: scheduled -> returned (safe at home) or cancelled
 const HIKES = [
   {
-    id: 1, userId: 3, destination: 'Lake Chiaretto', route: 'Via the Chiaretto lake, return by the same path',
-    departure: at(1, 6), arrival: at(1, 15), partySize: 3, status: 'scheduled',
+    id: 1,
+    userId: 3,
+    destination: 'Lake Chiaretto',
+    route: 'Via the Chiaretto lake, return by the same path',
+    departure: at(1, 6),
+    arrival: at(1, 15),
+    partySize: 3,
+    status: 'scheduled',
     passages: ['Viso Mozzo', 'Chiaretto saddle'],
-    members: [{ name: 'Marco Rossi', phone: '+393331111111' }, { name: 'Giulia Bianchi', phone: null }]
+    members: [
+      { name: 'Marco Rossi', phone: '+393331111111' },
+      { name: 'Giulia Bianchi', phone: null },
+    ],
   },
   {
-    id: 2, userId: 4, destination: 'Mount Viso', route: 'Normal route from the hut, descent by the south ridge',
-    departure: at(2, 5), arrival: at(2, 17), partySize: 2, status: 'scheduled',
+    id: 2,
+    userId: 4,
+    destination: 'Mount Viso',
+    route: 'Normal route from the hut, descent by the south ridge',
+    departure: at(2, 5),
+    arrival: at(2, 17),
+    partySize: 2,
+    status: 'scheduled',
     passages: [],
-    members: [{ name: 'Luca Verdi', phone: '+393332222222' }]
+    members: [{ name: 'Luca Verdi', phone: '+393332222222' }],
   },
   // hike completed
   {
-    id: 3, userId: 3, destination: 'Pian del Re', route: 'Forest path along the river',
-    departure: hoursAgo(80), arrival: hoursAgo(74), partySize: 4, status: 'returned',
+    id: 3,
+    userId: 3,
+    destination: 'Pian del Re',
+    route: 'Forest path along the river',
+    departure: hoursAgo(80),
+    arrival: hoursAgo(74),
+    partySize: 4,
+    status: 'returned',
     passages: ['Bridge over the stream'],
     // only some members given: the hiker may not know all of them
-    members: [{ name: 'Paolo Gallo', phone: '+393333333333' }, { name: 'Elena Costa', phone: null }]
+    members: [
+      { name: 'Paolo Gallo', phone: '+393333333333' },
+      { name: 'Elena Costa', phone: null },
+    ],
   },
   // overdue: scheduled, but the expected arrival has passed
   {
-    id: 4, userId: 9, destination: 'Viso Mozzo', route: 'Ridge route, return through the Vallanta valley',
-    departure: hoursAgo(9), arrival: hoursAgo(0), partySize: 3, status: 'scheduled',
+    id: 4,
+    userId: 9,
+    destination: 'Viso Mozzo',
+    route: 'Ridge route, return through the Vallanta valley',
+    departure: hoursAgo(9),
+    arrival: hoursAgo(0),
+    partySize: 3,
+    status: 'scheduled',
     passages: ['Vallanta pass'],
-    members: [{ name: 'Matteo Ferri', phone: '+393334444444' }, { name: 'Chiara Longo', phone: null }]
+    members: [
+      { name: 'Matteo Ferri', phone: '+393334444444' },
+      { name: 'Chiara Longo', phone: null },
+    ],
   },
   {
-    id: 5, userId: 8, destination: 'Lake Fiorenza', route: 'Path 3, same way back',
-    departure: at(3, 8), arrival: at(3, 14), partySize: 2, status: 'cancelled',
+    id: 5,
+    userId: 8,
+    destination: 'Lake Fiorenza',
+    route: 'Path 3, same way back',
+    departure: at(3, 8),
+    arrival: at(3, 14),
+    partySize: 2,
+    status: 'cancelled',
     passages: [],
-    members: [{ name: 'Sara Neri', phone: null }]
+    members: [{ name: 'Sara Neri', phone: null }],
   },
 ];
 
@@ -189,32 +331,32 @@ const HIKE_TEMPLATES = [
     name: 'Lake Chiaretto',
     destination: 'Lake Chiaretto',
     route: 'Via the Chiaretto lake, return by the same path',
-    passages: ['Viso Mozzo', 'Chiaretto saddle']
+    passages: ['Viso Mozzo', 'Chiaretto saddle'],
   },
   {
     name: 'Mount Viso - normal route',
     destination: 'Mount Viso',
     route: 'Normal route from the hut, descent by the south ridge',
-    passages: []
+    passages: [],
   },
   {
     name: 'Viso Mozzo - Vallanta valley',
     destination: 'Viso Mozzo',
     route: 'Ridge route, return through the Vallanta valley',
-    passages: ['Vallanta pass']
+    passages: ['Vallanta pass'],
   },
   {
     name: 'Pian del Re',
     destination: 'Pian del Re',
     route: 'Forest path along the river',
-    passages: ['Bridge over the stream']
+    passages: ['Bridge over the stream'],
   },
   {
     name: 'Lake Fiorenza',
     destination: 'Lake Fiorenza',
     route: 'Path 3, same way back',
-    passages: []
-  }
+    passages: [],
+  },
 ];
 
 const SCHEMA = `
@@ -383,63 +525,79 @@ CREATE TABLE hike_template_passages (
 );
 `;
 
-
-const hashPassword = (password, salt) =>
-  crypto.scryptSync(password, salt, 32).toString('hex');
+const hashPassword = (password, salt) => crypto.scryptSync(password, salt, 32).toString('hex');
 
 function run(db, sql, params = []) {
   return new Promise((resolve, reject) =>
-    db.run(sql, params, function (err) { err ? reject(err) : resolve(this); }));
+    db.run(sql, params, function (err) {
+      err ? reject(err) : resolve(this);
+    }),
+  );
 }
 const all = (db, sql, params = []) =>
-  new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows))));
+  new Promise((resolve, reject) =>
+    db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows))),
+  );
 const exec = (db, sql) =>
-  new Promise((resolve, reject) => db.exec(sql, err => (err ? reject(err) : resolve())));
-const close = db =>
-  new Promise((resolve, reject) => db.close(err => (err ? reject(err) : resolve())));
-
+  new Promise((resolve, reject) => db.exec(sql, (err) => (err ? reject(err) : resolve())));
+const close = (db) =>
+  new Promise((resolve, reject) => db.close((err) => (err ? reject(err) : resolve())));
 
 async function verify(db) {
   const badFk = await all(db, 'PRAGMA foreign_key_check');
   if (badFk.length) throw new Error('foreign_key_check failed');
 
-  const badSum = await all(db, `
+  const badSum = await all(
+    db,
+    `
     SELECT r.reservation_id
     FROM reservations r
     LEFT JOIN reservation_table rt ON rt.reservation_id = r.reservation_id
     WHERE r.status IN ('confirmed', 'offered')
     GROUP BY r.reservation_id
-    HAVING COALESCE(SUM(rt.allocated_seats), 0) <> r.party_size`);
+    HAVING COALESCE(SUM(rt.allocated_seats), 0) <> r.party_size`,
+  );
   if (badSum.length)
-    throw new Error(`Reservation ${badSum.map(r => r.reservation_id)}: allocated seats differ from party_size`);
+    throw new Error(
+      `Reservation ${badSum.map((r) => r.reservation_id)}: allocated seats differ from party_size`,
+    );
 
-  const overbooked = await all(db, `
+  const overbooked = await all(
+    db,
+    `
     SELECT st.slot_table_id
     FROM slot_tables st
     JOIN tables t ON t.table_id = st.table_id
     JOIN reservation_table rt ON rt.slot_table_id = st.slot_table_id
     GROUP BY st.slot_table_id
-    HAVING SUM(rt.allocated_seats) > t.seats`);
+    HAVING SUM(rt.allocated_seats) > t.seats`,
+  );
   if (overbooked.length)
-    throw new Error(`Slot table ${overbooked.map(r => r.slot_table_id)} has more seats allocated than it has`);
+    throw new Error(
+      `Slot table ${overbooked.map((r) => r.slot_table_id)} has more seats allocated than it has`,
+    );
 
-  const badParty = await all(db, `
+  const badParty = await all(
+    db,
+    `
     SELECT h.hike_id
     FROM hikes h
     JOIN hike_members m ON m.hike_id = h.hike_id
     GROUP BY h.hike_id
-    HAVING COUNT(*) > h.party_size - 1`);
+    HAVING COUNT(*) > h.party_size - 1`,
+  );
   if (badParty.length)
-    throw new Error(`Hike ${badParty.map(r => r.hike_id)}: more members than party_size - 1`);
+    throw new Error(`Hike ${badParty.map((r) => r.hike_id)}: more members than party_size - 1`);
 }
-
 
 const RESET = process.argv.includes('--reset');
 
 async function main() {
   if (fs.existsSync(DB_PATH)) {
     if (!RESET) {
-      console.log(`Database already exists at ${DB_PATH}, nothing to do (use --reset to recreate it)`);
+      console.log(
+        `Database already exists at ${DB_PATH}, nothing to do (use --reset to recreate it)`,
+      );
       return;
     }
     fs.unlinkSync(DB_PATH);
@@ -454,85 +612,140 @@ async function main() {
 
     for (const u of USERS) {
       const salt = crypto.randomBytes(16).toString('hex');
-      await run(db,
+      await run(
+        db,
         `INSERT INTO users (user_id, name, email, phone, password_hash, salt, role, notes, emergency_contact)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [u.id, u.name, u.email, u.phone, hashPassword(DEMO_PASSWORD, salt), salt, u.role,
-        u.notes ?? null, u.emergencyContact ?? null]);
+        [
+          u.id,
+          u.name,
+          u.email,
+          u.phone,
+          hashPassword(DEMO_PASSWORD, salt),
+          salt,
+          u.role,
+          u.notes ?? null,
+          u.emergencyContact ?? null,
+        ],
+      );
     }
 
     for (const t of TABLES)
-      await run(db, 'INSERT INTO tables (table_id, table_code, seats) VALUES (?, ?, ?)', [t.id, t.code, t.seats]);
+      await run(db, 'INSERT INTO tables (table_id, table_code, seats) VALUES (?, ?, ?)', [
+        t.id,
+        t.code,
+        t.seats,
+      ]);
 
     for (const s of SLOTS)
-      await run(db, 'INSERT INTO slots (slot_id, start_at, end_at, menu) VALUES (?, ?, ?, ?)',
-        [s.id, s.start, s.end, MENUS[s.id] ?? null]);
+      await run(db, 'INSERT INTO slots (slot_id, start_at, end_at, menu) VALUES (?, ?, ?, ?)', [
+        s.id,
+        s.start,
+        s.end,
+        MENUS[s.id] ?? null,
+      ]);
 
     for (const [slotId, tableIds] of Object.entries(SLOT_TABLES))
       for (const tableId of tableIds)
-        await run(db, 'INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)', [slotId, tableId]);
+        await run(db, 'INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)', [
+          slotId,
+          tableId,
+        ]);
 
     for (const r of RESERVATIONS) {
-      await run(db,
+      await run(
+        db,
         `INSERT INTO reservations
            (reservation_id, slot_id, user_id, guest_name, guest_phone, created_by, party_size, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [r.id, r.slotId, r.userId ?? null, r.guestName ?? null, r.guestPhone ?? null,
-        r.createdBy, r.partySize, r.status ?? 'confirmed', r.createdAt]);
+        [
+          r.id,
+          r.slotId,
+          r.userId ?? null,
+          r.guestName ?? null,
+          r.guestPhone ?? null,
+          r.createdBy,
+          r.partySize,
+          r.status ?? 'confirmed',
+          r.createdAt,
+        ],
+      );
 
       for (const [tableId, seats] of r.seats ?? []) {
-        const res = await run(db,
+        const res = await run(
+          db,
           `INSERT INTO reservation_table (reservation_id, slot_table_id, allocated_seats)
            SELECT r.reservation_id, st.slot_table_id, ?
            FROM reservations r
            JOIN slot_tables st ON st.slot_id = r.slot_id
            WHERE r.reservation_id = ? AND st.table_id = ?`,
-          [seats, r.id, tableId]);
+          [seats, r.id, tableId],
+        );
         if (res.changes !== 1)
-          throw new Error(`Reservation ${r.id}: table ${tableId} is not available in slot ${r.slotId}`);
+          throw new Error(
+            `Reservation ${r.id}: table ${tableId} is not available in slot ${r.slotId}`,
+          );
       }
 
       for (const [people, description, isAllergy] of r.requirements ?? [])
-        await run(db,
+        await run(
+          db,
           'INSERT INTO reservation_requirements (reservation_id, people_count, description, is_allergy) VALUES (?, ?, ?, ?)',
-          [r.id, people, description, isAllergy]);
+          [r.id, people, description, isAllergy],
+        );
     }
 
     for (const h of HIKES) {
-      await run(db,
+      await run(
+        db,
         `INSERT INTO hikes
            (hike_id, user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [h.id, h.userId, h.destination, h.route, h.departure, h.arrival, h.partySize, h.status]);
+        [h.id, h.userId, h.destination, h.route, h.departure, h.arrival, h.partySize, h.status],
+      );
 
       for (const [i, name] of h.passages.entries())
-        await run(db, 'INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)', [h.id, i + 1, name]);
+        await run(db, 'INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)', [
+          h.id,
+          i + 1,
+          name,
+        ]);
 
       for (const [i, m] of h.members.entries())
-        await run(db, 'INSERT INTO hike_members (hike_id, position, name, phone) VALUES (?, ?, ?, ?)',
-          [h.id, i + 1, m.name, m.phone]);
+        await run(
+          db,
+          'INSERT INTO hike_members (hike_id, position, name, phone) VALUES (?, ?, ?, ?)',
+          [h.id, i + 1, m.name, m.phone],
+        );
     }
 
     for (const template of HIKE_TEMPLATES) {
-      const { lastID } = await run(db,
+      const { lastID } = await run(
+        db,
         'INSERT INTO hike_templates (name, destination, route) VALUES (?, ?, ?)',
-        [template.name, template.destination, template.route]);
+        [template.name, template.destination, template.route],
+      );
 
       for (const [i, name] of template.passages.entries())
-        await run(db, 'INSERT INTO hike_template_passages (template_id, position, name) VALUES (?, ?, ?)',
-          [lastID, i + 1, name]);
+        await run(
+          db,
+          'INSERT INTO hike_template_passages (template_id, position, name) VALUES (?, ?, ?)',
+          [lastID, i + 1, name],
+        );
     }
 
     await verify(db);
     await run(db, 'COMMIT');
 
     console.log(`Database created at ${DB_PATH}`);
-    console.log(`  ${USERS.length} users, ${SLOTS.length} slots, ${TABLES.length} tables, ` +
-      `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes, ` +
-      `${HIKE_TEMPLATES.length} predefined hikes`);
+    console.log(
+      `  ${USERS.length} users, ${SLOTS.length} slots, ${TABLES.length} tables, ` +
+        `${Object.keys(MENUS).length} menus, ${RESERVATIONS.length} reservations, ${HIKES.length} hikes, ` +
+        `${HIKE_TEMPLATES.length} predefined hikes`,
+    );
     console.log(`  All demo users have password "${DEMO_PASSWORD}"`);
   } catch (err) {
-    await run(db, 'ROLLBACK').catch(() => { });
+    await run(db, 'ROLLBACK').catch(() => {});
     failed = true;
     console.error('Database creation failed:', err.message);
     process.exitCode = 1;
@@ -543,7 +756,7 @@ async function main() {
   if (failed) fs.rmSync(DB_PATH, { force: true });
 }
 
-main().catch(err => {
+main().catch((err) => {
   console.error('Database initialization failed:', err);
   process.exitCode = 1;
 });

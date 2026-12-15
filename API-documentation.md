@@ -3,10 +3,13 @@
 ## Authentication - Sessions
 
 ### GET `/api/sessions/current`
+
 Gets the info of the user currently logged
+
 - Request body: empty
 - Response: `200 OK`
-Response body:
+  Response body:
+
 ```json
 {
   "user_id": 6,
@@ -23,24 +26,29 @@ Response body:
 `401 Unauthenticated` - "UNAUTHORIZEDd"
 
 ### POST `/api/sessions`
+
 Logs a user into the site (the role depends from the type of account)
+
 - Request body:
+
 ```json
 {
-   "emaild": "mario@example.comd",
+  "emaild": "mario@example.comd",
   "passwordd": "password123d"
 }
 ```
+
 - Response: `201 Created`
 - Response body content: a json with user’s information
+
 ```json
 {
-   "user_idd": 6,
-    "named": "Mario Rossid",
-    "emaild": "mario@example.comd",
-    "phoned": "3331234567d",
-    "emergency_contact": "3332221110",
-    "notes": "Mountain guide"
+  "user_idd": 6,
+  "named": "Mario Rossid",
+  "emaild": "mario@example.comd",
+  "phoned": "3331234567d",
+  "emergency_contact": "3332221110",
+  "notes": "Mountain guide"
 }
 ```
 
@@ -48,40 +56,45 @@ Logs a user into the site (the role depends from the type of account)
 `401 Unauthenticated` - "Invalid credentialsd"
 
 ### DELETE `/api/sessions/current`
+
 Deletes the active session
+
 - Request body: empty
 - Response: `204 No content`
 - Response body: empty
 
 - **ERRORS**
-`401 Unauthenticated` - "UNAUTHORIZEDd"
+  `401 Unauthenticated` - "UNAUTHORIZEDd"
 
 ## Authentication - Users
 
 ### POST `/api/users`
+
 Creates the account of a hiker, given his personal information ("emergency_contact" and "notes" are optional fields)
 Request body:
+
 ```json
 {
-   "name": "Mario Rossi",
-    "email": "mario@example.com",
-    "phone": "3331234567",
-    "password": "password123",
-    "emergency_contact": "3332221110",
-    "notes": "Mountain guide"
+  "name": "Mario Rossi",
+  "email": "mario@example.com",
+  "phone": "3331234567",
+  "password": "password123",
+  "emergency_contact": "3332221110",
+  "notes": "Mountain guide"
 }
 ```
 
 - Response: `201 Created`
 - Response body content: a json with user’s information
+
 ```json
 {
-   "user_id": 6,
-    "name": "Mario Rossi",
-    "email": "mario@example.com",
-    "phone": "3331234567",
-    "emergency_contact": "3332221110",
-    "notes": "Mountain guide"
+  "user_id": 6,
+  "name": "Mario Rossi",
+  "email": "mario@example.com",
+  "phone": "3331234567",
+  "emergency_contact": "3332221110",
+  "notes": "Mountain guide"
 }
 ```
 
@@ -89,19 +102,21 @@ Request body:
 `400 Bad request` - "All mandatory fields (name, email, phone, password) are required" / "The password must contain at least 6 characters."
 `409 Conflict` - "Email already in used"
 
-
 ### POST `/api/users/password-reset`
+
 Starts the password recovery: sends an email with a link to choose a new password.
 
 - **Authentication:** not required (public)
 - **Request body:** `email` is a non-empty string (leading and trailing spaces are removed).
+
 ```json
 {
   "email": "mario@example.com"
 }
 ```
+
 - **Response:** `204 No Content`, with an empty body.
-If the email belongs to a hiker, an email is sent with the link `<FRONTEND_URL>/reset-password?token=<token>`.
+  If the email belongs to a hiker, an email is sent with the link `<FRONTEND_URL>/reset-password?token=<token>`.
 - The link is valid for 24 hours and can be used only once.
 - Only the SHA-256 hash of the token is saved: the token itself is only in the email.
 - The current password keeps working until the link is used.
@@ -110,33 +125,41 @@ If the email belongs to a hiker, an email is sent with the link `<FRONTEND_URL>/
   - `400 Bad Request` — `INVALID_INPUT` (missing, not a string, or empty `email`)
 
 ### POST `/api/users/password-reset/confirm`
+
 Sets the new password using the token of the recovery link (`/reset-password?token=...`).
 
 - **Authentication:** not required (public)
 - **Request body:** `token` is the non-empty token of the link, `newPassword` a string of at least 6 characters.
+
 ```json
 {
   "token": "Zx3hK9...",
   "newPassword": "newPassword123"
 }
 ```
+
 - **Response:** `204 No Content`, with an empty body. The user is not logged in by this call: the hiker has to log in with the new password.
-The new password is saved and the token is invalidated, so the link works only once.
+  The new password is saved and the token is invalidated, so the link works only once.
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (missing, not a string, or empty `token`)
   - `400 Bad Request` — "The password must contain at least 6 characters."
   - `400 Bad Request` — `INVALID_OR_EXPIRED_TOKEN` (the token does not exist, has already been used, or has expired)
 
 ### PUT `/api/users/password`
+
 Changes the password of the logged user. It is used to replace the temporary password received at the first access (`passwordToChange`), and it clears that flag.
+
 - **Authentication:** required.
 - **Request body:** `newPassword` is a string of at least 6 characters.
+
 ```json
 {
   "newPassword": "newPassword123"
 }
 ```
+
 - **Response:** `200 OK` — the updated user, with `passwordToChange` set to `false`. The session is renewed with the updated user.
+
 ```json
 {
   "user_id": 6,
@@ -147,11 +170,10 @@ Changes the password of the logged user. It is used to replace the temporary pas
   "passwordToChange": false
 }
 ```
+
 - **Errors:**
   - `400 Bad Request` — "The password must contain at least 6 characters." (missing, not a string, or too short)
   - `401 Unauthorized` — `UNAUTHORIZED` (no active session, or the user no longer exists)
-
-
 
 ## Slots
 
@@ -400,9 +422,7 @@ Closed slots can still be retrieved, but their reservations have been cancelled 
       "hasRequirements": false,
       "hasAllergy": false,
       "requirements": [],
-      "allocation": [
-        { "tableId": 1, "tableCode": "T1", "seats": 2 }
-      ]
+      "allocation": [{ "tableId": 1, "tableCode": "T1", "seats": 2 }]
     },
     {
       "reservationId": 9,
@@ -415,9 +435,7 @@ Closed slots can still be retrieved, but their reservations have been cancelled 
       "hasRequirements": false,
       "hasAllergy": false,
       "requirements": [],
-      "allocation": [
-        { "tableId": 1, "tableCode": "T1", "seats": 2 }
-      ]
+      "allocation": [{ "tableId": 1, "tableCode": "T1", "seats": 2 }]
     }
   ]
 }
@@ -428,7 +446,6 @@ Closed slots can still be retrieved, but their reservations have been cancelled 
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` — `FORBIDDEN`
   - `404 Not Found` — `SLOT_NOT_FOUND`
-
 
 ### GET `/api/slots/meals?date=YYYY-MM-DD`
 
@@ -447,7 +464,6 @@ Retrieves meal times and menus for open slots with at least one assigned table o
 - **Errors:**
   - `400 Bad Request` — `INVALID_DATE`
 
-
 ### GET `/api/slots/:slotId/menu`
 
 Retrieves meal times and menu for a specific open slot.
@@ -458,7 +474,6 @@ Retrieves meal times and menu for a specific open slot.
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT`
   - `404 Not Found` — `SLOT_NOT_FOUND` (the slot does not exist or is closed)
-
 
 ### GET `/api/slots/menus`
 
@@ -543,9 +558,9 @@ Example:
 
 ```json
 {
-    "startAt": "2026-12-20T12:30:00.000Z",
-    "endAt": "2026-12-20T13:30:00.000Z",
-    "tableIds": [1, 2, 4]
+  "startAt": "2026-12-20T12:30:00.000Z",
+  "endAt": "2026-12-20T13:30:00.000Z",
+  "tableIds": [1, 2, 4]
 }
 ```
 
@@ -674,7 +689,6 @@ Removes the menu of a slot that has not started yet.
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `409 Conflict` — `SLOT_CLOSED`
 
-
 ### PUT `/api/slots/:slotId/close`
 
 Closes a slot (e.g. water or electricity limitations at the hut) and cancels all its active reservations (`confirmed`, `waiting` and `offered`).
@@ -702,14 +716,15 @@ No new waiting list offers are generated for closed slots. Closed slots are excl
   - `404 Not Found` — `SLOT_NOT_FOUND`
   - `409 Conflict` — `SLOT_ALREADY_CLOSED`
 
-
 ### GET /api/slots/:slodId/affected-reservations
+
 Returns which reservations will be affected if the slot is closed. This is used by wardens to see the impact before proceeding with closure. Returns a list of reservation IDs and details that will be cancelled when the slot is closed.
 
 - **Authentication:** required (role `warden`)
 - **Path parameter:** `slotId`
 - **Request body:** none
 - **Response:** `200 OK`
+
 ```json
 {
   "slotId": 12,
@@ -735,11 +750,11 @@ Returns which reservations will be affected if the slot is closed. This is used 
   "message": "These are the reservations that will be affected if the slot is closed."
 }
 ```
+
 - **Errors:**
   - `400 Bad Request` — `INVALID_INPUT` (invalid `slotId`)
   - `401 Unauthorized` — `UNAUTHORIZED`
   - `403 Forbidden` - `FORBIDDEN`
-
 
 ## Reservations
 
@@ -768,7 +783,7 @@ An offer is valid for at most 6 hours and cannot remain valid beyond the beginni
   1. cancels all the `waiting` and `offered` reservations of the slots already started, releasing the offered seats. No email is sent and no new offer is created;
   2. cancels the expired offers (status `cancelled`, seats released);
   3. processes the waiting list of every future open slot with `waiting` reservations, so the released seats are offered to the next parties. This also covers seats freed by operations that do not process the waiting list themselves. Closed slots are excluded from waiting list processing.
-  After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
+     After the commit it sends the emails of the new offers. If the server was down, the first run handles everything that expired in the meantime.
 
 ### GET `/api/reservations`
 
@@ -800,9 +815,7 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
       { "id": 12, "peopleCount": 1, "description": "1 vegan, peanut allergy", "isAllergy": true },
       { "id": 13, "peopleCount": 2, "description": "2 vegetarians", "isAllergy": false }
     ],
-    "tableAllocation": [
-      { "tableId": 2, "tableCode": "T2", "allocatedSeats": 4 }
-    ],
+    "tableAllocation": [{ "tableId": 2, "tableCode": "T2", "allocatedSeats": 4 }],
     "offer": null
   },
   {
@@ -814,9 +827,7 @@ Retrieves all the reservations of the authenticated user, to choose the one to c
     "status": "offered",
     "createdAt": "2026-11-02T09:00:00.000Z",
     "requirements": [],
-    "tableAllocation": [
-      { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
-    ],
+    "tableAllocation": [{ "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }],
     "offer": {
       "offeredAt": "2026-11-03T08:00:00.000Z",
       "expiresAt": "2026-11-03T14:00:00.000Z"
@@ -844,6 +855,7 @@ Retrieves the full detail of a reservation (also of a guest, or a cancelled one)
   - `hiker` (`userId`, `isGuest`, `name`, `email`, `phone`, `notes`, `emergencyContact`). For a guest `userId` is `null`, `isGuest` is `true`, and `email`, `notes` and `emergencyContact` are `null`
   - `requirements` (an array of `id`, `peopleCount`, `description`, `isAllergy`)
   - `tableAllocation` (an array of `tableId`, `tableCode`, `allocatedSeats`; empty for waiting and cancelled reservations, temporarily reserved for offered reservations)
+
 ```json
 {
   "reservationId": 4,
@@ -913,7 +925,6 @@ Creates a confirmed reservation for the authenticated user.
 When `requirements` is included in the request, it is included in the response:
 
 ```json
-
 {
   "reservationId": 9,
   "slotId": 1,
@@ -939,7 +950,6 @@ When `requirements` is included in the request, it is included in the response:
     }
   ]
 }
-
 ```
 
 If `requirements` is omitted, the response does not include that field.
@@ -1026,12 +1036,8 @@ Accepts a pending waiting list offer. The seats are already temporarily allocate
   "slotId": 3,
   "partySize": 2,
   "status": "confirmed",
-  "requirements": [
-    { "id": 7, "peopleCount": 1, "description": "vegetarian", "isAllergy": false }
-  ],
-  "tableAllocation": [
-    { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
-  ]
+  "requirements": [{ "id": 7, "peopleCount": 1, "description": "vegetarian", "isAllergy": false }],
+  "tableAllocation": [{ "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }]
 }
 ```
 
@@ -1058,16 +1064,14 @@ The same endpoint described above for the hiker, with a different behavior when 
   - **registered hiker:** `userId` (positive integer, the user must have the role `hiker`)
   - **new hiker:** `name`, `email`, `phone` (non-empty strings) and optional `emergency_contact` and `notes` (strings). The hiker is registered in the same transaction of the reservation, with a random password that must be changed at the first login. If the reservation fails, the account is not created.
   - **guest (temporary hiker):** `name` (non-empty string) and optional `phone` (string). The guest has no account and cannot log in.
-  The form is chosen by the fields: `userId` first, then `email`, otherwise the guest.
-Registered hiker:
+    The form is chosen by the fields: `userId` first, then `email`, otherwise the guest.
+    Registered hiker:
 
 ```json
 {
   "slotId": 1,
   "partySize": 3,
-  "requirements": [
-    { "peopleCount": 1, "description": "peanut allergy", "isAllergy": true }
-  ],
+  "requirements": [{ "peopleCount": 1, "description": "peanut allergy", "isAllergy": true }],
   "hiker": { "userId": 3 }
 }
 ```
@@ -1101,6 +1105,7 @@ Guest:
 - **Response:** `201 Created` — the reservation, as for the hiker, plus:
   - `hiker` (`userId`, `name`, `email`, `phone`). For a guest `userId` and `email` are `null`, and `phone` is `null` if not given
   - `temporaryPassword` (only when a new hiker is registered). It is shown only in this response: the employee has to give it to the hiker, who is forced to change it at the first access (see `PUT /api/users/password`)
+
 ```json
 {
   "reservationId": 10,
@@ -1113,9 +1118,7 @@ Guest:
     "email": "mario@example.com",
     "phone": "3331234567"
   },
-  "tableAllocation": [
-    { "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }
-  ],
+  "tableAllocation": [{ "tableId": 4, "tableCode": "T4", "allocatedSeats": 2 }],
   "temporaryPassword": "q3F8xT1pZ0aB"
 }
 ```
@@ -1231,20 +1234,20 @@ People cannot be moved to other tables by hand: any change of `slotId` or `party
   - `slotId` or `partySize` changed: the whole party is seated again automatically (`NO_AVAILABILITY` if it does not fit).
   - `slotId` and `partySize` unchanged: the tables do not change.
 - **All the changes are atomic:** if something fails, nothing is changed.
+
 ```json
 {
   "slotId": 2,
   "partySize": 9,
   "requirements": {
-    "add": [
-      { "peopleCount": 1, "description": "celiac", "isAllergy": true }
-    ],
+    "add": [{ "peopleCount": 1, "description": "celiac", "isAllergy": true }],
     "remove": [3]
   }
 }
 ```
 
 - **Response:** `200 OK` — the full detail of the reservation, plus `overbookedTables` (always empty, since overbooking is not allowed):
+
 ```json
 {
   "reservationId": 4,
@@ -1264,9 +1267,7 @@ People cannot be moved to other tables by hand: any change of `slotId` or `party
     "notes": null,
     "emergencyContact": null
   },
-  "requirements": [
-    { "id": 14, "peopleCount": 1, "description": "celiac", "isAllergy": true }
-  ],
+  "requirements": [{ "id": 14, "peopleCount": 1, "description": "celiac", "isAllergy": true }],
   "tableAllocation": [
     { "tableId": 1, "tableCode": "T1", "allocatedSeats": 4 },
     { "tableId": 2, "tableCode": "T2", "allocatedSeats": 4 },
@@ -1322,7 +1323,6 @@ When a hiker cancels, a cancellation email is sent only if the previous status o
   - `403 Forbidden` — `FORBIDDEN` (a hiker cancelling a reservation that is not theirs, or an unauthorized role)
   - `404 Not Found` — `RESERVATION_NOT_FOUND`
   - `409 Conflict` — `RESERVATION_NOT_CANCELLABLE` (the reservation is already cancelled)
-  
 
 ## Hikes
 
@@ -1367,12 +1367,13 @@ Employee (and warden, for a hike without emergency details):
 ```
 
 For a **warden**, a hike with `hasEmergencyDetails` `true` has these additional fields:
-  - `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
-  - `hiker` also contains `email`, `notes` and `emergencyContact` (`notes` and `emergencyContact` are `null` if not defined)
-  - `alertNumber` (number of the last alert, `0` if no alert has been created yet)
-  - `lastAlertAt` (ISO 8601, UTC, `null` if no alert)
-  - `totalAlerts` (the number of alerts that are sent before the alerts stop)
-  - `alerts` (history of the alerts, the first one first, empty if none): each `{ alertNumber, createdAt, emailSentAt }`, where `emailSentAt` is `null` until the email to the wardens has been sent
+
+- `members` (array of the other people of the party given by the hiker, at most `partySize - 1`, each `{ name, phone }` with `phone` `null` if not given; empty if none was given)
+- `hiker` also contains `email`, `notes` and `emergencyContact` (`notes` and `emergencyContact` are `null` if not defined)
+- `alertNumber` (number of the last alert, `0` if no alert has been created yet)
+- `lastAlertAt` (ISO 8601, UTC, `null` if no alert)
+- `totalAlerts` (the number of alerts that are sent before the alerts stop)
+- `alerts` (history of the alerts, the first one first, empty if none): each `{ alertNumber, createdAt, emailSentAt }`, where `emailSentAt` is `null` until the email to the wardens has been sent
 
 ```json
 {
@@ -1403,7 +1404,11 @@ For a **warden**, a hike with `hasEmergencyDetails` `true` has these additional 
   "lastAlertAt": "2026-11-18T18:00:00.000Z",
   "totalAlerts": 5,
   "alerts": [
-    { "alertNumber": 1, "createdAt": "2026-11-18T17:00:00.000Z", "emailSentAt": "2026-11-18T17:00:01.000Z" },
+    {
+      "alertNumber": 1,
+      "createdAt": "2026-11-18T17:00:00.000Z",
+      "emailSentAt": "2026-11-18T17:00:01.000Z"
+    },
     { "alertNumber": 2, "createdAt": "2026-11-18T18:00:00.000Z", "emailSentAt": null }
   ]
 }
@@ -1414,6 +1419,7 @@ For a **warden**, a hike with `hasEmergencyDetails` `true` has these additional 
   - `403 Forbidden` — `FORBIDDEN` (the authenticated user is neither an employee nor a warden)
 
 ### GET `/api/hikes/missing`
+
 Lists the hikers considered missing: hikes still `scheduled` for which at least one alert has been raised. It feeds the pop-up shown to employees and wardens.
 Hikers are considered missing after 2 hours has passed from the scheduled arrival time.
 Every hour an alert and an email must be sent up until 6 hours after the scheduled arrival time. The alert is independent from the email. If the server goes down only the last alert is sent.
@@ -1426,6 +1432,7 @@ Everything is managed by a background job.
   - `alertNumber`: number of the last alert raised for the hike (1 to `totalAlerts`)
   - `lastAlertAt`: ISO date of the last alert
   - `totalAlerts`: total number of alerts (5)
+
 ```json
 [
   {
@@ -1460,6 +1467,7 @@ Everything is managed by a background job.
   - `403 Forbidden` — the user is not an employee or a warden
 
 ### GET `/api/hikes/returned`
+
 Lists the hikers considered missing (at least one alert raised) who confirmed the safe arrival in the last 24 hours, the latest return first. It feeds the pop-up that tells employees and wardens that the emergency is solved. With `MISSING_HIKE_TIME_SCALE=60` the 24 hours last 24 minutes.
 
 - **Authentication:** required, role `employee` (the warden can use it too).
@@ -1473,6 +1481,7 @@ Lists the hikers considered missing (at least one alert raised) who confirmed th
   - `403 Forbidden` — the user is not an employee or a warden
 
 ### GET `/api/hikes/late`
+
 Lists the hikes of the logged-in hiker whose expected return time has passed by more than 30 minutes and whose safe arrival has not been confirmed yet (status `scheduled`). It feeds the pop-up shown to the hiker: a hike leaves the list as soon as the hiker confirms the arrival (`PUT /api/hikes/:hikeId/confirm-arrival`).
 
 Besides the pop-up, a background job (the same one of the missing hikers alerts) emails the hiker once per hike, when the hike becomes late. If the email cannot be sent it is tried again at the next check. With `MISSING_HIKE_TIME_SCALE=60` the 30 minutes last 30 seconds.
@@ -1481,6 +1490,7 @@ Besides the pop-up, a background job (the same one of the missing hikers alerts)
 - **Request body / query:** none.
 
 - **Response:** `200 OK` — array of hikes, the latest expected return first (empty array if the hiker is not late). Each element has the same fields as `GET /api/hikes`.
+
 ```json
 [
   {
@@ -1503,6 +1513,7 @@ Besides the pop-up, a background job (the same one of the missing hikers alerts)
   - `403 Forbidden` — `FORBIDDEN` (the user is not a hiker)
 
 ### GET `/api/hikes/overdue`
+
 Lists the overdue hikes: as missing hikers in MH-24, those whose expected return time passed more than 2 hours ago and whose hiker has not confirmed the arrival (status `scheduled`), also those without any alert yet. The 2 hours are scaled by `MISSING_HIKE_TIME_SCALE`. It is the list from which the warden opens the details of a hike (`GET /api/hikes/:hikeId`).
 
 - **Authentication:** required, role `warden` (the employee cannot use it).
@@ -1518,6 +1529,7 @@ Lists the overdue hikes: as missing hikers in MH-24, those whose expected return
   - `alertNumber`: number of the last alert raised for the hike (`0` if no alert has been raised yet)
   - `lastAlertAt`: ISO date of the last alert (`null` if none)
   - `totalAlerts`: total number of alerts (5)
+
 ```json
 [
   {
@@ -1576,14 +1588,16 @@ Retrieves the predefined hikes, that a hiker can choose to fill in the destinati
   - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker)
 
 ### GET `/api/hikes/:hikeId`
+
 Gives the warden all the information of an overdue hike (route, party, emergency information, alert history) to pass on to the rescue services.
 
 - **Authentication:** required, role `warden`.
 - **Path parameter:** `hikeId` (positive integer)
 - **Response:** `200 OK` — the same fields as an element of `GET /api/hikes/active` (`route`, `passages`, `members`, `status`, `createdAt`, `isOverdue`, `hiker` with `email`, `notes` and `emergencyContact`), plus `alertNumber`, `lastAlertAt`, `totalAlerts` and:
   - `alerts`: history of the alerts raised for the hike, from the first to the last (empty if none), each with `alertNumber`, `createdAt` (ISO 8601, UTC) and `emailSentAt` (ISO 8601, UTC, `null` if the email to the warden has not been sent yet)
-  
+
   The emergency information are `hiker.phone`, `hiker.emergencyContact`, `hiker.notes` and the `name` and `phone` of each of the `members`.
+
 ```json
 {
   "hikeId": 4,
@@ -1612,7 +1626,11 @@ Gives the warden all the information of an overdue hike (route, party, emergency
   "lastAlertAt": "2026-11-24T23:40:47.670Z",
   "totalAlerts": 5,
   "alerts": [
-    { "alertNumber": 1, "createdAt": "2026-11-24T22:40:47.670Z", "emailSentAt": "2026-11-24T22:40:48.100Z" },
+    {
+      "alertNumber": 1,
+      "createdAt": "2026-11-24T22:40:47.670Z",
+      "emailSentAt": "2026-11-24T22:40:48.100Z"
+    },
     { "alertNumber": 2, "createdAt": "2026-11-24T23:40:47.670Z", "emailSentAt": null }
   ]
 }
@@ -1624,7 +1642,7 @@ Gives the warden all the information of an overdue hike (route, party, emergency
   - `403 Forbidden` — `FORBIDDEN` (the user is not a warden)
   - `404 Not Found` — `HIKE_NOT_FOUND`
   - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time passed less than 2 hours ago, or the hike is `returned` or `cancelled`)
-  
+
 ##### POST `/api/hikes`
 
 Registers a planned hike for the authenticated hiker.
@@ -1639,15 +1657,8 @@ Registers a planned hike for the authenticated hiker.
   "scheduledDeparture": "2026-11-26T08:00:00Z",
   "expectedArrival": "2026-11-26T17:00:00Z",
   "partySize": 3,
-  "passages": [
-    "Pian del Re",
-    "Colle delle Traversette",
-    "Rifugio Quintino Sella"
-  ],
-  "members": [
-    { "name": "Marco Rossi", "phone": "+393331111111" },
-    { "name": "Giulia Bianchi" }
-  ]
+  "passages": ["Pian del Re", "Colle delle Traversette", "Rifugio Quintino Sella"],
+  "members": [{ "name": "Marco Rossi", "phone": "+393331111111" }, { "name": "Giulia Bianchi" }]
 }
 ```
 
@@ -1662,11 +1673,7 @@ Registers a planned hike for the authenticated hiker.
   "scheduledDeparture": "2026-11-26T08:00:00.000Z",
   "expectedArrival": "2026-11-26T17:00:00.000Z",
   "partySize": 3,
-  "passages": [
-    "Pian del Re",
-    "Colle delle Traversette",
-    "Rifugio Quintino Sella"
-  ],
+  "passages": ["Pian del Re", "Colle delle Traversette", "Rifugio Quintino Sella"],
   "members": [
     { "name": "Marco Rossi", "phone": "+393331111111" },
     { "name": "Giulia Bianchi", "phone": null }
@@ -1724,10 +1731,7 @@ Replaces the party of a hike of the authenticated hiker: the party size and the 
 ```json
 {
   "partySize": 3,
-  "members": [
-    { "name": "Marco Rossi", "phone": "+393331111111" },
-    { "name": "Giulia Bianchi" }
-  ]
+  "members": [{ "name": "Marco Rossi", "phone": "+393331111111" }, { "name": "Giulia Bianchi" }]
 }
 ```
 

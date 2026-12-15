@@ -1,6 +1,6 @@
-import { useNavigate } from "react-router";
-import { BookingFlow } from "../components/BookingFlow";
-import { createReservation } from "../api/reservation_api";
+import { useNavigate } from 'react-router';
+import { BookingFlow } from '../components/BookingFlow';
+import { createReservation } from '../api/reservation_api';
 
 /**
  * Availability check and reservation for visitors and hikers.
@@ -19,9 +19,9 @@ export const ReservationPage = ({ loggedIn }) => {
         createReservation(slotId, partySize, requirements)
       }
       confirmation={{
-        message: "Your table reservation has been successfully created.",
-        primaryLabel: "Return to homepage",
-        onPrimary: () => navigate("/"),
+        message: 'Your table reservation has been successfully created.',
+        primaryLabel: 'Return to homepage',
+        onPrimary: () => navigate('/'),
       }}
     />
   );

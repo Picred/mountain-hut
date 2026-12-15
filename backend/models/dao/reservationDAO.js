@@ -9,42 +9,45 @@ import NotFoundError from '../errors/NotFoundError.js';
 import ConflictError from '../errors/ConflictError.js';
 import ForbiddenError from '../errors/ForbiddenError.js';
 
-
-export const validateRequirement = requirement => {
-    if (
-        !requirement ||
-        !Number.isInteger(requirement.peopleCount) ||
-        requirement.peopleCount <= 0 ||
-        typeof requirement.description !== 'string' ||
-        requirement.description.trim().length === 0 ||
-        typeof requirement.isAllergy !== 'boolean'
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+export const validateRequirement = (requirement) => {
+  if (
+    !requirement ||
+    !Number.isInteger(requirement.peopleCount) ||
+    requirement.peopleCount <= 0 ||
+    typeof requirement.description !== 'string' ||
+    requirement.description.trim().length === 0 ||
+    typeof requirement.isAllergy !== 'boolean'
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 };
 
 /**
  * Checks table availability for a given slot and party size.
- * 
+ *
  * The connection parameter defaults to the main database connection.
  * A dedicated connection can be passed when this function is called
  * inside a transaction, ensuring that all database operations use
  * the same connection.
  */
 export const checkAvailability = async (slotId, partySize, connection = db) => {
-    const slot = await dbGet(`
+  const slot = await dbGet(
+    `
         SELECT is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
-    `, [slotId], connection);
+    `,
+    [slotId],
+    connection,
+  );
 
-    if (!slot || !slot.isOpen) {
-        return {
-            available: false,
-            tableAllocation: []
-        };
-    }
-    const sql = `
+  if (!slot || !slot.isOpen) {
+    return {
+      available: false,
+      tableAllocation: [],
+    };
+  }
+  const sql = `
         SELECT
             st.slot_table_id AS slotTableId,
             t.table_id AS tableId,
@@ -64,25 +67,24 @@ export const checkAvailability = async (slotId, partySize, connection = db) => {
         ORDER BY t.table_id
     `;
 
-    const rows = await dbAll(sql, [slotId], connection);
+  const rows = await dbAll(sql, [slotId], connection);
 
-    const tables = rows
-        .map(row => ({
-            slotTableId: row.slotTableId,
-            tableId: row.tableId,
-            tableCode: row.tableCode,
-            freeSeats: row.totalSeats - row.occupiedSeats
-        }))
-        .filter(table => table.freeSeats > 0);
+  const tables = rows
+    .map((row) => ({
+      slotTableId: row.slotTableId,
+      tableId: row.tableId,
+      tableCode: row.tableCode,
+      freeSeats: row.totalSeats - row.occupiedSeats,
+    }))
+    .filter((table) => table.freeSeats > 0);
 
-    const allocation = findBestAllocation(tables, partySize);
+  const allocation = findBestAllocation(tables, partySize);
 
-    return {
-        available: allocation !== null,
-        tableAllocation: allocation ?? []
-    };
+  return {
+    available: allocation !== null,
+    tableAllocation: allocation ?? [],
+  };
 };
-
 
 /**
  * Finds the best table allocation for a given party size.
@@ -96,124 +98,113 @@ export const checkAvailability = async (slotId, partySize, connection = db) => {
  * or null if there are not enough available seats.
  */
 export const findBestAllocation = (tables, partySize) => {
-    if (!Number.isInteger(partySize) || partySize <= 0) {
-        return null;
+  if (!Number.isInteger(partySize) || partySize <= 0) {
+    return null;
+  }
+  // Store the best valid combination found so far.
+  let bestCombination = null;
+
+  /**
+   * Checks whether a candidate combination is better
+   * than the current best combination.
+   */
+  const isBetter = (candidate, currentBest) => {
+    // The first valid combination is always accepted.
+    if (currentBest === null) return true;
+
+    // Priority 1: use the fewest possible tables.
+    if (candidate.length !== currentBest.length) {
+      return candidate.length < currentBest.length;
     }
-    // Store the best valid combination found so far.
-    let bestCombination = null;
 
-    /**
-     * Checks whether a candidate combination is better
-     * than the current best combination.
-     */
-    const isBetter = (candidate, currentBest) => {
-        // The first valid combination is always accepted.
-        if (currentBest === null) return true;
+    // Calculate the total free seats in each combination.
+    const candidateSeats = candidate.reduce((sum, table) => sum + table.freeSeats, 0);
 
-        // Priority 1: use the fewest possible tables.
-        if (candidate.length !== currentBest.length) {
-            return candidate.length < currentBest.length;
-        }
+    const bestSeats = currentBest.reduce((sum, table) => sum + table.freeSeats, 0);
 
-        // Calculate the total free seats in each combination.
-        const candidateSeats = candidate.reduce(
-            (sum, table) => sum + table.freeSeats, 0
-        );
+    // Priority 2: minimize unused seats.
+    if (candidateSeats !== bestSeats) {
+      return candidateSeats < bestSeats;
+    }
 
-        const bestSeats = currentBest.reduce(
-            (sum, table) => sum + table.freeSeats, 0
-        );
+    // Priority 3: prefer smaller table IDs.
+    // Tables are already sorted by ID.
+    for (let i = 0; i < candidate.length; i++) {
+      if (candidate[i].tableId !== currentBest[i].tableId) {
+        return candidate[i].tableId < currentBest[i].tableId;
+      }
+    }
 
-        // Priority 2: minimize unused seats.
-        if (candidateSeats !== bestSeats) {
-            return candidateSeats < bestSeats;
-        }
+    // The candidate is not better than the current solution.
+    return false;
+  };
 
-        // Priority 3: prefer smaller table IDs.
-        // Tables are already sorted by ID.
-        for (let i = 0; i < candidate.length; i++) {
-            if (candidate[i].tableId !== currentBest[i].tableId) {
-                return candidate[i].tableId < currentBest[i].tableId;
-            }
-        }
+  /**
+   * Recursively explores table combinations.
+   *
+   * index: index of the next table to consider.
+   * selected: tables selected so far.
+   * totalSeats: total free seats in the selected tables.
+   */
+  const search = (index, selected, totalSeats) => {
+    // A valid combination has enough seats for the whole party.
+    if (totalSeats >= partySize) {
+      // Save it only if it improves the current best solution.
+      if (isBetter(selected, bestCombination)) {
+        bestCombination = [...selected];
+      }
+      // Adding more tables would not improve this combination.
+      return;
+    }
 
-        // The candidate is not better than the current solution.
-        return false;
-    };
+    // Stop if all tables have been considered.
+    if (index === sortedTables.length) return;
 
-    /**
-     * Recursively explores table combinations.
-     *
-     * index: index of the next table to consider.
-     * selected: tables selected so far.
-     * totalSeats: total free seats in the selected tables.
-     */
-    const search = (index, selected, totalSeats) => {
-        // A valid combination has enough seats for the whole party.
-        if (totalSeats >= partySize) {
-            // Save it only if it improves the current best solution.
-            if (isBetter(selected, bestCombination)) {
-                bestCombination = [...selected];
-            }
-            // Adding more tables would not improve this combination.
-            return;
-        }
+    // Stop if this branch cannot use fewer tables
+    // than the best solution already found.
+    if (bestCombination !== null && selected.length >= bestCombination.length) {
+      return;
+    }
 
-        // Stop if all tables have been considered.
-        if (index === sortedTables.length) return;
-
-        // Stop if this branch cannot use fewer tables
-        // than the best solution already found.
-        if (bestCombination !== null &&
-            selected.length >= bestCombination.length) {
-            return;
-        }
-
-        // Option 1: include the current table.
-        search(
-            index + 1,
-            [...selected, sortedTables[index]],
-            totalSeats + sortedTables[index].freeSeats
-        );
-
-        // Option 2: skip the current table.
-        search(index + 1, selected, totalSeats);
-    };
-
-    // Sort tables by ID without modifying the original array.
-    const sortedTables = [...tables].sort(
-        (a, b) => a.tableId - b.tableId
+    // Option 1: include the current table.
+    search(
+      index + 1,
+      [...selected, sortedTables[index]],
+      totalSeats + sortedTables[index].freeSeats,
     );
 
-    // Start searching with no tables selected and zero seats.
-    search(0, [], 0);
+    // Option 2: skip the current table.
+    search(index + 1, selected, totalSeats);
+  };
 
-    // No combination can accommodate the entire party.
-    if (bestCombination === null) return null;
+  // Sort tables by ID without modifying the original array.
+  const sortedTables = [...tables].sort((a, b) => a.tableId - b.tableId);
 
-    // Distribute guests across the selected tables.
-    let remainingGuests = partySize;
+  // Start searching with no tables selected and zero seats.
+  search(0, [], 0);
 
-    return bestCombination.map(table => {
-        // Assign only as many guests as the table can accommodate.
-        const allocatedSeats = Math.min(
-            table.freeSeats,
-            remainingGuests
-        );
+  // No combination can accommodate the entire party.
+  if (bestCombination === null) return null;
 
-        // Update the number of guests still to be assigned.
-        remainingGuests -= allocatedSeats;
+  // Distribute guests across the selected tables.
+  let remainingGuests = partySize;
 
-        // Return the allocation for this table.
-        return {
-            slotTableId: table.slotTableId,
-            tableId: table.tableId,
-            tableCode: table.tableCode,
-            allocatedSeats
-        };
-    });
+  return bestCombination.map((table) => {
+    // Assign only as many guests as the table can accommodate.
+    const allocatedSeats = Math.min(table.freeSeats, remainingGuests);
+
+    // Update the number of guests still to be assigned.
+    remainingGuests -= allocatedSeats;
+
+    // Return the allocation for this table.
+    return {
+      slotTableId: table.slotTableId,
+      tableId: table.tableId,
+      tableCode: table.tableCode,
+      allocatedSeats,
+    };
+  });
 };
-
 
 /**
  * Creates a confirmed reservation for the specified user.
@@ -239,144 +230,171 @@ export const findBestAllocation = (tables, partySize) => {
  * Validates an optional array of special requirements against partySize.
  */
 export const validateRequirementsList = (requirements, partySize) => {
-    if (requirements === undefined) return;
-    if (!Array.isArray(requirements)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (requirements === undefined) return;
+  if (!Array.isArray(requirements)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
-        validateRequirement(requirement);
-        return total + requirement.peopleCount;
-    }, 0);
+  const totalPeopleWithRequirements = requirements.reduce((total, requirement) => {
+    validateRequirement(requirement);
+    return total + requirement.peopleCount;
+  }, 0);
 
-    if (totalPeopleWithRequirements > partySize) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (totalPeopleWithRequirements > partySize) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 };
 
 /**
  * Fetches a slot inside an active transaction and throws NotFoundError if missing.
  */
 export const getSlotForBooking = async (slotId, connection) => {
-    const slot = await dbGet(`
+  const slot = await dbGet(
+    `
         SELECT
             slot_id AS slotId,
             strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
             is_open AS isOpen
         FROM slots
         WHERE slot_id = ?
-    `, [slotId], connection);
+    `,
+    [slotId],
+    connection,
+  );
 
-    if (!slot) {
-        throw new NotFoundError('SLOT_NOT_FOUND');
-    }
+  if (!slot) {
+    throw new NotFoundError('SLOT_NOT_FOUND');
+  }
 
-    return slot;
+  return slot;
 };
 
 export const makeReservation = async (slotId, userId, partySize, requirements, byEmployee) => {
-    const hikerCount = [userId, byEmployee?.newHiker, byEmployee?.guest]
-        .filter(hiker => hiker != null).length;
+  const hikerCount = [userId, byEmployee?.newHiker, byEmployee?.guest].filter(
+    (hiker) => hiker != null,
+  ).length;
 
-    if (!isId(slotId) ||
-        (userId != null && !isId(userId)) ||
-        (byEmployee ? !isId(byEmployee.employeeId) || hikerCount !== 1 : userId == null) ||
-        !Number.isInteger(partySize) || partySize <= 0) {
-        throw new BadRequestError('INVALID_INPUT');
+  if (
+    !isId(slotId) ||
+    (userId != null && !isId(userId)) ||
+    (byEmployee ? !isId(byEmployee.employeeId) || hikerCount !== 1 : userId == null) ||
+    !Number.isInteger(partySize) ||
+    partySize <= 0
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  validateRequirementsList(requirements, partySize);
+
+  // inTransaction opens a dedicated connection and acquires the write
+  // transaction (BEGIN IMMEDIATE) before availability is checked, so two
+  // concurrent reservations cannot both take the same free seats.
+  return inTransaction(async (connection) => {
+    // Check that the slot exists and starts in at least 2 hours.
+    // This check is performed inside the transaction.
+    const slot = await getSlotForBooking(slotId, connection);
+    if (!slot.isOpen) {
+      throw new ConflictError('SLOT_CLOSED');
     }
 
-    validateRequirementsList(requirements, partySize);
+    // Hikers book at least 2 hours before the slot, an employee until it starts
+    // (e.g. a party arriving at the hut shortly before the meal).
+    if (byEmployee ? slot.secondsUntilStart <= 0 : slot.secondsUntilStart < 7200) {
+      throw new ConflictError('BOOKING_TOO_LATE');
+    }
 
-    // inTransaction opens a dedicated connection and acquires the write
-    // transaction (BEGIN IMMEDIATE) before availability is checked, so two
-    // concurrent reservations cannot both take the same free seats.
-    return inTransaction(async connection => {
-        // Check that the slot exists and starts in at least 2 hours.
-        // This check is performed inside the transaction.
-        const slot = await getSlotForBooking(slotId, connection);
-        if (!slot.isOpen) {
-            throw new ConflictError('SLOT_CLOSED');
-        }
-
-        // Hikers book at least 2 hours before the slot, an employee until it starts
-        // (e.g. a party arriving at the hut shortly before the meal).
-        if (byEmployee ? slot.secondsUntilStart <= 0 : slot.secondsUntilStart < 7200) {
-            throw new ConflictError('BOOKING_TOO_LATE');
-        }
-
-        let hiker = null;
-        if (byEmployee && userId) {
-            hiker = await dbGet(`
+    let hiker = null;
+    if (byEmployee && userId) {
+      hiker = await dbGet(
+        `
                 SELECT user_id AS userId, name, email, phone
                 FROM users
                 WHERE user_id = ? AND role = 'hiker'
-            `, [userId], connection);
+            `,
+        [userId],
+        connection,
+      );
 
-            if (!hiker) {
-                throw new NotFoundError('HIKER_NOT_FOUND');
-            }
-        }
+      if (!hiker) {
+        throw new NotFoundError('HIKER_NOT_FOUND');
+      }
+    }
 
-        // An hiker cannot have more than one active booking for the same slot.
-        const existingReservation = userId && await dbGet(`
+    // An hiker cannot have more than one active booking for the same slot.
+    const existingReservation =
+      userId &&
+      (await dbGet(
+        `
             SELECT reservation_id
             FROM reservations
             WHERE user_id = ?
                 AND slot_id = ?
                 AND status IN ('confirmed', 'waiting', 'offered')
             LIMIT 1
-        `, [userId, slotId], connection);
+        `,
+        [userId, slotId],
+        connection,
+      ));
 
-        if (existingReservation) {
-            throw new ConflictError('ALREADY_BOOKED');
-        }
+    if (existingReservation) {
+      throw new ConflictError('ALREADY_BOOKED');
+    }
 
-        // Check availability using the SAME connection.
-        // Since the write transaction has already started, another
-        // connection cannot change the reserved seats before we
-        // finish creating this reservation.
-        const availability = await checkAvailability(
-            slotId,
-            partySize,
-            connection
-        );
+    // Check availability using the SAME connection.
+    // Since the write transaction has already started, another
+    // connection cannot change the reserved seats before we
+    // finish creating this reservation.
+    const availability = await checkAvailability(slotId, partySize, connection);
 
-        if (!availability.available) {
-            throw new ConflictError('NO_AVAILABILITY');
-        }
+    if (!availability.available) {
+      throw new ConflictError('NO_AVAILABILITY');
+    }
 
-        // The hiker registered by the employee is created in the same transaction:
-        // if the reservation fails, no account is left behind.
-        const newHiker = byEmployee?.newHiker;
-        if (newHiker) {
-            newHiker.email = normalizeEmail(newHiker.email);
-            const existingUser = await dbGet(
-                'SELECT user_id FROM users WHERE lower(email) = ?',
-                [newHiker.email],
-                connection
-            );
+    // The hiker registered by the employee is created in the same transaction:
+    // if the reservation fails, no account is left behind.
+    const newHiker = byEmployee?.newHiker;
+    if (newHiker) {
+      newHiker.email = normalizeEmail(newHiker.email);
+      const existingUser = await dbGet(
+        'SELECT user_id FROM users WHERE lower(email) = ?',
+        [newHiker.email],
+        connection,
+      );
 
-            if (existingUser) {
-                throw new ConflictError('EMAIL_ALREADY_USED');
-            }
+      if (existingUser) {
+        throw new ConflictError('EMAIL_ALREADY_USED');
+      }
 
-            const { lastID } = await dbRun(`
+      const { lastID } = await dbRun(
+        `
                 INSERT INTO users (name, email, phone, password_hash, salt, role, password_to_change, notes, emergency_contact)
                 VALUES (?, ?, ?, ?, ?, 'hiker', 1, ?, ?)
-            `, [newHiker.name, newHiker.email, newHiker.phone, newHiker.passwordHash, newHiker.salt, newHiker.userNotes, newHiker.emergencyContact], connection);
+            `,
+        [
+          newHiker.name,
+          newHiker.email,
+          newHiker.phone,
+          newHiker.passwordHash,
+          newHiker.salt,
+          newHiker.userNotes,
+          newHiker.emergencyContact,
+        ],
+        connection,
+      );
 
-            hiker = { userId: lastID, name: newHiker.name, email: newHiker.email, phone: newHiker.phone };
-        }
+      hiker = { userId: lastID, name: newHiker.name, email: newHiker.email, phone: newHiker.phone };
+    }
 
-        const guest = byEmployee?.guest;
-        if (guest) {
-            hiker = { userId: null, name: guest.name, email: null, phone: guest.phone };
-        }
+    const guest = byEmployee?.guest;
+    if (guest) {
+      hiker = { userId: null, name: guest.name, email: null, phone: guest.phone };
+    }
 
-        // Insert the reservation inside the transaction.
-        // The record will only be committed if all subsequent
-        // table allocations are inserted successfully.
-        const result = await dbRun(`
+    // Insert the reservation inside the transaction.
+    // The record will only be committed if all subsequent
+    // table allocations are inserted successfully.
+    const result = await dbRun(
+      `
             INSERT INTO reservations (
                 slot_id,
                 user_id,
@@ -388,20 +406,24 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
                 created_at
             )
             VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?)
-        `, [
-            slotId,
-            hiker ? hiker.userId : userId,
-            guest?.name ?? null,
-            guest?.phone ?? null,
-            byEmployee?.employeeId ?? userId,
-            partySize,
-            new Date().toISOString()
-        ], connection);
+        `,
+      [
+        slotId,
+        hiker ? hiker.userId : userId,
+        guest?.name ?? null,
+        guest?.phone ?? null,
+        byEmployee?.employeeId ?? userId,
+        partySize,
+        new Date().toISOString(),
+      ],
+      connection,
+    );
 
-        const reservationId = result.lastID;
+    const reservationId = result.lastID;
 
-        for (const requirement of requirements ?? []) {
-            await dbRun(`
+    for (const requirement of requirements ?? []) {
+      await dbRun(
+        `
                 INSERT INTO reservation_requirements (
                     reservation_id,
                     people_count,
@@ -409,93 +431,97 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
                     is_allergy
                 )
                 VALUES (?, ?, ?, ?)
-            `, [
-                reservationId,
-                requirement.peopleCount,
-                requirement.description.trim(),
-                requirement.isAllergy ? 1 : 0
-            ], connection);
-        }
+            `,
+        [
+          reservationId,
+          requirement.peopleCount,
+          requirement.description.trim(),
+          requirement.isAllergy ? 1 : 0,
+        ],
+        connection,
+      );
+    }
 
-        // Insert each table allocation using the same transaction.
-        // If any INSERT fails, the reservation and all previously
-        // inserted allocations will be rolled back together.
-        for (const table of availability.tableAllocation) {
-            await dbRun(`
+    // Insert each table allocation using the same transaction.
+    // If any INSERT fails, the reservation and all previously
+    // inserted allocations will be rolled back together.
+    for (const table of availability.tableAllocation) {
+      await dbRun(
+        `
                 INSERT INTO reservation_table (
                     reservation_id,
                     slot_table_id,
                     allocated_seats
                 )
                 VALUES (?, ?, ?)
-            `, [
-                reservationId,
-                table.slotTableId,
-                table.allocatedSeats
-            ], connection);
-        }
+            `,
+        [reservationId, table.slotTableId, table.allocatedSeats],
+        connection,
+      );
+    }
 
-        return {
-            reservationId,
-            slotId,
-            partySize,
-            status: 'confirmed',
-            ...(byEmployee ? { hiker } : {}),
-            ...(requirements === undefined ? {} : {
-                requirements: requirements.map(requirement => ({
-                    peopleCount: requirement.peopleCount,
-                    description: requirement.description.trim(),
-                    isAllergy: requirement.isAllergy
-                }))
-            }),
-            tableAllocation: availability.tableAllocation.map(table => ({
-                tableId: table.tableId,
-                tableCode: table.tableCode,
-                allocatedSeats: table.allocatedSeats
-            }))
-        };
-    });
+    return {
+      reservationId,
+      slotId,
+      partySize,
+      status: 'confirmed',
+      ...(byEmployee ? { hiker } : {}),
+      ...(requirements === undefined
+        ? {}
+        : {
+            requirements: requirements.map((requirement) => ({
+              peopleCount: requirement.peopleCount,
+              description: requirement.description.trim(),
+              isAllergy: requirement.isAllergy,
+            })),
+          }),
+      tableAllocation: availability.tableAllocation.map((table) => ({
+        tableId: table.tableId,
+        tableCode: table.tableCode,
+        allocatedSeats: table.allocatedSeats,
+      })),
+    };
+  });
 };
 
+export const validateRequirementOperations = (operations) => {
+  if (!operations || typeof operations !== 'object' || Array.isArray(operations)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
+  const add = operations.add ?? [];
+  const update = operations.update ?? [];
+  const remove = operations.remove ?? [];
 
-export const validateRequirementOperations = operations => {
-    if (!operations || typeof operations !== 'object' || Array.isArray(operations)) {
-        throw new BadRequestError('INVALID_INPUT');
+  if (!Array.isArray(add) || !Array.isArray(update) || !Array.isArray(remove)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
+
+  add.forEach(validateRequirement);
+
+  const updateIds = update.map((requirement) => {
+    if (!Number.isInteger(requirement?.id) || requirement.id <= 0) {
+      throw new BadRequestError('INVALID_INPUT');
     }
+    validateRequirement(requirement);
+    return requirement.id;
+  });
 
-    const add = operations.add ?? [];
-    const update = operations.update ?? [];
-    const remove = operations.remove ?? [];
+  if (
+    new Set(updateIds).size !== updateIds.length ||
+    remove.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(remove).size !== remove.length ||
+    updateIds.some((id) => remove.includes(id))
+  ) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    if (!Array.isArray(add) || !Array.isArray(update) || !Array.isArray(remove)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    add.forEach(validateRequirement);
-
-    const updateIds = update.map(requirement => {
-        if (!Number.isInteger(requirement?.id) || requirement.id <= 0) {
-            throw new BadRequestError('INVALID_INPUT');
-        }
-        validateRequirement(requirement);
-        return requirement.id;
-    });
-
-    if (
-        new Set(updateIds).size !== updateIds.length ||
-        remove.some(id => !Number.isInteger(id) || id <= 0) ||
-        new Set(remove).size !== remove.length ||
-        updateIds.some(id => remove.includes(id))
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
-
-    return { add, update, remove };
+  return { add, update, remove };
 };
 
 export const getUpdatedReservation = async (reservationId, connection) => {
-    const reservation = await dbGet(`
+  const reservation = await dbGet(
+    `
         SELECT
             reservation_id AS reservationId,
             slot_id AS slotId,
@@ -503,9 +529,13 @@ export const getUpdatedReservation = async (reservationId, connection) => {
             status
         FROM reservations
         WHERE reservation_id = ?
-    `, [reservationId], connection);
+    `,
+    [reservationId],
+    connection,
+  );
 
-    const requirements = await dbAll(`
+  const requirements = await dbAll(
+    `
         SELECT
             id,
             people_count AS peopleCount,
@@ -514,9 +544,13 @@ export const getUpdatedReservation = async (reservationId, connection) => {
         FROM reservation_requirements
         WHERE reservation_id = ?
         ORDER BY id
-    `, [reservationId], connection);
+    `,
+    [reservationId],
+    connection,
+  );
 
-    const allocation = await dbAll(`
+  const allocation = await dbAll(
+    `
         SELECT
             t.table_id AS tableId,
             t.table_code AS tableCode,
@@ -526,18 +560,21 @@ export const getUpdatedReservation = async (reservationId, connection) => {
         JOIN tables t ON t.table_id = st.table_id
         WHERE rt.reservation_id = ?
         ORDER BY t.table_id
-    `, [reservationId], connection);
+    `,
+    [reservationId],
+    connection,
+  );
 
-    return {
-        ...reservation,
-        requirements: requirements.map(requirement => ({
-            id: requirement.id,
-            peopleCount: requirement.peopleCount,
-            description: requirement.description,
-            isAllergy: requirement.isAllergy === 1
-        })),
-        tableAllocation: allocation
-    };
+  return {
+    ...reservation,
+    requirements: requirements.map((requirement) => ({
+      id: requirement.id,
+      peopleCount: requirement.peopleCount,
+      description: requirement.description,
+      isAllergy: requirement.isAllergy === 1,
+    })),
+    tableAllocation: allocation,
+  };
 };
 
 /**
@@ -547,22 +584,17 @@ export const getUpdatedReservation = async (reservationId, connection) => {
  * new one inside the same write transaction, preventing overbooking.
  */
 export const updateReservation = async (reservationId, userId, changes) => {
-    if (
-        !isId(reservationId) ||
-        !isId(userId) ||
-        !changes ||
-        typeof changes !== 'object'
-    ) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(reservationId) || !isId(userId) || !changes || typeof changes !== 'object') {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    const { slotId, partySize, requirements } = changes;
-    const requirementOperations = requirements === undefined
-        ? null
-        : validateRequirementOperations(requirements);
+  const { slotId, partySize, requirements } = changes;
+  const requirementOperations =
+    requirements === undefined ? null : validateRequirementOperations(requirements);
 
-    return inTransaction(async connection => {
-        const reservation = await dbGet(`
+  return inTransaction(async (connection) => {
+    const reservation = await dbGet(
+      `
                     SELECT
                         reservation_id AS reservationId,
                         reservations.slot_id AS slotId,
@@ -573,50 +605,58 @@ export const updateReservation = async (reservationId, userId, changes) => {
                     FROM reservations
                     JOIN slots ON slots.slot_id = reservations.slot_id
                     WHERE reservation_id = ?
-                `, [reservationId], connection);
+                `,
+      [reservationId],
+      connection,
+    );
 
-        if (!reservation) {
-            throw new NotFoundError('RESERVATION_NOT_FOUND');
-        }
+    if (!reservation) {
+      throw new NotFoundError('RESERVATION_NOT_FOUND');
+    }
 
-        if (reservation.userId !== userId) {
-            throw new ForbiddenError('FORBIDDEN');
-        }
+    if (reservation.userId !== userId) {
+      throw new ForbiddenError('FORBIDDEN');
+    }
 
-        if (reservation.status !== 'confirmed') {
-            throw new ConflictError('RESERVATION_NOT_EDITABLE');
-        }
+    if (reservation.status !== 'confirmed') {
+      throw new ConflictError('RESERVATION_NOT_EDITABLE');
+    }
 
-        // Changes are admitted until 48 hours before the booked slot starts.
-        if (reservation.secondsUntilStart < 48 * 60 * 60) {
-            throw new ConflictError('EDIT_WINDOW_EXPIRED');
-        }
+    // Changes are admitted until 48 hours before the booked slot starts.
+    if (reservation.secondsUntilStart < 48 * 60 * 60) {
+      throw new ConflictError('EDIT_WINDOW_EXPIRED');
+    }
 
-        const newSlotId = slotId ?? reservation.slotId;
-        const newPartySize = partySize ?? reservation.partySize;
+    const newSlotId = slotId ?? reservation.slotId;
+    const newPartySize = partySize ?? reservation.partySize;
 
-        const targetSlot = await dbGet(`
+    const targetSlot = await dbGet(
+      `
                     SELECT
                         slot_id AS slotId,
                         strftime('%s', start_at) - strftime('%s', 'now') AS secondsUntilStart,
                         is_open AS isOpen
                     FROM slots
                     WHERE slot_id = ?
-                `, [newSlotId], connection);
+                `,
+      [newSlotId],
+      connection,
+    );
 
-        if (!targetSlot) {
-            throw new NotFoundError('SLOT_NOT_FOUND');
-        }
+    if (!targetSlot) {
+      throw new NotFoundError('SLOT_NOT_FOUND');
+    }
 
-        if (!targetSlot.isOpen) {
-            throw new ConflictError('SLOT_CLOSED');
-        }
+    if (!targetSlot.isOpen) {
+      throw new ConflictError('SLOT_CLOSED');
+    }
 
-        if (targetSlot.secondsUntilStart < 7200) {
-            throw new ConflictError('BOOKING_TOO_LATE');
-        }
+    if (targetSlot.secondsUntilStart < 7200) {
+      throw new ConflictError('BOOKING_TOO_LATE');
+    }
 
-        const duplicate = await dbGet(`
+    const duplicate = await dbGet(
+      `
                     SELECT reservation_id
                     FROM reservations
                     WHERE user_id = ?
@@ -624,85 +664,105 @@ export const updateReservation = async (reservationId, userId, changes) => {
                         AND reservation_id <> ?
                         AND status IN ('confirmed', 'waiting', 'offered')
                     LIMIT 1
-                `, [userId, newSlotId, reservationId], connection);
+                `,
+      [userId, newSlotId, reservationId],
+      connection,
+    );
 
-        if (duplicate) {
-            throw new ConflictError('ALREADY_BOOKED');
-        }
+    if (duplicate) {
+      throw new ConflictError('ALREADY_BOOKED');
+    }
 
-        // Without requirement changes, the saved requirements must still fit in the new party.
-        if (!requirementOperations && newPartySize < reservation.partySize) {
-            const covered = await dbGet(`
+    // Without requirement changes, the saved requirements must still fit in the new party.
+    if (!requirementOperations && newPartySize < reservation.partySize) {
+      const covered = await dbGet(
+        `
                         SELECT COALESCE(SUM(people_count), 0) AS people
                         FROM reservation_requirements
                         WHERE reservation_id = ?
-                    `, [reservationId], connection);
+                    `,
+        [reservationId],
+        connection,
+      );
 
-            if (covered.people > newPartySize) {
-                throw new BadRequestError('INVALID_INPUT');
-            }
-        }
+      if (covered.people > newPartySize) {
+        throw new BadRequestError('INVALID_INPUT');
+      }
+    }
 
-        if (requirementOperations) {
-            const existingRequirements = await dbAll(`
+    if (requirementOperations) {
+      const existingRequirements = await dbAll(
+        `
                         SELECT id, people_count AS peopleCount, description, is_allergy AS isAllergy
                         FROM reservation_requirements
                         WHERE reservation_id = ?
-                    `, [reservationId], connection);
-            const existingIds = new Set(existingRequirements.map(requirement => requirement.id));
+                    `,
+        [reservationId],
+        connection,
+      );
+      const existingIds = new Set(existingRequirements.map((requirement) => requirement.id));
 
-            if (
-                requirementOperations.update.some(requirement => !existingIds.has(requirement.id)) ||
-                requirementOperations.remove.some(id => !existingIds.has(id))
-            ) {
-                throw new NotFoundError('REQUIREMENT_NOT_FOUND');
+      if (
+        requirementOperations.update.some((requirement) => !existingIds.has(requirement.id)) ||
+        requirementOperations.remove.some((id) => !existingIds.has(id))
+      ) {
+        throw new NotFoundError('REQUIREMENT_NOT_FOUND');
+      }
+
+      const resultingRequirements = existingRequirements
+        .filter((requirement) => !requirementOperations.remove.includes(requirement.id))
+        .map((requirement) => {
+          const update = requirementOperations.update.find(
+            (candidate) => candidate.id === requirement.id,
+          );
+          return (
+            update ?? {
+              ...requirement,
+              isAllergy: requirement.isAllergy === 1,
             }
+          );
+        })
+        .concat(requirementOperations.add);
 
-            const resultingRequirements = existingRequirements
-                .filter(requirement => !requirementOperations.remove.includes(requirement.id))
-                .map(requirement => {
-                    const update = requirementOperations.update.find(
-                        candidate => candidate.id === requirement.id
-                    );
-                    return update ?? {
-                        ...requirement,
-                        isAllergy: requirement.isAllergy === 1
-                    };
-                })
-                .concat(requirementOperations.add);
+      if (
+        resultingRequirements.reduce((total, requirement) => total + requirement.peopleCount, 0) >
+        newPartySize
+      ) {
+        throw new BadRequestError('INVALID_INPUT');
+      }
 
-            if (
-                resultingRequirements.reduce(
-                    (total, requirement) => total + requirement.peopleCount,
-                    0
-                ) > newPartySize
-            ) {
-                throw new BadRequestError('INVALID_INPUT');
-            }
-
-            for (const requirement of requirementOperations.update) {
-                await dbRun(`
+      for (const requirement of requirementOperations.update) {
+        await dbRun(
+          `
                             UPDATE reservation_requirements
                             SET people_count = ?, description = ?, is_allergy = ?
                             WHERE id = ? AND reservation_id = ?
-                        `, [
-                    requirement.peopleCount,
-                    requirement.description.trim(),
-                    requirement.isAllergy ? 1 : 0,
-                    requirement.id,
-                    reservationId
-                ], connection);
-            }
+                        `,
+          [
+            requirement.peopleCount,
+            requirement.description.trim(),
+            requirement.isAllergy ? 1 : 0,
+            requirement.id,
+            reservationId,
+          ],
+          connection,
+        );
+      }
 
-            for (const id of requirementOperations.remove) {
-                await dbRun(`
+      for (const id of requirementOperations.remove) {
+        await dbRun(
+          `
                             DELETE FROM reservation_requirements
                             WHERE id = ? AND reservation_id = ?
-                        `, [id, reservationId], connection);
-            }
+                        `,
+          [id, reservationId],
+          connection,
+        );
+      }
 
-            for (const requirement of requirementOperations.add) {
-                await dbRun(`
+      for (const requirement of requirementOperations.add) {
+        await dbRun(
+          `
                             INSERT INTO reservation_requirements (
                                 reservation_id,
                                 people_count,
@@ -710,70 +770,69 @@ export const updateReservation = async (reservationId, userId, changes) => {
                                 is_allergy
                             )
                             VALUES (?, ?, ?, ?)
-                        `, [
-                    reservationId,
-                    requirement.peopleCount,
-                    requirement.description.trim(),
-                    requirement.isAllergy ? 1 : 0
-                ], connection);
-            }
-        }
+                        `,
+          [
+            reservationId,
+            requirement.peopleCount,
+            requirement.description.trim(),
+            requirement.isAllergy ? 1 : 0,
+          ],
+          connection,
+        );
+      }
+    }
 
-        const allocationMustChange =
-            newSlotId !== reservation.slotId ||
-            newPartySize !== reservation.partySize;
+    const allocationMustChange =
+      newSlotId !== reservation.slotId || newPartySize !== reservation.partySize;
 
-        let allocation;
-        if (allocationMustChange) {
-            await dbRun(
-                'DELETE FROM reservation_table WHERE reservation_id = ?',
-                [reservationId],
-                connection
-            );
+    let allocation;
+    if (allocationMustChange) {
+      await dbRun(
+        'DELETE FROM reservation_table WHERE reservation_id = ?',
+        [reservationId],
+        connection,
+      );
 
-            allocation = await checkAvailability(
-                newSlotId,
-                newPartySize,
-                connection
-            );
+      allocation = await checkAvailability(newSlotId, newPartySize, connection);
 
-            if (!allocation.available) {
-                throw new ConflictError('NO_AVAILABILITY');
-            }
+      if (!allocation.available) {
+        throw new ConflictError('NO_AVAILABILITY');
+      }
 
-            for (const table of allocation.tableAllocation) {
-                await dbRun(`
+      for (const table of allocation.tableAllocation) {
+        await dbRun(
+          `
                             INSERT INTO reservation_table (
                                 reservation_id,
                                 slot_table_id,
                                 allocated_seats
                             )
                             VALUES (?, ?, ?)
-                        `, [
-                    reservationId,
-                    table.slotTableId,
-                    table.allocatedSeats
-                ], connection);
-            }
-        }
+                        `,
+          [reservationId, table.slotTableId, table.allocatedSeats],
+          connection,
+        );
+      }
+    }
 
-        await dbRun(`
+    await dbRun(
+      `
                     UPDATE reservations
                     SET slot_id = ?, party_size = ?
                     WHERE reservation_id = ?
-                `, [newSlotId, newPartySize, reservationId], connection);
+                `,
+      [newSlotId, newPartySize, reservationId],
+      connection,
+    );
 
-        // Process the waiting list if the modification released seats
-        // in the original slot.
-        if (
-            newSlotId !== reservation.slotId ||
-            newPartySize < reservation.partySize
-        ) {
-            await processWaitingList(reservation.slotId, connection);
-        }
+    // Process the waiting list if the modification released seats
+    // in the original slot.
+    if (newSlotId !== reservation.slotId || newPartySize < reservation.partySize) {
+      await processWaitingList(reservation.slotId, connection);
+    }
 
-        return getUpdatedReservation(reservationId, connection);
-    });
+    return getUpdatedReservation(reservationId, connection);
+  });
 };
 
 /**
@@ -788,13 +847,14 @@ export const updateReservation = async (reservationId, userId, changes) => {
  * All operations are performed in a single transaction.
  */
 export const cancelReservation = async (reservationId, userId, isWarden = false) => {
-    if (!isId(reservationId) || !isId(userId)) {
-        throw new BadRequestError('INVALID_INPUT');
-    }
+  if (!isId(reservationId) || !isId(userId)) {
+    throw new BadRequestError('INVALID_INPUT');
+  }
 
-    return inTransaction(async connection => {
-        // Find the reservation.
-        const reservation = await dbGet(`
+  return inTransaction(async (connection) => {
+    // Find the reservation.
+    const reservation = await dbGet(
+      `
             SELECT
                 r.reservation_id AS reservationId,
                 r.slot_id AS slotId,
@@ -804,44 +864,55 @@ export const cancelReservation = async (reservationId, userId, isWarden = false)
             FROM reservations r
             JOIN slots s ON s.slot_id = r.slot_id
             WHERE r.reservation_id = ?
-        `, [reservationId], connection);
+        `,
+      [reservationId],
+      connection,
+    );
 
-        if (!reservation) {
-            throw new NotFoundError('RESERVATION_NOT_FOUND');
-        }
+    if (!reservation) {
+      throw new NotFoundError('RESERVATION_NOT_FOUND');
+    }
 
-        // Only the owner or a warden can cancel the reservation.
-        if (!isWarden && reservation.userId !== userId) {
-            throw new ForbiddenError('FORBIDDEN');
-        }
+    // Only the owner or a warden can cancel the reservation.
+    if (!isWarden && reservation.userId !== userId) {
+      throw new ForbiddenError('FORBIDDEN');
+    }
 
-        // Only active reservations and pending offers can be cancelled.
-        if (!['confirmed', 'waiting', 'offered'].includes(reservation.status)) {
-            throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
-        }
+    // Only active reservations and pending offers can be cancelled.
+    if (!['confirmed', 'waiting', 'offered'].includes(reservation.status)) {
+      throw new ConflictError('RESERVATION_NOT_CANCELLABLE');
+    }
 
-        // Release all tables allocated to the reservation.
-        await dbRun(`
+    // Release all tables allocated to the reservation.
+    await dbRun(
+      `
             DELETE FROM reservation_table
             WHERE reservation_id = ?
-        `, [reservationId], connection);
+        `,
+      [reservationId],
+      connection,
+    );
 
-        // Keep the reservation in the database as cancelled.
-        await dbRun(`
+    // Keep the reservation in the database as cancelled.
+    await dbRun(
+      `
             UPDATE reservations
             SET status = 'cancelled'
             WHERE reservation_id = ?
-        `, [reservationId], connection);
+        `,
+      [reservationId],
+      connection,
+    );
 
-        // Process the waiting list if the cancellation released seats.
-        if (['confirmed', 'offered'].includes(reservation.status)) {
-            await processWaitingList(reservation.slotId, connection);
-        }
+    // Process the waiting list if the cancellation released seats.
+    if (['confirmed', 'offered'].includes(reservation.status)) {
+      await processWaitingList(reservation.slotId, connection);
+    }
 
-        return {
-            reservationId,
-            status: 'cancelled',
-            previousStatus: reservation.status
-        };
-    });
+    return {
+      reservationId,
+      status: 'cancelled',
+      previousStatus: reservation.status,
+    };
+  });
 };
