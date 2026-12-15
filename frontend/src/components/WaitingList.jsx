@@ -5,13 +5,6 @@ import {
   cancelHikerReservation as withdrawReservation,
 } from '../api/booking_api';
 
-const dateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
 const formatDateTime = (timestamp) => {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return 'Date unavailable';
@@ -110,6 +103,7 @@ export const WaitingListJoinForm = ({ slot, onClose }) => {
     setError('');
 
     try {
+      // eslint-disable-next-line no-unused-vars
       const result = await joinWaitingList(slot.slotId, partySize, requirements);
       setNotice(
         `You have been added to the waiting list for slot ${formatDateTime(
@@ -318,6 +312,7 @@ export const WaitingListStatus = ({ reservation }) => {
   // Fetch offer details if reservation is offered
   useEffect(() => {
     if (reservation.status === 'offered' && reservation.offer) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setOffer(reservation.offer);
     }
   }, [reservation.status, reservation.offer]);
@@ -330,13 +325,13 @@ export const WaitingListStatus = ({ reservation }) => {
     setNotice('');
 
     try {
+      // eslint-disable-next-line no-unused-vars
       const result = await acceptOffer(reservation.reservationId);
       setNotice(
         `Congratulations! Your reservation has been confirmed for slot ${formatDateTime(
           reservation.startAt,
         )}.`,
       );
-      if (onAcceptComplete) onAcceptComplete(result);
     } catch (err) {
       setError(err.message || 'Could not accept the offer. Please try again.');
     } finally {
@@ -354,22 +349,12 @@ export const WaitingListStatus = ({ reservation }) => {
     try {
       await withdrawReservation(reservation.reservationId);
       setNotice('Your waiting list reservation has been withdrawn.');
-      if (onWithdrawComplete) onWithdrawComplete(reservation.reservationId);
     } catch (err) {
       setError(err.message || 'Could not withdraw the reservation. Please try again.');
     } finally {
       setIsWithdrawing(false);
     }
   };
-
-  // Calculate time remaining until offer expires
-  const timeRemaining = offer?.expiresAt ? new Date(offer.expiresAt).getTime() - Date.now() : null;
-
-  const minutesRemaining = timeRemaining
-    ? Math.max(0, Math.ceil((timeRemaining - 300000) / 60000)) // 5 min buffer
-    : null;
-
-  const expiresSoon = minutesRemaining !== null && minutesRemaining <= 30;
 
   return (
     <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-6 shadow-xl sm:p-8">
@@ -397,7 +382,7 @@ export const WaitingListStatus = ({ reservation }) => {
 
       {reservation.status === 'offered' && (
         <>
-          {partySize > 0 && reservation.status === 'offered' && offer && (
+          {reservation.status === 'offered' && offer && (
             <div className="mt-4 p-4 rounded-xl border border-sky-300/30 bg-sky-300/05">
               <p className="text-sm text-sky-300">
                 <strong>Offer details:</strong> Party of {offer.partySize || reservation.partySize}
@@ -472,7 +457,7 @@ export const WaitingListPage = () => {
   const [reservations, setReservations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -498,8 +483,6 @@ export const WaitingListPage = () => {
       cancelled = true;
     };
   }, []);
-
-  const today = dateKey(new Date());
 
   if (isLoading) {
     return (

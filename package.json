@@ -12,7 +12,7 @@
     "test:e2e": "playwright test",
     "test:all": "vitest run && playwright test",
     "lint": "npm run lint:root && npm run lint:frontend",
-    "lint:root": "eslint backend tests",
+    "lint:root": "eslint .",
     "lint:frontend": "npm --prefix frontend run lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

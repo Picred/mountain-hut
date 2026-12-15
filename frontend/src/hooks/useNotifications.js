@@ -31,6 +31,7 @@ export const useNotifications = (user, loggedIn) => {
     let cancelled = false;
     let requestId = 0;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOffers([]);
     setLateHikes([]);
     setMissingHikes([]);

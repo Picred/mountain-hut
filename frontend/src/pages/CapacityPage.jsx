@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import capacityAPI from '../api/capacity_api';
 import Calendar from '../components/Calendar';

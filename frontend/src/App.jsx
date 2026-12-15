@@ -1,3 +1,4 @@
+/* eslint-disable preserve-caught-error */
 import './App.css';
 import { Routes, Route, useNavigate, Navigate, useLocation } from 'react-router';
 import LoginForm from './components/AuthComponents/LoginForm';

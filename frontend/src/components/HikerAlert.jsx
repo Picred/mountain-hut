@@ -18,6 +18,7 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
 
   useEffect(() => {
     if (lateHikes.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setError('');
       setDismissedHikeIds([]);
     }

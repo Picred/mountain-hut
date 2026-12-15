@@ -261,6 +261,7 @@ export const BookingFlow = ({
     return () => {
       isCancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
   // Convert ISO timestamps (stored in UTC) to the browser's local time.

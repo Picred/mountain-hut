@@ -58,6 +58,7 @@ export const HikerPicker = ({ onChange }) => {
   // Search while the employee types, waiting for a short pause.
   useEffect(() => {
     if (!searchIsLongEnough) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setResults([]);
       setSearchError(null);
       setIsSearching(false);

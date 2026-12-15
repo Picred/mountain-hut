@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { dateKey, formatTime } from '../utils/dates';
+import { formatTime } from '../utils/dates';
 
 // Shared slot rendering component used by both OccupancyPage and CapacityPage.
 // Accepts slot data and callbacks to render a consistent slot article.
@@ -12,7 +11,6 @@ import { dateKey, formatTime } from '../utils/dates';
 const SharedSlotRow = ({
   slot,
   onToggle,
-  isWarden,
   selectedSlotId,
   onSelect,
   summaryContent,
@@ -21,7 +19,6 @@ const SharedSlotRow = ({
   const isClosed = slot.isOpen === false;
   const tables = slot.tables ?? [];
   const hasTables = tables.length > 0;
-  const temporarilyReserved = slot.temporarilyReservedSeats ?? 0;
 
   return (
     <article

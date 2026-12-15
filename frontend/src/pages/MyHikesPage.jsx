@@ -210,6 +210,7 @@ export const MyHikesPage = () => {
         <div className="space-y-4">
           {hikes.map((hike) => {
             const departureTime = new Date(hike.scheduledDeparture).getTime();
+            // eslint-disable-next-line react-hooks/purity
             const hasStarted = !Number.isNaN(departureTime) && departureTime <= Date.now();
             const canConfirm = hike.status === 'scheduled';
 

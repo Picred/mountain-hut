@@ -4,7 +4,6 @@ import { inTransaction } from '../../utils/transactionQueue.js';
 import { isId } from '../../utils/validator.js';
 import {
   checkAvailability,
-  validateRequirement,
   validateRequirementsList,
   getSlotForBooking,
   getUpdatedReservation,

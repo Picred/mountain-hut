@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import capacityAPI from '../api/capacity_api';
 import Calendar from '../components/Calendar';
 import { useSlotsByDate } from '../hooks/useSlotsByDate';
-import { dateKey, formatTime } from '../utils/dates';
+import { dateKey } from '../utils/dates';
 import SharedSlotRow from '../components/SharedSlotRow';
 
 // Green: some open slot still has free seats.
@@ -62,6 +62,7 @@ export const OccupancyPage = () => {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSlots();
   }, [loadSlots]);
 

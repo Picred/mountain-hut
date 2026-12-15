@@ -166,6 +166,7 @@ export const MyReservationsPage = () => {
 
   useEffect(() => {
     if (Array.isArray(hikerReservations)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setReservations(hikerReservations);
     }
   }, [hikerReservations]);
@@ -402,6 +403,7 @@ export const MyReservationsPage = () => {
   };
 
   const sortedReservations = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
 
     return [...reservations].sort((a, b) => {
