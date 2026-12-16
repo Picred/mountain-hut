@@ -138,7 +138,7 @@ describe('emailService with SMTP credentials', () => {
     await send(sampleEmail);
 
     expect(createTransport).toHaveBeenCalledWith(
-      expect.objectContaining({ host: 'smtp.example.com', port: 587, secure: false }),
+      expect.objectContaining({ host: 'smtp.example.com', port: 587, secure: true }),
     );
   });
 
