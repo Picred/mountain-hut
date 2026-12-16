@@ -251,10 +251,24 @@ export const CloseSlotModal = ({ slot, onClose, onClosed }) => {
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="btn btn-sm btn-ghost text-slate-400 hover:text-white"
+              className="mh-btn mh-btn-secondary shrink-0"
+              style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
               aria-label="Close modal"
             >
-              ✕
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m18 6-12 12M6 6l12 12" />
+              </svg>
             </button>
           )}
         </div>
@@ -289,8 +303,23 @@ export const CloseSlotModal = ({ slot, onClose, onClosed }) => {
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="btn btn-sm mt-3 border-white/15 bg-white/5 text-white hover:bg-white/10"
+                  className="mh-btn mh-btn-secondary mt-3"
                 >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 7v5h-5M4 17v-5h5" />
+                    <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
+                  </svg>
                   Retry
                 </button>
               </div>
@@ -339,12 +368,21 @@ export const CloseSlotModal = ({ slot, onClose, onClosed }) => {
           <div className="flex items-center justify-end gap-2">
             {isClosed ? (
               // type="button" and a key: it must not reuse (and submit with) the confirm button.
-              <button
-                key="done"
-                type="button"
-                onClick={onClose}
-                className="btn btn-sm border-emerald-400 bg-emerald-400 font-semibold text-slate-950 hover:bg-emerald-300"
-              >
+              <button key="done" type="button" onClick={onClose} className="mh-btn mh-btn-success">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
                 Done
               </button>
             ) : (
@@ -353,16 +391,37 @@ export const CloseSlotModal = ({ slot, onClose, onClosed }) => {
                   type="button"
                   onClick={onClose}
                   disabled={isSubmitting}
-                  className="btn btn-sm border-white/15 bg-white/5 text-white hover:bg-white/10"
+                  className="mh-btn mh-btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || reservations === null}
-                  className="btn btn-sm border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
+                  className="mh-btn mh-btn-danger"
                 >
-                  {isSubmitting ? 'Closing...' : 'Close slot'}
+                  {isSubmitting ? (
+                    'Closing...'
+                  ) : (
+                    <>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                      Close slot
+                    </>
+                  )}
                 </button>
               </>
             )}

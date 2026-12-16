@@ -36,6 +36,7 @@ export const EmployeeReservationPage = () => {
       confirmation={{
         message: 'The reservation has been created.',
         primaryLabel: 'New reservation',
+        primaryIcon: 'calendar-plus',
         onPrimary: startNewReservation,
       }}
     />

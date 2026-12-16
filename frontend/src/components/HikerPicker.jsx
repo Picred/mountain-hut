@@ -139,12 +139,37 @@ export const HikerPicker = ({ onChange }) => {
               key={id}
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                tab === id
-                  ? 'border-sky-300 bg-sky-300/10 text-sky-200'
-                  : 'border-white/10 bg-[#090f19] text-slate-300 hover:border-sky-300/40 hover:bg-white/5'
-              }`}
+              className={`mh-btn ${tab === id ? 'mh-btn-primary' : 'mh-btn-secondary'}`}
             >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {id === 'existing' ? (
+                  <>
+                    <circle cx="10" cy="7" r="4" />
+                    <path d="M2 21v-2a7 7 0 0 1 10-6" />
+                    <circle cx="17" cy="17" r="3" />
+                    <path d="m19.5 19.5 2.5 2.5" />
+                  </>
+                ) : id === 'new' ? (
+                  <>
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <path d="M19 8v6M16 11h6" />
+                  </>
+                ) : (
+                  <path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z" />
+                )}
+              </svg>
               {label}
             </button>
           ))}

@@ -158,12 +158,13 @@ export default function CopyWeeklySchedule({ onClose, onSuccess }) {
             onClick={onClose}
             disabled={isCopying}
             aria-label="Close modal"
-            className="cursor-pointer flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+            className="mh-btn mh-btn-secondary shrink-0"
+            style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -353,7 +354,7 @@ export default function CopyWeeklySchedule({ onClose, onSuccess }) {
             type="button"
             onClick={onClose}
             disabled={isCopying}
-            className="cursor-pointer rounded-xl border border-white/20 px-5 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="mh-btn mh-btn-secondary"
           >
             Cancel
           </button>
@@ -362,9 +363,30 @@ export default function CopyWeeklySchedule({ onClose, onSuccess }) {
             type="button"
             onClick={handleCopySchedule}
             disabled={!sourceWeekStart || !destinationWeekStart || isSameWeek || isCopying}
-            className="cursor-pointer rounded-xl border border-sky-300 bg-sky-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:border-sky-400 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="mh-btn mh-btn-success"
           >
-            {isCopying ? 'Copying...' : 'Copy Schedule'}
+            {isCopying ? (
+              'Copying...'
+            ) : (
+              <>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="8" y="8" width="12" height="12" rx="2" />
+                  <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                </svg>
+                Copy Schedule
+              </>
+            )}
           </button>
         </div>
       </div>

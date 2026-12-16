@@ -488,7 +488,7 @@ export const MyReservationsPage = () => {
           >
             <p>{loadError}</p>
             <button
-              className="mt-3 underline"
+              className="mh-btn mh-btn-secondary mt-3"
               type="button"
               onClick={() => {
                 setIsLoading(true);
@@ -497,6 +497,21 @@ export const MyReservationsPage = () => {
                   .finally(() => setIsLoading(false));
               }}
             >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 7v5h-5M4 17v-5h5" />
+                <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
+              </svg>
               Try again
             </button>
           </div>
@@ -589,18 +604,37 @@ export const MyReservationsPage = () => {
                         <button
                           type="button"
                           disabled={acceptingOfferId === reservation.reservationId}
-                          className="btn btn-sm gap-2 border-emerald-400 bg-emerald-400 text-slate-950 hover:border-emerald-300 hover:bg-emerald-300 disabled:opacity-50"
+                          className="mh-btn mh-btn-success mh-btn-sm"
                           onClick={() => handleAcceptOffer(reservation.reservationId)}
                         >
-                          {acceptingOfferId === reservation.reservationId
-                            ? 'Accepting...'
-                            : 'Accept offer'}
+                          {acceptingOfferId === reservation.reservationId ? (
+                            'Accepting...'
+                          ) : (
+                            <>
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="m9 12 2 2 4-4" />
+                              </svg>
+                              Accept offer
+                            </>
+                          )}
                         </button>
                       )}
                       {editable && (
                         <button
                           type="button"
-                          className="btn btn-sm gap-2 border-sky-300 bg-sky-300 text-slate-950 hover:border-sky-200 hover:bg-sky-200"
+                          className="mh-btn mh-btn-primary mh-btn-sm"
                           onClick={() => openEditor(reservation)}
                         >
                           <svg
@@ -625,7 +659,7 @@ export const MyReservationsPage = () => {
                       {isCancellable(reservation) && (
                         <button
                           type="button"
-                          className="btn btn-sm gap-2 border-red-400 bg-red-400 text-slate-950 hover:border-red-300 hover:bg-red-300"
+                          className="mh-btn mh-btn-danger mh-btn-sm"
                           onClick={() => openCancelDialog(reservation)}
                         >
                           <svg
@@ -731,7 +765,7 @@ export const MyReservationsPage = () => {
               <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
                 <button
                   type="button"
-                  className="btn border border-white/20 bg-white/10 text-white hover:border-white/40 hover:bg-white/20"
+                  className="mh-btn mh-btn-secondary"
                   onClick={closeCancelDialog}
                   disabled={isCancelling}
                 >
@@ -740,11 +774,31 @@ export const MyReservationsPage = () => {
 
                 <button
                   type="button"
-                  className="btn border-red-400 bg-red-400 text-slate-950 hover:border-red-300 hover:bg-red-300"
+                  className="mh-btn mh-btn-danger"
                   onClick={confirmCancellation}
                   disabled={isCancelling}
                 >
-                  {isCancelling ? 'Cancelling…' : 'Yes, cancel booking'}
+                  {isCancelling ? (
+                    'Cancelling…'
+                  ) : (
+                    <>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m18 6-12 12M6 6l12 12" />
+                      </svg>
+                      Yes, cancel booking
+                    </>
+                  )}
                 </button>
               </div>
             </section>
@@ -770,10 +824,24 @@ export const MyReservationsPage = () => {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-sm border border-white/20 bg-white/10 text-white hover:border-white/40 hover:bg-white/20"
+                  className="mh-btn mh-btn-secondary"
                   onClick={closeEditor}
                   disabled={isSaving}
                 >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m18 6-12 12M6 6l12 12" />
+                  </svg>
                   Close
                 </button>
               </div>
@@ -955,13 +1023,28 @@ export const MyReservationsPage = () => {
                           </label>
                           <button
                             type="button"
-                            className="rounded-lg border border-red-400/30 px-4 py-2 text-sm font-semibold text-red-300 transition-colors hover:bg-red-400/10"
+                            className="mh-btn mh-btn-secondary hover:text-red-300! hover:border-red-400/40!"
                             onClick={() =>
                               setRequirements((current) =>
                                 current.filter((_, itemIndex) => itemIndex !== index),
                               )
                             }
                           >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                              <path d="M10 10v6M14 10v6" />
+                            </svg>
                             Remove
                           </button>
                         </div>
@@ -1033,7 +1116,7 @@ export const MyReservationsPage = () => {
                       </label>
                       <button
                         type="button"
-                        className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 sm:w-auto"
+                        className="mh-btn mh-btn-primary w-full sm:w-auto"
                         onClick={addRequirement}
                       >
                         + Add requirement
@@ -1054,18 +1137,53 @@ export const MyReservationsPage = () => {
                 <div className="flex flex-col-reverse justify-end gap-3 border-t border-white/10 pt-5 sm:flex-row">
                   <button
                     type="button"
-                    className="btn border border-white/20 bg-white/10 text-white hover:border-white/40 hover:bg-white/20"
+                    className="mh-btn mh-btn-secondary"
                     onClick={closeEditor}
                     disabled={isSaving}
                   >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m18 6-12 12M6 6l12 12" />
+                    </svg>
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="btn border-sky-300 bg-sky-300 text-slate-950 hover:border-sky-200 hover:bg-sky-200"
+                    className="mh-btn mh-btn-success"
                     disabled={isSaving || slotsLoading || !slotId || slotsError !== ''}
                   >
-                    {isSaving ? 'Saving…' : 'Save changes'}
+                    {isSaving ? (
+                      'Saving…'
+                    ) : (
+                      <>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+                          <path d="M7 3v6h10V3M7 21v-8h10v8" />
+                        </svg>
+                        Save changes
+                      </>
+                    )}
                   </button>
                 </div>
               </form>

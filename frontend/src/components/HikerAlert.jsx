@@ -126,8 +126,23 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
             onClick={confirmAll}
             disabled={confirming}
             autoFocus
-            className="flex w-full cursor-pointer items-center justify-center rounded-xl bg-red-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 active:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mh-btn mh-btn-danger w-full"
           >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="m8 12 3 3 5-6" />
+            </svg>
             {confirming ? 'Confirming...' : 'Confirm safe arrival'}
           </button>
 
@@ -135,8 +150,23 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
             type="button"
             onClick={updatePlans}
             disabled={confirming}
-            className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-sky-300/60 bg-sky-300/10 px-5 py-3 font-semibold text-sky-200 transition-colors hover:bg-sky-300/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mh-btn mh-btn-primary w-full"
           >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
             Update my plans
           </button>
 
@@ -144,7 +174,7 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
             type="button"
             onClick={dismiss}
             disabled={confirming}
-            className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-slate-600 px-5 py-3 font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mh-btn mh-btn-secondary w-full"
           >
             Close
           </button>

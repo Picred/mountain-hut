@@ -390,8 +390,23 @@ export const CapacityPage = ({ user }) => {
       <button
         type="button"
         onClick={() => setShowCopyWeeklySchedule(true)}
-        className="btn mb-6 bg-sky-300 hover:bg-sky-400 border-sky-300 hover:border-sky-400 text-slate-950 font-semibold"
+        className="mh-btn mh-btn-primary mb-6"
       >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="8" y="8" width="12" height="12" rx="2" />
+          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
         Copy Weekly Schedule
       </button>
 
@@ -443,13 +458,13 @@ export const CapacityPage = ({ user }) => {
                 setEndTime('');
                 setSlotError('');
               }}
-              className="btn bg-sky-300 hover:bg-sky-400 border-sky-300 hover:border-sky-400 text-slate-950 font-semibold"
+              className={`mh-btn ${showCreateForm ? 'mh-btn-secondary' : 'mh-btn-primary'}`}
             >
               {showCreateForm ? (
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -464,8 +479,8 @@ export const CapacityPage = ({ user }) => {
               ) : (
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -526,12 +541,30 @@ export const CapacityPage = ({ user }) => {
                   {slotError}
                 </div>
               )}
-              <button
-                type="submit"
-                disabled={saving}
-                className="btn mt-5 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40"
-              >
-                {saving ? 'Creating...' : 'Create Slot'}
+              <button type="submit" disabled={saving} className="mh-btn mh-btn-success mt-5 w-full">
+                {saving ? (
+                  'Creating...'
+                ) : (
+                  <>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="5" width="18" height="16" rx="2" />
+                      <path d="M16 3v4M8 3v4M3 10h18" />
+                      <path d="M12 13v5M9.5 15.5h5" />
+                    </svg>
+                    Create Slot
+                  </>
+                )}
               </button>
             </form>
           )}
@@ -592,11 +625,86 @@ export const CapacityPage = ({ user }) => {
                     className="rounded-2xl border bg-[#0e1622]/90 p-5 shadow-xl border-white/10"
                   >
                     <>
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-4">
                         <div className="min-w-0">
-                          <p className="text-xl font-semibold text-white">
-                            {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-xl font-semibold text-white">
+                              {formatTime(slot.startAt)} – {formatTime(slot.endAt)}
+                            </p>
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                              {/* A slot can be modified only before it starts (MH-19). */}
+                              {!started && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleEdit(slot)}
+                                  aria-expanded={editExpanded}
+                                  className={`mh-btn mh-btn-sm shrink-0 ${
+                                    editExpanded ? 'mh-btn-secondary' : 'mh-btn-primary'
+                                  }`}
+                                >
+                                  {editExpanded ? (
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      width="18"
+                                      height="18"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <path d="M18 6 6 18" />
+                                      <path d="m6 6 12 12" />
+                                    </svg>
+                                  ) : (
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      width="18"
+                                      height="18"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <path d="M12 20h9" />
+                                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                    </svg>
+                                  )}
+                                  {editExpanded ? 'Close' : 'Modify slot'}
+                                </button>
+                              )}
+                              {canCloseSlot && slot.isOpen && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSlotToClose(slot)}
+                                  disabled={saving}
+                                  className="mh-btn mh-btn-danger mh-btn-sm shrink-0"
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="18"
+                                    height="18"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <rect width="18" height="11" x="3" y="11" rx="2" />
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                  </svg>
+                                  Close slot
+                                </button>
+                              )}
+                            </div>
+                          </div>
                           <p className="mt-2 text-sm text-slate-400">
                             {slot.tables?.length ?? 0} tables{' '}
                             <span className="mx-1 text-slate-600">·</span> {slot.totalSeats ?? 0}{' '}
@@ -617,7 +725,7 @@ export const CapacityPage = ({ user }) => {
                             {menuConfigured ? 'Menu configured' : 'No menu defined'}
                           </p>
                         </div>
-                        <div className="flex shrink-0 flex-col items-stretch gap-2">
+                        <div className="flex flex-wrap items-stretch gap-2">
                           <button
                             type="button"
                             onClick={() => toggleSlot(slot.slotId, 'tables')}
@@ -640,17 +748,19 @@ export const CapacityPage = ({ user }) => {
                                   ? 'View Tables'
                                   : 'Assign Tables'
                             }
-                            className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap cursor-pointer h-9 px-4 rounded-xl border font-semibold text-sm transition-colors ${
+                            className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
                               tablesExpanded
-                                ? 'bg-sky-300 text-slate-950 border-sky-300'
-                                : 'bg-sky-300/10 border-sky-300/30 text-sky-300 hover:bg-sky-300/20'
+                                ? 'mh-btn-secondary'
+                                : configured
+                                  ? 'mh-btn-accent'
+                                  : 'mh-btn-primary'
                             }`}
                           >
                             {tablesExpanded ? (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -664,41 +774,27 @@ export const CapacityPage = ({ user }) => {
                               </svg>
                             ) : configured ? (
                               <svg
-                                width="35"
-                                height="35"
-                                className="shrink-0"
-                                fill="currentColor"
-                                version="1.1"
-                                id="Capa_1"
                                 xmlns="http://www.w3.org/2000/svg"
-                                xmlns:xlink="http://www.w3.org/1999/xlink"
-                                viewBox="-30.04 -30.04 274.62 274.62"
-                                xml:space="preserve"
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
                               >
-                                <g id="SVGRepo_bgCarrier" strokeWidth="0"></g>
-                                <g
-                                  id="SVGRepo_tracerCarrier"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                ></g>
-                                <g id="SVGRepo_iconCarrier">
-                                  {' '}
-                                  <g>
-                                    {' '}
-                                    <g>
-                                      {' '}
-                                      <path d="M121.164,154.578h-6.625V89.14h38.937c4.014,0,7.269-3.254,7.269-7.269s-3.254-7.269-7.269-7.269h-92.41 c-4.014,0-7.269,3.254-7.269,7.269s3.254,7.269,7.269,7.269h38.936v65.438h-6.625c-4.014,0-7.269,3.254-7.269,7.27 c0,4.015,3.254,7.269,7.269,7.269h27.787c4.015,0,7.27-3.254,7.27-7.269C128.433,157.832,125.179,154.578,121.164,154.578z"></path>{' '}
-                                      <path d="M73.783,120.777c0-4.014-3.254-7.269-7.269-7.269H54.833H34.219c-11.08,0-13.41-16.14-13.509-16.869l-6.239-45.122 c-0.55-3.977-4.217-6.748-8.196-6.205c-3.976,0.55-6.754,4.219-6.205,8.196l6.229,45.053c0.831,6.47,4.167,16.593,11.367,23.133 l-7.485,38.956c-0.758,3.942,1.824,7.752,5.766,8.509c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349 c0.668,3.479,3.714,5.897,7.13,5.897c0.455,0,0.916-0.043,1.379-0.132c3.942-0.757,6.524-4.566,5.766-8.509l-6.265-32.605h2.883 C70.527,128.046,73.783,124.791,73.783,120.777z"></path>{' '}
-                                      <path d="M208.267,45.313c-3.975-0.543-7.646,2.229-8.196,6.205l-6.244,45.165c-0.094,0.687-2.424,16.827-13.504,16.827h-20.614 h-11.681c-4.014,0-7.27,3.254-7.27,7.269s3.255,7.269,7.27,7.269h2.883l-6.265,32.605c-0.758,3.942,1.824,7.752,5.766,8.509 c3.946,0.761,7.752-1.825,8.509-5.766l6.792-35.349h17.579l6.792,35.349c0.668,3.479,3.714,5.897,7.13,5.897 c0.455,0,0.916-0.043,1.38-0.132c3.941-0.757,6.523-4.566,5.766-8.509l-7.485-38.953c7.198-6.534,10.532-16.64,11.357-23.065 l6.238-45.123C215.021,49.533,212.242,45.863,208.267,45.313z"></path>{' '}
-                                    </g>{' '}
-                                  </g>{' '}
-                                </g>
+                                <rect x="3" y="5" width="18" height="4" rx="1" />
+                                <path d="M5 9v11" />
+                                <path d="M19 9v11" />
+                                <path d="M5 14h14" />
                               </svg>
                             ) : (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -730,17 +826,19 @@ export const CapacityPage = ({ user }) => {
                             aria-label={
                               menuExpanded ? 'Close' : slot.menu ? 'Edit Menu' : 'Define Menu'
                             }
-                            className={`flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-sm font-semibold transition-colors ${
+                            className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
                               menuExpanded
-                                ? 'border-sky-300 bg-sky-300 text-slate-950'
-                                : 'border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20'
+                                ? 'mh-btn-secondary'
+                                : started
+                                  ? 'mh-btn-accent'
+                                  : 'mh-btn-primary'
                             }`}
                           >
                             {menuExpanded ? (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -755,8 +853,8 @@ export const CapacityPage = ({ user }) => {
                             ) : (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -778,56 +876,6 @@ export const CapacityPage = ({ user }) => {
                                   ? 'Edit Menu'
                                   : 'Define Menu'}
                           </button>
-
-                          {/* A slot can be modified only before it starts (MH-19). */}
-                          {!started && (
-                            <button
-                              type="button"
-                              onClick={() => toggleEdit(slot)}
-                              aria-expanded={editExpanded}
-                              className={`flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-sm font-semibold transition-colors ${
-                                editExpanded
-                                  ? 'border-sky-300 bg-sky-300 text-slate-950'
-                                  : 'border-sky-300/30 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20'
-                              }`}
-                            >
-                              {editExpanded ? (
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  width="20"
-                                  height="20"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M18 6 6 18" />
-                                  <path d="m6 6 12 12" />
-                                </svg>
-                              ) : (
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  width="20"
-                                  height="20"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M12 20h9" />
-                                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                                </svg>
-                              )}
-                              {editExpanded ? 'Close' : 'Modify slot'}
-                            </button>
-                          )}
-
                           {/* Only slots with assigned tables have an occupancy to monitor. */}
                           {configured && (
                             <button
@@ -840,12 +888,12 @@ export const CapacityPage = ({ user }) => {
                                   },
                                 })
                               }
-                              className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-sky-300/30 bg-sky-300/10 px-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
+                              className="mh-btn mh-btn-accent mh-btn-sm flex-1 whitespace-nowrap"
                             >
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -860,31 +908,6 @@ export const CapacityPage = ({ user }) => {
                                 <path d="M8 17v-3" />
                               </svg>
                               View occupancy
-                            </button>
-                          )}
-                          {canCloseSlot && slot.isOpen && (
-                            <button
-                              type="button"
-                              onClick={() => setSlotToClose(slot)}
-                              disabled={saving}
-                              className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-400/30 bg-rose-400/10 px-2.5 text-sm font-semibold text-rose-300 transition-colors hover:bg-rose-400/20 disabled:opacity-40"
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <rect width="18" height="11" x="3" y="11" rx="2" />
-                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                              </svg>
-                              Close slot
                             </button>
                           )}
                         </div>
@@ -920,7 +943,9 @@ export const CapacityPage = ({ user }) => {
                                     setSourceSlotId('');
                                     setTableError('');
                                   }}
-                                  className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === 'assign' ? 'bg-sky-300 text-slate-950 border-sky-300' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+                                  className={`mh-btn flex-1 ${
+                                    tableMode === 'assign' ? 'mh-btn-primary' : 'mh-btn-secondary'
+                                  }`}
                                 >
                                   Assign Tables
                                 </button>
@@ -931,7 +956,9 @@ export const CapacityPage = ({ user }) => {
                                     setSelectedTableIds([]);
                                     setTableError('');
                                   }}
-                                  className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer ${tableMode === 'copy' ? 'bg-sky-300 text-slate-950 border-sky-300' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+                                  className={`mh-btn flex-1 ${
+                                    tableMode === 'copy' ? 'mh-btn-primary' : 'mh-btn-secondary'
+                                  }`}
                                 >
                                   Copy Tables
                                 </button>
@@ -959,7 +986,9 @@ export const CapacityPage = ({ user }) => {
                                         setShowCreateTableForm((current) => !current);
                                         setCreateTableError('');
                                       }}
-                                      className="rounded-xl cursor-pointer border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-400/20"
+                                      className={`mh-btn ${
+                                        showCreateTableForm ? 'mh-btn-secondary' : 'mh-btn-accent'
+                                      }`}
                                     >
                                       {showCreateTableForm ? 'Cancel' : '+ Create New Table'}
                                     </button>
@@ -1019,9 +1048,29 @@ export const CapacityPage = ({ user }) => {
                                         <button
                                           type="submit"
                                           disabled={saving}
-                                          className="rounded-xl bg-sky-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:opacity-40"
+                                          className="mh-btn mh-btn-success"
                                         >
-                                          {saving ? 'Creating...' : 'Create Table'}
+                                          {saving ? (
+                                            'Creating...'
+                                          ) : (
+                                            <>
+                                              <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                width="18"
+                                                height="18"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="2"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                aria-hidden="true"
+                                              >
+                                                <path d="M5 12h14M12 5v14" />
+                                              </svg>
+                                              Create Table
+                                            </>
+                                          )}
                                         </button>
                                       </form>
                                     )}
@@ -1035,9 +1084,30 @@ export const CapacityPage = ({ user }) => {
                                     type="button"
                                     disabled={saving || selectedTableIds.length === 0}
                                     onClick={() => handleSaveTables(slot)}
-                                    className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40"
+                                    className="mh-btn mh-btn-success mt-4 w-full"
                                   >
-                                    {saving ? 'Saving...' : 'Save Tables'}
+                                    {saving ? (
+                                      'Saving...'
+                                    ) : (
+                                      <>
+                                        <svg
+                                          xmlns="http://www.w3.org/2000/svg"
+                                          width="18"
+                                          height="18"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          aria-hidden="true"
+                                        >
+                                          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+                                          <path d="M7 3v6h10V3M7 21v-8h10v8" />
+                                        </svg>
+                                        Save Tables
+                                      </>
+                                    )}
                                   </button>
                                 </>
                               ) : (
@@ -1069,9 +1139,30 @@ export const CapacityPage = ({ user }) => {
                                         type="button"
                                         disabled={saving || !sourceSlotId}
                                         onClick={() => handleCopyTables(slot)}
-                                        className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40"
+                                        className="mh-btn mh-btn-success mt-4 w-full"
                                       >
-                                        {saving ? 'Copying...' : 'Copy Tables'}
+                                        {saving ? (
+                                          'Copying...'
+                                        ) : (
+                                          <>
+                                            <svg
+                                              xmlns="http://www.w3.org/2000/svg"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 24 24"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              strokeWidth="2"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                              aria-hidden="true"
+                                            >
+                                              <rect x="8" y="8" width="12" height="12" rx="2" />
+                                              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                                            </svg>
+                                            Copy Tables
+                                          </>
+                                        )}
                                       </button>
                                     </>
                                   )}
@@ -1138,9 +1229,30 @@ export const CapacityPage = ({ user }) => {
                           <button
                             type="submit"
                             disabled={saving}
-                            className="btn mt-4 w-full bg-sky-300 hover:bg-sky-400 border-sky-300 text-slate-950 font-semibold disabled:opacity-40"
+                            className="mh-btn mh-btn-success mt-4 w-full"
                           >
-                            {saving ? 'Saving...' : 'Save Changes'}
+                            {saving ? (
+                              'Saving...'
+                            ) : (
+                              <>
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  width="18"
+                                  height="18"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+                                  <path d="M7 3v6h10V3M7 21v-8h10v8" />
+                                </svg>
+                                Save Changes
+                              </>
+                            )}
                           </button>
                         </form>
                       )}

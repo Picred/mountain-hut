@@ -43,8 +43,29 @@ const TemporaryPassword = ({ password, email }) => {
         <button
           type="button"
           onClick={copyPassword}
-          className="shrink-0 cursor-pointer rounded-lg border border-amber-300/40 px-3 py-1.5 text-sm font-medium text-amber-200 transition-colors hover:bg-amber-300/10"
+          className="mh-btn mh-btn-secondary mh-btn-sm shrink-0"
         >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {copied ? (
+              <path d="m5 12 4 4L19 6" />
+            ) : (
+              <>
+                <rect x="8" y="8" width="12" height="12" rx="2" />
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+              </>
+            )}
+          </svg>
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
@@ -617,8 +638,36 @@ export const BookingFlow = ({
             <button
               type="button"
               onClick={confirmation.onPrimary}
-              className="mt-6 w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+              className="mh-btn mh-btn-primary mt-6 w-full"
             >
+              {confirmation.primaryIcon && (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {confirmation.primaryIcon === 'home' ? (
+                    <>
+                      <path d="m3 10 9-7 9 7" />
+                      <path d="M5 9v12h14V9" />
+                      <path d="M9 21v-8h6v8" />
+                    </>
+                  ) : confirmation.primaryIcon === 'calendar-plus' ? (
+                    <>
+                      <rect x="3" y="5" width="18" height="16" rx="2" />
+                      <path d="M16 3v4M8 3v4M3 10h18" />
+                      <path d="M12 13v5M9.5 15.5h5" />
+                    </>
+                  ) : null}
+                </svg>
+              )}
               {confirmation.primaryLabel}
             </button>
           </div>
@@ -801,7 +850,14 @@ export const BookingFlow = ({
                           }}
                           disabled={partySize <= 1}
                           aria-label="Remove one guest"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                          className="mh-btn mh-btn-secondary"
+                          style={{
+                            minHeight: 36,
+                            width: 36,
+                            height: 36,
+                            padding: 0,
+                            fontSize: '1.25rem',
+                          }}
                         >
                           −
                         </button>
@@ -838,7 +894,14 @@ export const BookingFlow = ({
                           }}
                           disabled={partySize >= 500}
                           aria-label="Add one guest"
-                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 text-xl text-sky-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                          className="mh-btn mh-btn-secondary"
+                          style={{
+                            minHeight: 36,
+                            width: 36,
+                            height: 36,
+                            padding: 0,
+                            fontSize: '1.25rem',
+                          }}
                         >
                           +
                         </button>
@@ -861,13 +924,32 @@ export const BookingFlow = ({
                 <button
                   type="submit"
                   disabled={!date || !selectedSlotId || isChecking || isLoadingSlots}
-                  className={`w-full cursor-pointer rounded-xl px-5 py-3.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                    currentAvailability?.available
-                      ? 'border border-sky-300/40 bg-sky-300/10 text-sky-300 hover:bg-sky-300/20'
-                      : 'bg-sky-300 text-slate-950 shadow-lg shadow-sky-300/10 hover:bg-sky-200'
+                  className={`mh-btn w-full ${
+                    currentAvailability?.available ? 'mh-btn-accent' : 'mh-btn-primary'
                   }`}
                 >
-                  {isChecking ? 'Checking...' : 'Check availability'}
+                  {isChecking ? (
+                    'Checking...'
+                  ) : (
+                    <>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.35-4.35" />
+                      </svg>
+                      Check availability
+                    </>
+                  )}
                 </button>
 
                 {/* Result of the check: seating details, or no availability. */}
@@ -997,14 +1079,16 @@ export const BookingFlow = ({
                         <button
                           type="button"
                           onClick={handleToggleRequirementForm}
-                          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-300/40 bg-sky-300/10 px-5 py-3 font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
+                          className={`mh-btn w-full ${
+                            showRequirementForm ? 'mh-btn-secondary' : 'mh-btn-primary'
+                          }`}
                         >
                           {showRequirementForm ? (
                             <>
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -1082,7 +1166,7 @@ export const BookingFlow = ({
                             <button
                               type="button"
                               onClick={handleAddRequirement}
-                              className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+                              className="mh-btn mh-btn-primary w-full"
                             >
                               + Add requirement
                             </button>
@@ -1101,9 +1185,30 @@ export const BookingFlow = ({
                       type="button"
                       onClick={handleJoinWaitingList}
                       disabled={isSubmitting}
-                      className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="mh-btn mh-btn-warning w-full"
                     >
-                      {isSubmitting ? 'Joining waiting list...' : 'Join waiting list'}
+                      {isSubmitting ? (
+                        'Joining waiting list...'
+                      ) : (
+                        <>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 6h18M3 12h12M3 18h12" />
+                            <path d="M19 14v8M15 18h8" />
+                          </svg>
+                          Join waiting list
+                        </>
+                      )}
                     </button>
                   ) : (
                     <button
@@ -1116,8 +1221,24 @@ export const BookingFlow = ({
                           },
                         })
                       }
-                      className="w-full cursor-pointer rounded-xl bg-amber-400 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-amber-400/10 transition-colors hover:bg-amber-300"
+                      className="mh-btn mh-btn-warning w-full"
                     >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m10 17 5-5-5-5" />
+                        <path d="M15 12H3" />
+                        <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
+                      </svg>
                       Log in to join waiting list
                     </button>
                   ))}
@@ -1135,9 +1256,31 @@ export const BookingFlow = ({
                         type="button"
                         onClick={handleReserve}
                         disabled={isSubmitting || !canReserve}
-                        className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="mh-btn mh-btn-success w-full"
                       >
-                        {isSubmitting ? 'Reserving...' : 'Reserve'}
+                        {isSubmitting ? (
+                          'Reserving...'
+                        ) : (
+                          <>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <rect x="3" y="5" width="18" height="16" rx="2" />
+                              <path d="M16 3v4M8 3v4M3 10h18" />
+                              <path d="m9 16 2 2 4-4" />
+                            </svg>
+                            Reserve
+                          </>
+                        )}
                       </button>
                     </>
                   ) : (
@@ -1151,8 +1294,24 @@ export const BookingFlow = ({
                           },
                         })
                       }
-                      className="w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3.5 font-semibold text-slate-950 shadow-lg shadow-sky-300/10 transition-colors hover:bg-sky-200"
+                      className="mh-btn mh-btn-primary w-full"
                     >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m10 17 5-5-5-5" />
+                        <path d="M15 12H3" />
+                        <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
+                      </svg>
                       Log in to reserve
                     </button>
                   ))}

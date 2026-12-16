@@ -265,8 +265,23 @@ export const HikeRegistrationPage = () => {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="mt-6 w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+            className="mh-btn mh-btn-primary mt-6 w-full"
           >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+              <path d="M9 21v-7h6v7" />
+            </svg>
             Return to homepage
           </button>
         </div>
@@ -430,18 +445,15 @@ export const HikeRegistrationPage = () => {
                 <button
                   type="button"
                   onClick={() => removePassage(index)}
-                  className="rounded-xl border border-white/10 px-3 text-slate-400 transition-colors hover:border-red-400/40 hover:text-red-300"
+                  className="mh-btn mh-btn-secondary hover:text-red-300! hover:border-red-400/40!"
+                  style={{ width: 40, padding: 0, fontSize: '1.25rem' }}
                   aria-label={`Remove passage ${index + 1}`}
                 >
                   ×
                 </button>
               </div>
             ))}
-            <button
-              type="button"
-              onClick={addPassage}
-              className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
-            >
+            <button type="button" onClick={addPassage} className="mh-btn mh-btn-accent">
               + Add passage
             </button>
           </fieldset>
@@ -458,9 +470,31 @@ export const HikeRegistrationPage = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="ml-auto flex w-full items-center justify-center rounded-xl bg-sky-300 sm:w-auto px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mh-btn mh-btn-success ml-auto w-full sm:w-auto"
         >
-          {isSubmitting ? 'Registering...' : 'Register hike'}
+          {isSubmitting ? (
+            'Registering...'
+          ) : (
+            <>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 10h18" />
+                <path d="m9 16 2 2 4-4" />
+              </svg>
+              Register hike
+            </>
+          )}
         </button>
       </form>
     </div>
