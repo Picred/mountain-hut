@@ -49,7 +49,8 @@ export default function RegisterForm({ onRegister }) {
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="absolute left-6 top-6 flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 text-slate-400 transition-colors hover:border-sky-300/30 hover:bg-white/5 hover:text-sky-300"
+          className="mh-btn mh-btn-secondary absolute left-6 top-6"
+          style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
           aria-label="Back to homepage"
         >
           <svg
@@ -180,15 +181,30 @@ export default function RegisterForm({ onRegister }) {
 
           <AuthErrorAlert error={error} />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-3 flex w-full items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <button type="submit" disabled={loading} className="mh-btn mh-btn-primary mt-3 w-full">
             {loading ? (
               <span className="loading loading-spinner loading-sm"></span>
             ) : (
-              'Create account'
+              <>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M19 8v6" />
+                  <path d="M22 11h-6" />
+                </svg>
+                Create account
+              </>
             )}
           </button>
         </form>

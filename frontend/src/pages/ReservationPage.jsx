@@ -21,6 +21,7 @@ export const ReservationPage = ({ loggedIn }) => {
       confirmation={{
         message: 'Your table reservation has been successfully created.',
         primaryLabel: 'Return to homepage',
+        primaryIcon: 'home',
         onPrimary: () => navigate('/'),
       }}
     />

@@ -207,11 +207,7 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
           <button
             type="button"
             onClick={() => setShowPreview(false)}
-            className={`rounded-lg border px-4 py-2 text-sm font-medium cursor-pointer ${
-              !showPreview
-                ? 'bg-sky-300 text-slate-950 border-sky-300'
-                : 'border-white/15 text-slate-300 hover:bg-white/10'
-            }`}
+            className={`mh-btn ${!showPreview ? 'mh-btn-primary' : 'mh-btn-secondary'}`}
           >
             Edit
           </button>
@@ -219,11 +215,7 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
           <button
             type="button"
             onClick={() => setShowPreview(true)}
-            className={`rounded-lg border px-4 py-2 text-sm font-medium cursor-pointer ${
-              showPreview
-                ? 'bg-sky-300 text-slate-950 border-sky-300'
-                : 'border-white/15 text-slate-300 hover:bg-white/10'
-            }`}
+            className={`mh-btn ${showPreview ? 'mh-btn-primary' : 'mh-btn-secondary'}`}
           >
             Preview
           </button>
@@ -246,7 +238,8 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               onClick={() => insertFormatting('**')}
               aria-label="Bold"
               title="Bold"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 font-bold text-white transition hover:bg-white/10 cursor-pointer"
+              className="mh-btn mh-btn-secondary font-bold!"
+              style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
             >
               B
             </button>
@@ -255,7 +248,8 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               onClick={() => insertFormatting('*')}
               aria-label="Italic"
               title="Italic"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 font-serif italic text-white transition hover:bg-white/10 cursor-pointer"
+              className="mh-btn mh-btn-secondary font-serif italic"
+              style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
             >
               I
             </button>
@@ -264,7 +258,8 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               onClick={() => insertList()}
               aria-label="Bulleted List"
               title="Bulleted List"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white transition hover:bg-white/10 cursor-pointer"
+              className="mh-btn mh-btn-secondary"
+              style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -290,7 +285,8 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               onClick={() => insertList('  ')}
               aria-label="Nested List"
               title="Nested List"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white transition hover:bg-white/10 cursor-pointer"
+              className="mh-btn mh-btn-secondary"
+              style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -345,18 +341,60 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               type="button"
               onClick={() => setShowDeleteConfirmation(true)}
               disabled={deleting || saving}
-              className="cursor-pointer rounded-xl border border-red-500 bg-red-400 px-5 py-2.5 text-sm font-semibold text-[#0e1622] transition hover:bg-red-400 hover:border-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mh-btn mh-btn-danger"
             >
-              {deleting ? 'Deleting...' : 'Delete Menu'}
+              {deleting ? (
+                'Deleting...'
+              ) : (
+                <>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                    <path d="M10 10v6M14 10v6" />
+                  </svg>
+                  Delete Menu
+                </>
+              )}
             </button>
           )}
           <button
             type="button"
             onClick={handleSave}
             disabled={saving || deleting || !menu.trim()}
-            className="rounded-xl bg-sky-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            className="mh-btn mh-btn-success"
           >
-            {saving ? 'Saving...' : 'Save Menu'}
+            {saving ? (
+              'Saving...'
+            ) : (
+              <>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+                  <path d="M7 3v6h10V3M7 21v-8h10v8" />
+                </svg>
+                Save Menu
+              </>
+            )}
           </button>
         </div>
       )}
@@ -394,7 +432,7 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               type="button"
               onClick={() => setShowDeleteConfirmation(false)}
               disabled={deleting}
-              className="cursor-pointer rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+              className="mh-btn mh-btn-secondary"
             >
               Cancel
             </button>
@@ -403,9 +441,30 @@ const SlotMenuEditor = ({ slot, onMenuSaved, onMenuDeleted }) => {
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className="cursor-pointer rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mh-btn mh-btn-danger"
             >
-              {deleting ? 'Deleting...' : 'Confirm Delete'}
+              {deleting ? (
+                'Deleting...'
+              ) : (
+                <>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                    <path d="M10 10v6M14 10v6" />
+                  </svg>
+                  Confirm Delete
+                </>
+              )}
             </button>
           </div>
         </div>
