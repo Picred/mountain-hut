@@ -27,6 +27,7 @@ const getTransporter = () => {
       host: MAIL_HOST || 'smtp.gmail.com',
       port,
       secure: true,
+      requireTLS: true,
       auth: { user: MAIL_USER, pass: MAIL_PASS },
       connectionTimeout: 10000,
       greetingTimeout: 10000,
