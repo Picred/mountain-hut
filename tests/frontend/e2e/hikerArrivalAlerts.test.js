@@ -22,7 +22,9 @@ const getAvailablePort = async () => {
     server.listen(0, '127.0.0.1', resolve);
   });
   const { port } = server.address();
-  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise((resolve, reject) =>
+    server.close((error) => (error ? reject(error) : resolve())),
+  );
   return port;
 };
 
@@ -145,6 +147,8 @@ test.describe('Hiker Alert: Expected Arrival Passed Notification', () => {
     await expect(alert).not.toBeVisible();
 
     await page.goto('/my-hikes');
-    await expect(page.locator('article').filter({ hasText: 'Monte Viso Test' })).toContainText('returned');
+    await expect(page.locator('article').filter({ hasText: 'Monte Viso Test' })).toContainText(
+      'returned',
+    );
   });
 });

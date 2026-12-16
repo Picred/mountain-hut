@@ -3,7 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { describe, it, expect, beforeAll } from 'vitest';
 
 const BACKEND_URL = 'http://localhost:3002';
-const T1 = 1, T2 = 2, T3 = 3, T4 = 4;
+const T1 = 1,
+  T2 = 2,
+  T3 = 3,
+  T4 = 4;
 let counter = 0;
 
 const at = (dayOffset, hours) => {
@@ -44,23 +47,33 @@ async function newHiker() {
 async function newSlot(tableIds = [T1, T2, T3], dayOffset = 60) {
   counter += 1;
   const employee = await loginAs('employee@mountainhut.test');
-  const { slotId } = (await employee.post('/api/slots').send({
-    startAt: at(dayOffset + counter, 12),
-    endAt: at(dayOffset + counter, 13),
-  })).body;
+  const { slotId } = (
+    await employee.post('/api/slots').send({
+      startAt: at(dayOffset + counter, 12),
+      endAt: at(dayOffset + counter, 13),
+    })
+  ).body;
   await employee.post(`/api/slots/${slotId}/tables`).send({ tableIds });
   return slotId;
 }
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
-  try { await import('../../../backend/index.js'); } catch {}
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
+  try {
+    await import('../../../backend/index.js');
+  } catch {
+    // Ignore backend import errors during test setup.
+  }
 });
 
 describe('Change a booking e2e', () => {
   describe('Auth & Ownership', () => {
     it('returns 401 when unauthenticated and 403 when modifying another hiker reservation', async () => {
-      expect((await request(BACKEND_URL).patch('/api/reservations/2').send({ partySize: 3 })).status).toBe(401);
+      expect(
+        (await request(BACKEND_URL).patch('/api/reservations/2').send({ partySize: 3 })).status,
+      ).toBe(401);
 
       const anna = await loginAs('anna@mountainhut.test');
       const res = await anna.patch('/api/reservations/2').send({ partySize: 3 });
@@ -73,11 +86,15 @@ describe('Change a booking e2e', () => {
     it('rejects invalid path IDs, empty body, invalid fields, and malformed requirements', async () => {
       const hiker = await newHiker();
       const slotId = await newSlot();
-      const { reservationId } = (await hiker.post('/api/reservations').send({ slotId, partySize: 2 })).body;
+      const { reservationId } = (
+        await hiker.post('/api/reservations').send({ slotId, partySize: 2 })
+      ).body;
 
-      const withReq = (await hiker.patch(`/api/reservations/${reservationId}`).send({
-        requirements: { add: [{ peopleCount: 1, description: 'vegan', isAllergy: false }] },
-      })).body;
+      const withReq = (
+        await hiker.patch(`/api/reservations/${reservationId}`).send({
+          requirements: { add: [{ peopleCount: 1, description: 'vegan', isAllergy: false }] },
+        })
+      ).body;
       const reqId = withReq.requirements[0].id;
 
       const badRequests = [
@@ -86,9 +103,27 @@ describe('Change a booking e2e', () => {
         [`/api/reservations/${reservationId}`, { slotId: -1 }],
         [`/api/reservations/${reservationId}`, { partySize: 0 }],
         [`/api/reservations/${reservationId}`, { requirements: 'invalid' }],
-        [`/api/reservations/${reservationId}`, { requirements: { add: [{ peopleCount: 0, description: 'x', isAllergy: true }] } }],
-        [`/api/reservations/${reservationId}`, { requirements: { update: [{ id: reqId, peopleCount: 1, description: 'v', isAllergy: false }], remove: [reqId] } }],
-        [`/api/reservations/${reservationId}`, { requirements: { add: [{ peopleCount: 3, description: 'exceeds party', isAllergy: false }] } }],
+        [
+          `/api/reservations/${reservationId}`,
+          { requirements: { add: [{ peopleCount: 0, description: 'x', isAllergy: true }] } },
+        ],
+        [
+          `/api/reservations/${reservationId}`,
+          {
+            requirements: {
+              update: [{ id: reqId, peopleCount: 1, description: 'v', isAllergy: false }],
+              remove: [reqId],
+            },
+          },
+        ],
+        [
+          `/api/reservations/${reservationId}`,
+          {
+            requirements: {
+              add: [{ peopleCount: 3, description: 'exceeds party', isAllergy: false }],
+            },
+          },
+        ],
       ];
 
       for (const [url, body] of badRequests) {
@@ -101,14 +136,33 @@ describe('Change a booking e2e', () => {
     it('returns 404 for non-existent reservation, slot, or requirement', async () => {
       const hiker = await newHiker();
       const slotId = await newSlot();
-      const { reservationId } = (await hiker.post('/api/reservations').send({ slotId, partySize: 2 })).body;
+      const { reservationId } = (
+        await hiker.post('/api/reservations').send({ slotId, partySize: 2 })
+      ).body;
 
-      expect((await hiker.patch('/api/reservations/99999').send({ partySize: 3 })).body.error).toBe('RESERVATION_NOT_FOUND');
-      expect((await hiker.patch(`/api/reservations/${reservationId}`).send({ slotId: 99999 })).body.error).toBe('SLOT_NOT_FOUND');
-      expect((await hiker.patch(`/api/reservations/${reservationId}`).send({ requirements: { remove: [99999] } })).body.error).toBe('REQUIREMENT_NOT_FOUND');
-      expect((await hiker.patch(`/api/reservations/${reservationId}`).send({
-        requirements: { update: [{ id: 99999, peopleCount: 1, description: 'vegan', isAllergy: false }] },
-      })).body.error).toBe('REQUIREMENT_NOT_FOUND');
+      expect((await hiker.patch('/api/reservations/99999').send({ partySize: 3 })).body.error).toBe(
+        'RESERVATION_NOT_FOUND',
+      );
+      expect(
+        (await hiker.patch(`/api/reservations/${reservationId}`).send({ slotId: 99999 })).body
+          .error,
+      ).toBe('SLOT_NOT_FOUND');
+      expect(
+        (
+          await hiker
+            .patch(`/api/reservations/${reservationId}`)
+            .send({ requirements: { remove: [99999] } })
+        ).body.error,
+      ).toBe('REQUIREMENT_NOT_FOUND');
+      expect(
+        (
+          await hiker.patch(`/api/reservations/${reservationId}`).send({
+            requirements: {
+              update: [{ id: 99999, peopleCount: 1, description: 'vegan', isAllergy: false }],
+            },
+          })
+        ).body.error,
+      ).toBe('REQUIREMENT_NOT_FOUND');
     });
   });
 
@@ -130,23 +184,30 @@ describe('Change a booking e2e', () => {
       const hiker = await newHiker();
       const slotA = await newSlot([T4]); // 2 seats
       const slotB = await newSlot([T1]);
-      const bookingA = (await hiker.post('/api/reservations').send({ slotId: slotA, partySize: 2 })).body;
+      const bookingA = (await hiker.post('/api/reservations').send({ slotId: slotA, partySize: 2 }))
+        .body;
       await hiker.post('/api/reservations').send({ slotId: slotB, partySize: 2 });
 
       // Exceeds capacity -> 409 NO_AVAILABILITY
-      const overCapRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ partySize: 3 });
+      const overCapRes = await hiker
+        .patch(`/api/reservations/${bookingA.reservationId}`)
+        .send({ partySize: 3 });
       expect(overCapRes.status).toBe(409);
       expect(overCapRes.body.error).toBe('NO_AVAILABILITY');
 
       // Already booked on target slot -> 409 ALREADY_BOOKED
-      const dupRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: slotB });
+      const dupRes = await hiker
+        .patch(`/api/reservations/${bookingA.reservationId}`)
+        .send({ slotId: slotB });
       expect(dupRes.status).toBe(409);
       expect(dupRes.body.error).toBe('ALREADY_BOOKED');
 
       // Target slot starting in < 2h -> 409 BOOKING_TOO_LATE
       const tooCloseSlot = (await employee.post('/api/slots').send(soonSlot(5, 10))).body.slotId;
       await employee.post(`/api/slots/${tooCloseSlot}/tables`).send({ tableIds: [T1] });
-      const lateRes = await hiker.patch(`/api/reservations/${bookingA.reservationId}`).send({ slotId: tooCloseSlot });
+      const lateRes = await hiker
+        .patch(`/api/reservations/${bookingA.reservationId}`)
+        .send({ slotId: tooCloseSlot });
       expect(lateRes.status).toBe(409);
       expect(lateRes.body.error).toBe('BOOKING_TOO_LATE');
     });
@@ -158,13 +219,21 @@ describe('Change a booking e2e', () => {
       const hiker = await newHiker();
       const slotId = await newSlot([T1]); // 4 seats
 
-      const { reservationId } = (await hiker.post('/api/reservations').send({ slotId, partySize: 4 })).body;
-      expect((await anonymous.get(`/api/slots/${slotId}/availability?partySize=1`)).body.available).toBe(false);
+      const { reservationId } = (
+        await hiker.post('/api/reservations').send({ slotId, partySize: 4 })
+      ).body;
+      expect(
+        (await anonymous.get(`/api/slots/${slotId}/availability?partySize=1`)).body.available,
+      ).toBe(false);
 
-      const updateRes = await hiker.patch(`/api/reservations/${reservationId}`).send({ partySize: 2 });
+      const updateRes = await hiker
+        .patch(`/api/reservations/${reservationId}`)
+        .send({ partySize: 2 });
       expect(updateRes.status).toBe(200);
       expect(updateRes.body.partySize).toBe(2);
-      expect((await anonymous.get(`/api/slots/${slotId}/availability?partySize=2`)).body.available).toBe(true);
+      expect(
+        (await anonymous.get(`/api/slots/${slotId}/availability?partySize=2`)).body.available,
+      ).toBe(true);
     });
 
     it('atomically updates slot, party size, and requirements (add, update, remove) in one request', async () => {
@@ -172,15 +241,19 @@ describe('Change a booking e2e', () => {
       const slot1 = await newSlot([T1, T2]);
       const slot2 = await newSlot([T1, T3]);
 
-      const { reservationId } = (await hiker.post('/api/reservations').send({ slotId: slot1, partySize: 3 })).body;
-      const withReq = (await hiker.patch(`/api/reservations/${reservationId}`).send({
-        requirements: {
-          add: [
-            { peopleCount: 1, description: 'vegetarian', isAllergy: false },
-            { peopleCount: 1, description: 'nut allergy', isAllergy: true },
-          ],
-        },
-      })).body;
+      const { reservationId } = (
+        await hiker.post('/api/reservations').send({ slotId: slot1, partySize: 3 })
+      ).body;
+      const withReq = (
+        await hiker.patch(`/api/reservations/${reservationId}`).send({
+          requirements: {
+            add: [
+              { peopleCount: 1, description: 'vegetarian', isAllergy: false },
+              { peopleCount: 1, description: 'nut allergy', isAllergy: true },
+            ],
+          },
+        })
+      ).body;
 
       const [vegId, nutId] = withReq.requirements.map((r) => r.id);
 
@@ -207,10 +280,14 @@ describe('Change a booking e2e', () => {
       const slotA = await newSlot([T4]); // 2 seats
       const slotB = await newSlot([T4]); // 2 seats
 
-      const { reservationId } = (await hiker.post('/api/reservations').send({ slotId: slotA, partySize: 2 })).body;
-      const withReq = (await hiker.patch(`/api/reservations/${reservationId}`).send({
-        requirements: { add: [{ peopleCount: 1, description: 'vegetarian', isAllergy: false }] },
-      })).body;
+      const { reservationId } = (
+        await hiker.post('/api/reservations').send({ slotId: slotA, partySize: 2 })
+      ).body;
+      const withReq = (
+        await hiker.patch(`/api/reservations/${reservationId}`).send({
+          requirements: { add: [{ peopleCount: 1, description: 'vegetarian', isAllergy: false }] },
+        })
+      ).body;
 
       const failedRes = await hiker.patch(`/api/reservations/${reservationId}`).send({
         slotId: slotB,
@@ -219,7 +296,9 @@ describe('Change a booking e2e', () => {
       });
 
       expect(failedRes.status).toBe(409);
-      expect((await anonymous.get(`/api/slots/${slotA}/availability?partySize=1`)).body.available).toBe(false);
+      expect(
+        (await anonymous.get(`/api/slots/${slotA}/availability?partySize=1`)).body.available,
+      ).toBe(false);
 
       const list = await hiker.get('/api/reservations');
       expect(list.body[0].requirements).toHaveLength(1);
@@ -242,15 +321,23 @@ describe('Change a booking e2e', () => {
       const slotEarly = await newSlot([T1], 60);
       const slotLate = await newSlot([T1], 65);
 
-      const early = (await hikerA.post('/api/reservations').send({ slotId: slotEarly, partySize: 2 })).body;
-      const late = (await hikerA.post('/api/reservations').send({ slotId: slotLate, partySize: 2 })).body;
+      const early = (
+        await hikerA.post('/api/reservations').send({ slotId: slotEarly, partySize: 2 })
+      ).body;
+      const late = (await hikerA.post('/api/reservations').send({ slotId: slotLate, partySize: 2 }))
+        .body;
       await hikerB.post('/api/reservations').send({ slotId: slotEarly, partySize: 2 });
 
       const listA = await hikerA.get('/api/reservations');
-      expect(listA.body.map((r) => r.reservationId)).toEqual([late.reservationId, early.reservationId]);
+      expect(listA.body.map((r) => r.reservationId)).toEqual([
+        late.reservationId,
+        early.reservationId,
+      ]);
 
       const bruno = await loginAs('bruno@mountainhut.test');
-      const cancelled = (await bruno.get('/api/reservations')).body.find((r) => r.reservationId === 7);
+      const cancelled = (await bruno.get('/api/reservations')).body.find(
+        (r) => r.reservationId === 7,
+      );
       expect(cancelled).toMatchObject({ status: 'cancelled', tableAllocation: [] });
     });
   });

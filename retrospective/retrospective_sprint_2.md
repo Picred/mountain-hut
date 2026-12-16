@@ -8,7 +8,7 @@ sections:
 - [quality measures](#quality-measures)
 - [general assessment](#assessment)
 
-## PROCESS MEASURES 
+## PROCESS MEASURES
 
 ### Macro statistics
 
@@ -16,8 +16,8 @@ sections:
 - Total points committed vs done : 18 points committed, 18 points done
 - Nr of hours planned vs spent (as a team) : 99h 55m planned, 96h 10m spent
 
-**Remember**  a story is done ONLY if it fits the Definition of Done:
- 
+**Remember** a story is done ONLY if it fits the Definition of Done:
+
 - Unit Tests passing
 - Code review completed
 - Code present on VCS
@@ -26,30 +26,29 @@ sections:
 
 ### Detailed statistics
 
-| Story  | # Tasks | Points | Hours est. | Hours actual |
-|--------|---------|--------|------------|--------------|
-| _#0_   |   11    |    -   |  28h 15m   |   28h 50m    |
-| US-07 |    4    |    3   |   5h       |    6h 40m    |
-| US-08   |    6    |    1   |   3h 45m   |    3h 25m    |
-| US-09   |    7    |    2   |  10h 25m   |   10h 55m    |
-| US-10  |    6    |    2   |   8h 30m   |    9h 5m     |
-| US-20  |    7    |    3   |  10h 45m   |    9h 15m    |
-| US-11  |    6    |    1   |   8h 30m   |    7h        |
-| US-21  |    6    |    2   |   8h 45m   |    7h 15m    |
-| US-22  |    6    |    2   |   8h 15m   |    8h 15m    |
-| US-12  |    6    |    2   |   7h 45m   |    5h 30m    |
+| Story | # Tasks | Points | Hours est. | Hours actual |
+| ----- | ------- | ------ | ---------- | ------------ |
+| _#0_  | 11      | -      | 28h 15m    | 28h 50m      |
+| US-07 | 4       | 3      | 5h         | 6h 40m       |
+| US-08 | 6       | 1      | 3h 45m     | 3h 25m       |
+| US-09 | 7       | 2      | 10h 25m    | 10h 55m      |
+| US-10 | 6       | 2      | 8h 30m     | 9h 5m        |
+| US-20 | 7       | 3      | 10h 45m    | 9h 15m       |
+| US-11 | 6       | 1      | 8h 30m     | 7h           |
+| US-21 | 6       | 2      | 8h 45m     | 7h 15m       |
+| US-22 | 6       | 2      | 8h 15m     | 8h 15m       |
+| US-12 | 6       | 2      | 7h 45m     | 5h 30m       |
 
-- Hours per task  <span style="color:red">per person</span>  (average, standard deviation):
+- Hours per task <span style="color:red">per person</span> (average, standard deviation):
 
 |            | Average | StDev |
-|------------|---------|-------|
+| ---------- | ------- | ----- |
 | Estimation | 1.15h   | 0.60h |
 | Actual     | 1.11h   | 0.65h |
 
 - Total task estimation error ratio: sum of total hours estimation / sum of total hours spent -1 = 99.92 / 96.17 - 1 = 0.039
 
-  
-## QUALITY MEASURES 
+## QUALITY MEASURES
 
 - Unit Testing:
   - Total hours estimated: 10h 40m
@@ -62,12 +61,9 @@ sections:
 - E2E testing:
   - Total hours estimated: 12h 30m
   - Total hours spent: 11h 30m
-- Code review: 
+- Code review:
   - Total hours estimated: 10h
   - Total hours spent: 11h 15m
-
-  
-
 
 ## ASSESSMENT
 
@@ -84,10 +80,9 @@ sections:
   Negative:
   - We realized that implementing new user stories can introduce regressions in existing functionality or cause previously passing tests to fail. Therefore, we should always allocate some time during sprint planning for potential fixes and regression-related tasks
 
-
-- Which improvement goals set in the previous retrospective were you able to achieve? 
+- Which improvement goals set in the previous retrospective were you able to achieve?
   - Estimating tasks better in order to be more precise with the sprint planning: the estimation error stayed below 5% and all the committed stories were completed
-  
+
 - Which ones you were not able to achieve? Why?
   N/A
 

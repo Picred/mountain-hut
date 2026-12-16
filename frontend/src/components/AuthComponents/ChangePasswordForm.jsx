@@ -2,7 +2,7 @@ import { useState } from 'react';
 import AuthErrorAlert from './AuthErrorAlert';
 
 const inputClass =
-  "w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30";
+  'w-full rounded-xl border border-white/10 bg-[#172333] px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/30';
 
 /**
  * Form to choose a new password, used in two cases:
@@ -12,23 +12,23 @@ const inputClass =
  */
 export default function ChangePasswordForm({
   onChangePassword,
-  subtitle = "You logged in with a temporary password. Choose a new one to continue.",
+  subtitle = 'You logged in with a temporary password. Choose a new one to continue.',
 }) {
   const [formData, setFormData] = useState({ password: '', repeatPassword: '' });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setError('');
 
     if (formData.password.length < 6) {
-      setError("The password must contain at least 6 characters.");
+      setError('The password must contain at least 6 characters.');
       return;
     }
 
     if (formData.password !== formData.repeatPassword) {
-      setError("The two passwords do not match.");
+      setError('The two passwords do not match.');
       return;
     }
 
@@ -36,7 +36,7 @@ export default function ChangePasswordForm({
     try {
       await onChangePassword(formData.password);
     } catch (err) {
-      setError(err.message || "Could not change the password. Please try again.");
+      setError(err.message || 'Could not change the password. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -45,14 +45,9 @@ export default function ChangePasswordForm({
   return (
     <div className="flex w-full min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#0e1622]/90 p-7 shadow-2xl shadow-black/20 sm:p-10">
-
         <div className="mb-8 text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-white">
-            Choose a new password
-          </h2>
-          <p className="mt-3 text-sm text-slate-400">
-            {subtitle}
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight text-white">Choose a new password</h2>
+          <p className="mt-3 text-sm text-slate-300">{subtitle}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -74,7 +69,10 @@ export default function ChangePasswordForm({
           </div>
 
           <div>
-            <label htmlFor="repeat-password" className="mb-2 block text-sm font-medium text-slate-200">
+            <label
+              htmlFor="repeat-password"
+              className="mb-2 block text-sm font-medium text-slate-200"
+            >
               Repeat password
             </label>
             <input
@@ -92,8 +90,16 @@ export default function ChangePasswordForm({
 
           <AuthErrorAlert error={error} />
 
-          <button type="submit" disabled={loading} className="mt-2 flex w-full cursor-pointer items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60">
-            {loading ? (<span className="loading loading-spinner loading-sm"></span>) : ('Save new password')}
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-2 flex w-full cursor-pointer items-center justify-center rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <span className="loading loading-spinner loading-sm"></span>
+            ) : (
+              'Save new password'
+            )}
           </button>
         </form>
       </div>

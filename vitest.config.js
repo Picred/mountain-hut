@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
@@ -10,7 +10,7 @@ export default defineConfig({
       include: [
         '../tests/frontend/**/*.{js,ts,jsx,tsx}',
         'frontend/src/**/*.{js,jsx,ts,tsx}',
-        'backend/**/*.{js,ts}'
+        'backend/**/*.{js,ts}',
       ],
       exclude: [
         '../tests/frontend/e2e/**',
@@ -27,7 +27,7 @@ export default defineConfig({
         'frontend/src/main.jsx',
         'frontend/src/components/**/*.{js,jsx,ts,tsx}',
         'frontend/src/pages/**/*.{js,jsx,ts,tsx}',
-      ]
-    }
-  }
-})
+      ],
+    },
+  },
+});

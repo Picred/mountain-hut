@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { BookingFlow } from "../components/BookingFlow";
-import { HikerPicker } from "../components/HikerPicker";
-import { createReservationForHiker } from "../api/reservation_api";
+import { useState } from 'react';
+import { BookingFlow } from '../components/BookingFlow';
+import { HikerPicker } from '../components/HikerPicker';
+import { createReservationForHiker } from '../api/reservation_api';
 
 /**
  * Reservation entered by an employee for a hiker. The hiker is chosen first
@@ -34,8 +34,8 @@ export const EmployeeReservationPage = () => {
         createReservationForHiker(slotId, partySize, requirements, hiker)
       }
       confirmation={{
-        message: "The reservation has been created.",
-        primaryLabel: "New reservation",
+        message: 'The reservation has been created.',
+        primaryLabel: 'New reservation',
         onPrimary: startNewReservation,
       }}
     />

@@ -28,7 +28,7 @@ async function fillRegister(page, { name, email, phone, password }) {
   await page.goto('/register');
   await page.getByPlaceholder('Mario Rossi').fill(name);
   await page.getByPlaceholder('mario@example.com').fill(email);
- await page.getByPlaceholder('333 1234567').first().fill(phone);
+  await page.getByPlaceholder('333 1234567').first().fill(phone);
   await page.getByPlaceholder('••••••••').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
 }
@@ -106,7 +106,9 @@ test.describe('Registration', () => {
     await expect(page.getByRole('alert')).toHaveText(/email already in use/i);
   });
 
-  test('password shorter than 6 characters: the browser blocks the submission', async ({ page }) => {
+  test('password shorter than 6 characters: the browser blocks the submission', async ({
+    page,
+  }) => {
     let requestSent = false;
     page.on('request', (req) => {
       if (req.url().includes('/api/users') && req.method() === 'POST') requestSent = true;
@@ -154,7 +156,6 @@ test.describe('Current session', () => {
 });
 
 test.describe('Logout', () => {
- 
   test('logout ends the session', async ({ page, request }) => {
     const user = await createUser(request);
     await login(page, user);

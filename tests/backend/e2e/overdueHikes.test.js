@@ -21,19 +21,32 @@ let tmpDir, db, server;
 let createdHikeIds = [];
 
 const fromNow = (hours) => new Date(Date.now() + hours * HOUR).toISOString();
-const userIdOf = (email) => db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
+const userIdOf = (email) =>
+  db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
     const proc = spawn('node', ['index.js'], {
       cwd: BACKEND_DIR,
-      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MISSING_HIKE_TIME_SCALE: '1', MAIL_USER: '', MAIL_PASS: '' },
+      env: {
+        ...process.env,
+        DB_PATH: dbPath,
+        PORT: String(PORT),
+        MISSING_HIKE_TIME_SCALE: '1',
+        MAIL_USER: '',
+        MAIL_PASS: '',
+      },
     });
     let started = false;
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) { started = true; resolve(proc); }
+      if (chunk.toString().includes('backend running')) {
+        started = true;
+        resolve(proc);
+      }
     });
-    proc.once('exit', (code) => { if (!started) reject(new Error(`backend exited with code ${code}`)); });
+    proc.once('exit', (code) => {
+      if (!started) reject(new Error(`backend exited with code ${code}`));
+    });
   });
 }
 
@@ -51,26 +64,49 @@ const getJson = async (url, cookie) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-function insertHike({ email = ANNA, departure = fromNow(-4), arrival = fromNow(-3), status = 'scheduled', partySize = 1, passages = [], members = [] } = {}) {
-  const { lastInsertRowid } = db.prepare(
-    `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
+function insertHike({
+  email = ANNA,
+  departure = fromNow(-4),
+  arrival = fromNow(-3),
+  status = 'scheduled',
+  partySize = 1,
+  passages = [],
+  members = [],
+} = {}) {
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
      VALUES (?, 'Monte Viso', 'Via the Chiaretto lake', ?, ?, ?, ?)`,
-  ).run(userIdOf(email), departure, arrival, partySize, status);
+    )
+    .run(userIdOf(email), departure, arrival, partySize, status);
   const hikeId = Number(lastInsertRowid);
   createdHikeIds.push(hikeId);
-  passages.forEach((n, i) => db.prepare('INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)').run(hikeId, i + 1, n));
-  members.forEach((m, i) => db.prepare('INSERT INTO hike_members (hike_id, position, name, phone) VALUES (?, ?, ?, ?)').run(hikeId, i + 1, m.name, m.phone ?? null));
+  passages.forEach((n, i) =>
+    db
+      .prepare('INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)')
+      .run(hikeId, i + 1, n),
+  );
+  members.forEach((m, i) =>
+    db
+      .prepare('INSERT INTO hike_members (hike_id, position, name, phone) VALUES (?, ?, ?, ?)')
+      .run(hikeId, i + 1, m.name, m.phone ?? null),
+  );
   return hikeId;
 }
 
 function insertAlert(hikeId, alertNumber, createdAt, emailSentAt = null) {
-  db.prepare('INSERT INTO hike_alerts (hike_id, alert_number, created_at, email_sent_at) VALUES (?, ?, ?, ?)').run(hikeId, alertNumber, createdAt, emailSentAt);
+  db.prepare(
+    'INSERT INTO hike_alerts (hike_id, alert_number, created_at, email_sent_at) VALUES (?, ?, ?, ?)',
+  ).run(hikeId, alertNumber, createdAt, emailSentAt);
 }
 
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
   db = new DatabaseSync(dbPath, { timeout: 5000 });
   db.exec('PRAGMA busy_timeout = 5000');
   db.prepare("UPDATE hikes SET status = 'returned' WHERE status = 'scheduled'").run();
@@ -88,11 +124,13 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  if (server) { server.kill(); await once(server, 'exit'); }
+  if (server) {
+    server.kill();
+    await once(server, 'exit');
+  }
   db?.close();
   if (tmpDir) rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
-
 
 describe('Active hikes e2e (employee and warden)', () => {
   it('allows employee and warden, rejects unauthenticated users and hikers', async () => {
@@ -148,11 +186,7 @@ describe('Active hikes e2e (employee and warden)', () => {
     expect(res.status).toBe(200);
 
     // Anche l'escursione late compare: è iniziata, ma non è ancora missing.
-    expect(res.body.map((h) => h.hikeId)).toEqual([
-      sooner,
-      later,
-      late,
-    ]);
+    expect(res.body.map((h) => h.hikeId)).toEqual([sooner, later, late]);
 
     // Il warden riceve i dettagli di emergenza per l'escursione overdue.
     expect(res.body.find((h) => h.hikeId === later)).toMatchObject({
@@ -209,9 +243,7 @@ describe('Active hikes e2e (employee and warden)', () => {
   it('does not expose emergency details to employees', async () => {
     const hikeId = insertHike({
       partySize: 2,
-      members: [
-        { name: 'Luca Verdi', phone: '+393332222222' },
-      ],
+      members: [{ name: 'Luca Verdi', phone: '+393332222222' }],
     });
 
     const cookie = await loginAs(CARL);

@@ -22,10 +22,12 @@ async function login(email) {
 
 async function newSlot(startHour = 12) {
   counter += 1;
-  const { slotId } = (await employee.post('/api/slots').send({
-    startAt: at(100 + counter, startHour),
-    endAt: at(100 + counter, startHour + 1),
-  })).body;
+  const { slotId } = (
+    await employee.post('/api/slots').send({
+      startAt: at(100 + counter, startHour),
+      endAt: at(100 + counter, startHour + 1),
+    })
+  ).body;
   await employee.post(`/api/slots/${slotId}/tables`).send({ tableIds: [1, 2] });
   return slotId;
 }
@@ -34,7 +36,9 @@ async function newHiker() {
   counter += 1;
   const email = `hiker.mh14.${Date.now()}.${counter}@example.com`;
   const agent = request.agent(BACKEND_URL);
-  await agent.post('/api/users').send({ name: 'Mario Rossi', email, phone: '3331112233', password: 'password123' });
+  await agent
+    .post('/api/users')
+    .send({ name: 'Mario Rossi', email, phone: '3331112233', password: 'password123' });
   return { agent, email };
 }
 
@@ -42,23 +46,34 @@ async function book(agent, body) {
   return (await agent.post('/api/reservations').send(body)).body.reservationId;
 }
 
-const updatesOf = (reservationId) => log.mock.calls.flat()
-  .filter((msg) => String(msg).includes(`Subject: Mountain Hut - Booking updates #${reservationId}\n`));
+const updatesOf = (reservationId) =>
+  log.mock.calls
+    .flat()
+    .filter((msg) =>
+      String(msg).includes(`Subject: Mountain Hut - Booking updates #${reservationId}\n`),
+    );
 
-const updateEmail = (reservationId) => vi.waitFor(() => {
-  const emails = updatesOf(reservationId);
-  expect(emails).toHaveLength(1);
-  return emails[0];
-});
+const updateEmail = (reservationId) =>
+  vi.waitFor(() => {
+    const emails = updatesOf(reservationId);
+    expect(emails).toHaveLength(1);
+    return emails[0];
+  });
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   await import('../../../backend/index.js');
   employee = await login('employee@mountainhut.test');
 });
 
-beforeEach(() => { log = vi.spyOn(console, 'log').mockImplementation(() => {}); });
-afterEach(() => { log.mockRestore(); });
+beforeEach(() => {
+  log = vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => {
+  log.mockRestore();
+});
 
 describe('Receive updates e2e', () => {
   it('emails the hiker all staff changes (slot, party size, requirements)', async () => {
@@ -102,7 +117,9 @@ describe('Receive updates e2e', () => {
     const hiker = await newHiker();
     const reservationId = await book(hiker.agent, { slotId: await newSlot(), partySize: 2 });
 
-    expect((await hiker.agent.patch(`/api/reservations/${reservationId}`).send({ partySize: 3 })).status).toBe(200);
+    expect(
+      (await hiker.agent.patch(`/api/reservations/${reservationId}`).send({ partySize: 3 })).status,
+    ).toBe(200);
 
     const email = await updateEmail(reservationId);
     expect(email).toContain('your reservation at the Mountain Hut has been successfully updated.');
@@ -111,10 +128,21 @@ describe('Receive updates e2e', () => {
 
   it.each([
     ['nothing actually changed', async () => (await newHiker()).agent, {}, 2],
-    ['the reservation is of a guest without an email', () => employee, { hiker: { name: 'Mark Rossi', phone: '0123456789' } }, 3],
+    [
+      'the reservation is of a guest without an email',
+      () => employee,
+      { hiker: { name: 'Mark Rossi', phone: '0123456789' } },
+      3,
+    ],
   ])('sends no update email if %s', async (_, bookedBy, extra, partySize) => {
-    const reservationId = await book(await bookedBy(), { slotId: await newSlot(), partySize: 2, ...extra });
-    expect((await employee.patch(`/api/reservations/${reservationId}`).send({ partySize })).status).toBe(200);
+    const reservationId = await book(await bookedBy(), {
+      slotId: await newSlot(),
+      partySize: 2,
+      ...extra,
+    });
+    expect(
+      (await employee.patch(`/api/reservations/${reservationId}`).send({ partySize })).status,
+    ).toBe(200);
 
     await new Promise((r) => setTimeout(r, 300));
     expect(updatesOf(reservationId)).toHaveLength(0);

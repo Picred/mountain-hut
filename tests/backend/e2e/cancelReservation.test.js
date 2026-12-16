@@ -1,12 +1,13 @@
 import request from 'supertest';
 import { execFileSync } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const BACKEND_URL = 'http://localhost:3002';
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   await import('../../../backend/index.js');
 });
 
@@ -37,7 +38,9 @@ describe('Cancel reservation e2e', () => {
     expect(cancelled.body).toEqual({ reservationId: 1, status: 'cancelled' });
 
     const after = await anna.get('/api/slots/1/availability').query({ partySize: 6 });
-    expect(after.body.tableAllocation).toEqual([{ tableId: 3, tableCode: 'T3', allocatedSeats: 6 }]);
+    expect(after.body.tableAllocation).toEqual([
+      { tableId: 3, tableCode: 'T3', allocatedSeats: 6 },
+    ]);
 
     expect((await anna.delete('/api/reservations/1')).status).toBe(409);
   });
@@ -47,7 +50,9 @@ describe('Cancel reservation e2e', () => {
     expect((await employee.delete('/api/reservations/2')).status).toBe(403);
 
     const warden = await loginAs('warden@mountainhut.test');
-    expect((await warden.delete('/api/reservations/2').send({ reason: 'Weather alert' })).status).toBe(200);
+    expect(
+      (await warden.delete('/api/reservations/2').send({ reason: 'Weather alert' })).status,
+    ).toBe(200);
     expect((await warden.delete('/api/reservations/2')).status).toBe(409);
     expect((await warden.delete('/api/reservations/3')).status).toBe(200);
   });

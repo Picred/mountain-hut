@@ -6,7 +6,9 @@ const BACKEND_URL = 'http://localhost:3002';
 const T4 = 4; // 2 seats
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   await import('../../../backend/index.js');
 });
 
@@ -111,9 +113,9 @@ describe('Waiting list e2e', () => {
 
     const reservations = await hiker.get('/api/reservations');
     expect(reservations.status).toBe(200);
-    expect(reservations.body.find(
-      ({ reservationId }) => reservationId === joined.body.reservationId,
-    )).toMatchObject({
+    expect(
+      reservations.body.find(({ reservationId }) => reservationId === joined.body.reservationId),
+    ).toMatchObject({
       status: 'cancelled',
       tableAllocation: [],
     });

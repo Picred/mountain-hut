@@ -60,21 +60,29 @@ async function request(method, url, cookie, body) {
 }
 
 const book = (cookie, body) => request('POST', '/api/reservations', cookie, body);
-const cancel = (cookie, reservationId, body) => request('DELETE', `/api/reservations/${reservationId}`, cookie, body);
+const cancel = (cookie, reservationId, body) =>
+  request('DELETE', `/api/reservations/${reservationId}`, cookie, body);
 
 // The cancellation email printed by the backend (MAIL_USER is empty) after the given position of its output
-const cancellationEmail = (from) => vi.waitFor(() => {
-  const email = serverOutput.slice(from).split('[mail] SMTP is not configured, email NOT sent.')
-    .find((block) => block.includes('Subject: Mountain Hut - Booking cancellation'));
-  expect(email).toBeDefined();
-  return email;
-}, { timeout: 3000, interval: 50 });
+const cancellationEmail = (from) =>
+  vi.waitFor(
+    () => {
+      const email = serverOutput
+        .slice(from)
+        .split('[mail] SMTP is not configured, email NOT sent.')
+        .find((block) => block.includes('Subject: Mountain Hut - Booking cancellation'));
+      expect(email).toBeDefined();
+      return email;
+    },
+    { timeout: 3000, interval: 50 },
+  );
 
 // Creates a slot starting in the given hours with the given tables and returns its id
 function createSlot(hours, tableIds) {
   const start = new Date(Date.now() + hours * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const { lastInsertRowid: slotId } = db.prepare('INSERT INTO slots (start_at, end_at) VALUES (?, ?)')
+  const { lastInsertRowid: slotId } = db
+    .prepare('INSERT INTO slots (start_at, end_at) VALUES (?, ?)')
     .run(start.toISOString(), end.toISOString());
   for (const tableId of tableIds) {
     db.prepare('INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)').run(slotId, tableId);
@@ -96,25 +104,39 @@ async function annaBooks(body = { partySize: 2 }) {
 const savedStatus = (reservationId) =>
   db.prepare('SELECT status FROM reservations WHERE reservation_id = ?').get(reservationId).status;
 const allocatedSeats = (reservationId) =>
-  db.prepare('SELECT COALESCE(SUM(allocated_seats), 0) AS seats FROM reservation_table WHERE reservation_id = ?')
+  db
+    .prepare(
+      'SELECT COALESCE(SUM(allocated_seats), 0) AS seats FROM reservation_table WHERE reservation_id = ?',
+    )
     .get(reservationId).seats;
 
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
 
   db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 5000');
-  seed = db.prepare(`
+  seed = db
+    .prepare(
+      `
     SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
            (SELECT MAX(slot_id) FROM slots) AS slotId
-  `).get();
+  `,
+    )
+    .get();
 
   server = await startServer(dbPath);
 
   const users = { anna: ANNA, bruno: BRUNO, edward: EDWARD, employee: EMPLOYEE, warden: WARDEN };
-  await Promise.all(Object.entries(users).map(async ([name, email]) => { cookies[name] = await loginAs(email); }));
+  await Promise.all(
+    Object.entries(users).map(async ([name, email]) => {
+      cookies[name] = await loginAs(email);
+    }),
+  );
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -136,11 +158,14 @@ afterAll(async () => {
 });
 
 // Moves the slot so that it starts in the given minutes (negative: already started)
-const moveSlot = (slotId, minutes) => db.prepare('UPDATE slots SET start_at = ?, end_at = ? WHERE slot_id = ?').run(
-  new Date(Date.now() + minutes * 60 * 1000).toISOString(),
-  new Date(Date.now() + (minutes + 60) * 60 * 1000).toISOString(),
-  slotId
-);
+const moveSlot = (slotId, minutes) =>
+  db
+    .prepare('UPDATE slots SET start_at = ?, end_at = ? WHERE slot_id = ?')
+    .run(
+      new Date(Date.now() + minutes * 60 * 1000).toISOString(),
+      new Date(Date.now() + (minutes + 60) * 60 * 1000).toISOString(),
+      slotId,
+    );
 
 describe('DELETE /api/reservations/:reservationId', () => {
   it('rejects anonymous users, invalid or unknown ids, other hikers and inactive reservations, changing nothing', async () => {
@@ -157,7 +182,8 @@ describe('DELETE /api/reservations/:reservationId', () => {
     ]);
 
     expect(anonymous.status).toBe(401);
-    for (const res of invalid) expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+    for (const res of invalid)
+      expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(unknown).toMatchObject({ status: 404, body: { error: 'RESERVATION_NOT_FOUND' } });
     expect(ofAnother).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
     expect(inactive).toMatchObject({ status: 409, body: { error: 'RESERVATION_NOT_CANCELLABLE' } });
@@ -191,8 +217,10 @@ describe('DELETE /api/reservations/:reservationId', () => {
 
     // The hiker still sees it among their reservations, as cancelled and without tables
     const mine = await request('GET', '/api/reservations', cookie);
-    expect(mine.body.find((r) => r.reservationId === reservation.reservationId))
-      .toMatchObject({ status: 'cancelled', tableAllocation: [] });
+    expect(mine.body.find((r) => r.reservationId === reservation.reservationId)).toMatchObject({
+      status: 'cancelled',
+      tableAllocation: [],
+    });
 
     // it cannot be cancelled twice, and its seats are free again
     // (both are transactions: the backend runs them one at a time)
@@ -238,17 +266,23 @@ describe('DELETE /api/reservations/:reservationId', () => {
 });
 
 describe('DELETE /api/reservations/:reservationId (warden)', () => {
-  it("cancels any active reservation, also of a guest, and emails the hiker with the reason", async () => {
+  it('cancels any active reservation, also of a guest, and emails the hiker with the reason', async () => {
     const slotId = createSlot(72, [2]);
     const [{ reservation }, guest] = await Promise.all([
       annaBooks({ partySize: 3 }),
-      book(cookies.employee, { slotId, partySize: 2, hiker: { name: 'Guest', phone: '3331234567' } }),
+      book(cookies.employee, {
+        slotId,
+        partySize: 2,
+        hiker: { name: 'Guest', phone: '3331234567' },
+      }),
     ]);
     expect(guest.status).toBe(201);
     const warden = cookies.warden;
     const from = serverOutput.length;
 
-    const res = await cancel(warden, reservation.reservationId, { reason: 'Hut closed for bad weather' });
+    const res = await cancel(warden, reservation.reservationId, {
+      reason: 'Hut closed for bad weather',
+    });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ reservationId: reservation.reservationId, status: 'cancelled' });
@@ -265,6 +299,9 @@ describe('DELETE /api/reservations/:reservationId (warden)', () => {
     expect(savedStatus(guest.body.reservationId)).toBe('cancelled');
 
     // a reservation already cancelled stays as it is, also for the warden
-    expect(await cancel(warden, 7)).toMatchObject({ status: 409, body: { error: 'RESERVATION_NOT_CANCELLABLE' } });
+    expect(await cancel(warden, 7)).toMatchObject({
+      status: 409,
+      body: { error: 'RESERVATION_NOT_CANCELLABLE' },
+    });
   });
 });

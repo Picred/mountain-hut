@@ -20,7 +20,8 @@ const HOUR = 60 * 60 * 1000;
 
 let tmpDir, db, server, seed;
 const fromNow = (hours) => new Date(Date.now() + hours * HOUR).toISOString();
-const userIdOf = (email) => db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
+const userIdOf = (email) =>
+  db.prepare('SELECT user_id FROM users WHERE email = ?').get(email).user_id;
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
@@ -30,9 +31,14 @@ function startServer(dbPath) {
     });
     let started = false;
     proc.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('backend running')) { started = true; resolve(proc); }
+      if (chunk.toString().includes('backend running')) {
+        started = true;
+        resolve(proc);
+      }
     });
-    proc.once('exit', (code) => { if (!started) reject(new Error(`backend exited with code ${code}`)); });
+    proc.once('exit', (code) => {
+      if (!started) reject(new Error(`backend exited with code ${code}`));
+    });
   });
 }
 
@@ -46,18 +52,24 @@ async function loginAs(email) {
 }
 
 async function getActiveHikes(cookie) {
-  const res = await fetch(`${BASE_URL}/api/hikes/active`, { headers: cookie ? { Cookie: cookie } : {} });
+  const res = await fetch(`${BASE_URL}/api/hikes/active`, {
+    headers: cookie ? { Cookie: cookie } : {},
+  });
   return { status: res.status, body: await res.json().catch(() => null) };
 }
 
 function insertHike({ email, departure, arrival, status = 'scheduled', passages = [] }) {
-  const { lastInsertRowid } = db.prepare(
-    `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO hikes (user_id, destination, route, scheduled_departure, expected_arrival, party_size, status)
      VALUES (?, 'Monte Viso', 'Via the Chiaretto lake', ?, ?, 2, ?)`,
-  ).run(userIdOf(email), departure, arrival, status);
+    )
+    .run(userIdOf(email), departure, arrival, status);
   const hikeId = Number(lastInsertRowid);
   passages.forEach((name, i) =>
-    db.prepare('INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)').run(hikeId, i + 1, name),
+    db
+      .prepare('INSERT INTO hike_passages (hike_id, position, name) VALUES (?, ?, ?)')
+      .run(hikeId, i + 1, name),
   );
   return hikeId;
 }
@@ -65,7 +77,10 @@ function insertHike({ email, departure, arrival, status = 'scheduled', passages 
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
   db = new DatabaseSync(dbPath);
   seed = db.prepare('SELECT MAX(hike_id) AS hikeId FROM hikes').get();
   server = await startServer(dbPath);
@@ -79,7 +94,10 @@ afterEach(() => {
 
 afterAll(async () => {
   db?.close();
-  if (server) { server.kill(); await once(server, 'exit'); }
+  if (server) {
+    server.kill();
+    await once(server, 'exit');
+  }
   rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -92,22 +110,39 @@ describe('GET /api/hikes/active', () => {
 
   it('returns started scheduled hikes ordered by expectedArrival, excluding future, returned, and cancelled hikes', async () => {
     const cookie = await loginAs(CARL);
-    const later = insertHike({ email: ANNA, departure: fromNow(-3), arrival: fromNow(5), passages: ['Pass A', 'Pass B'] });
+    const later = insertHike({
+      email: ANNA,
+      departure: fromNow(-3),
+      arrival: fromNow(5),
+      passages: ['Pass A', 'Pass B'],
+    });
     const sooner = insertHike({ email: BRUNO, departure: fromNow(-1), arrival: fromNow(1) });
     const future = insertHike({ email: ANNA, departure: fromNow(1), arrival: fromNow(5) });
-    const returned = insertHike({ email: ANNA, departure: fromNow(-1), arrival: fromNow(5), status: 'returned' });
-    const cancelled = insertHike({ email: ANNA, departure: fromNow(-1), arrival: fromNow(5), status: 'cancelled' });
+    const returned = insertHike({
+      email: ANNA,
+      departure: fromNow(-1),
+      arrival: fromNow(5),
+      status: 'returned',
+    });
+    const cancelled = insertHike({
+      email: ANNA,
+      departure: fromNow(-1),
+      arrival: fromNow(5),
+      status: 'cancelled',
+    });
 
     const res = await getActiveHikes(cookie);
     expect(res.status).toBe(200);
     expect(res.body.map((h) => h.hikeId)).toEqual([OVERDUE_SEED_HIKE, sooner, later]);
-    expect(res.body.map((h) => h.hikeId)).not.toEqual(expect.arrayContaining([future, returned, cancelled]));
+    expect(res.body.map((h) => h.hikeId)).not.toEqual(
+      expect.arrayContaining([future, returned, cancelled]),
+    );
 
     const annaHike = res.body.find((h) => h.hikeId === later);
     expect(annaHike).toMatchObject({
       passages: ['Pass A', 'Pass B'],
       isOverdue: false,
-      hiker: { name: 'Anna Winden'}
+      hiker: { name: 'Anna Winden' },
     });
     expect(res.body.find((h) => h.hikeId === OVERDUE_SEED_HIKE).isOverdue).toBe(true);
   });

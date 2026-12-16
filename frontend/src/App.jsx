@@ -1,3 +1,4 @@
+/* eslint-disable preserve-caught-error */
 import './App.css';
 import { Routes, Route, useNavigate, Navigate, useLocation } from 'react-router';
 import LoginForm from './components/AuthComponents/LoginForm';
@@ -5,7 +6,7 @@ import RegisterForm from './components/AuthComponents/RegistrationForm';
 import ChangePasswordForm from './components/AuthComponents/ChangePasswordForm';
 import ForgotPasswordForm from './components/AuthComponents/ForgotPasswordForm';
 import { useEffect, useState } from 'react';
-import authAPI from './api/auth_api'; 
+import authAPI from './api/auth_api';
 import { Homepage } from './pages/Homepage';
 import { Layout } from './pages/Layout';
 import { ReservationPage } from './pages/ReservationPage';
@@ -31,7 +32,6 @@ export const App = () => {
 
   const navigate = useNavigate(); // to redirect the user
   const location = useLocation();
-
 
   // checks session
   useEffect(() => {
@@ -70,11 +70,9 @@ export const App = () => {
   // Goes back to the page the user came from (the homepage by default),
   // keeping the booking selection made before the login, if any.
   const goBack = () => {
-    navigate(location.state?.from || "/", {
+    navigate(location.state?.from || '/', {
       replace: true,
-      state: location.state?.reservation
-        ? { reservation: location.state.reservation }
-        : undefined,
+      state: location.state?.reservation ? { reservation: location.state.reservation } : undefined,
     });
   };
 
@@ -84,57 +82,58 @@ export const App = () => {
       const loggedUser = await authAPI.login(email, password);
       setLoggedIn(true);
       setUser(loggedUser);
-      setMessage({ msg: "Logged in successfully!", type: "success" });
+      setMessage({ msg: 'Logged in successfully!', type: 'success' });
 
       if (loggedUser.passwordToChange) {
         // A temporary password must be replaced before using the site.
-        navigate("/change-password", { replace: true, state: location.state ?? undefined });
+        navigate('/change-password', { replace: true, state: location.state ?? undefined });
         return;
       }
 
       goBack();
     } catch (err) {
-      throw new Error(
-        err.message || "Invalid email or password. Please try again."
-      );
+      throw new Error(err.message || 'Invalid email or password. Please try again.');
     }
-  }
+  };
 
   // handler for registration
   const handleRegister = async (name, email, phone, password, emergency_contact, notes) => {
     try {
-      const newUser = await authAPI.register(name, email, phone, password, emergency_contact, notes);
+      const newUser = await authAPI.register(
+        name,
+        email,
+        phone,
+        password,
+        emergency_contact,
+        notes,
+      );
       setLoggedIn(true);
       setUser(newUser);
-      setMessage({ msg: "Registration completed successfully!", type: "success" });
-      navigate("/"); // goes back to homepage
+      setMessage({ msg: 'Registration completed successfully!', type: 'success' });
+      navigate('/'); // goes back to homepage
     } catch (err) {
-      throw new Error(
-        err.message || "Registration failed. Please try again."
-      );
+      throw new Error(err.message || 'Registration failed. Please try again.');
     }
-  }
+  };
 
   // Handler for the change of a temporary password
   const handleChangePassword = async (newPassword) => {
     try {
       const updatedUser = await authAPI.changePassword(newPassword);
       setUser(updatedUser);
-      setMessage({ msg: "Password changed successfully!", type: "success" });
+      setMessage({ msg: 'Password changed successfully!', type: 'success' });
       goBack();
     } catch (err) {
-      throw new Error(
-        err.message || "Could not change the password. Please try again."
-      );
+      throw new Error(err.message || 'Could not change the password. Please try again.');
     }
-  }
+  };
 
   // Handler for the new password chosen from the recovery link (/reset-password?token=...)
   const handleResetPassword = async (newPassword) => {
     const token = new URLSearchParams(location.search).get('token') ?? '';
     await authAPI.confirmPasswordReset(token, newPassword);
-    setMessage({ msg: "Password changed: log in with the new password.", type: "success" });
-    navigate("/login", { replace: true });
+    setMessage({ msg: 'Password changed: log in with the new password.', type: 'success' });
+    navigate('/login', { replace: true });
   };
 
   // 5. Handler for Logout
@@ -143,52 +142,80 @@ export const App = () => {
       await authAPI.logout();
       setLoggedIn(false);
       setUser(undefined);
-      setMessage({ msg: "Logged out successfully!", type: "info" });
-      navigate("/"); // redirects to homepage after logout 
+      setMessage({ msg: 'Logged out successfully!', type: 'info' });
+      navigate('/'); // redirects to homepage after logout
     } catch {
-      setMessage({ msg: "Logout failed. Please try again.", type: "error" });
+      setMessage({ msg: 'Logout failed. Please try again.', type: 'error' });
     }
-  }
+  };
 
   return (
     <>
-
-
       {message && (
         <div
-          role={message.type === "error" ? "alert" : "status"}
+          role={message.type === 'error' ? 'alert' : 'status'}
           aria-live="polite"
           className="fixed left-1/2 top-24 z-[100] w-[calc(100%-2rem)] max-w-md -translate-x-1/2"
         >
           <div
-            className={`flex items-center gap-3 rounded-xl border-2 px-5 py-4 text-sm font-semibold shadow-xl ${message.type === "success"
-              ? "border-emerald-400 bg-[#172333] text-emerald-300"
-              : message.type === "error"
-                ? "border-red-400 bg-[#172333] text-red-300"
-                : "border-sky-300 bg-[#172333] text-sky-300"
-              }`}
+            className={`flex items-center gap-3 rounded-xl border-2 px-5 py-4 text-sm font-semibold shadow-xl ${
+              message.type === 'success'
+                ? 'border-emerald-400 bg-[#172333] text-emerald-300'
+                : message.type === 'error'
+                  ? 'border-red-400 bg-[#172333] text-red-300'
+                  : 'border-sky-300 bg-[#172333] text-sky-300'
+            }`}
           >
-            {message.type === "success" ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></svg>
+            {message.type === 'success' ? (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="m8 12 3 3 5-6" />
+              </svg>
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4" />
+                <path d="M12 16h.01" />
+              </svg>
             )}
 
-            <span className="min-w-0 flex-1 break-words">
-              {message.msg}
-            </span>
+            <span className="min-w-0 flex-1 break-words">{message.msg}</span>
           </div>
         </div>
       )}
 
       {/* Until the temporary password is changed, only the change-password page is available. */}
-      {loggedIn && user?.passwordToChange && location.pathname !== "/change-password" && (
+      {loggedIn && user?.passwordToChange && location.pathname !== '/change-password' && (
         <Navigate
           to="/change-password"
           replace
           state={
             location.state ?? {
-              from: ["/login", "/register"].includes(location.pathname) ? "/" : location.pathname,
+              from: ['/login', '/register'].includes(location.pathname) ? '/' : location.pathname,
             }
           }
         />
@@ -197,13 +224,7 @@ export const App = () => {
       <Routes>
         <Route
           path="/"
-          element={
-            <Layout
-              user={user}
-              loggedIn={loggedIn}
-              onLogout={handleLogout}
-            />
-          }
+          element={<Layout user={user} loggedIn={loggedIn} onLogout={handleLogout} />}
         >
           <Route index element={<Homepage />} />
 
@@ -222,10 +243,7 @@ export const App = () => {
                 </div>
               ) : loggedIn && user?.role !== 'hiker' ? (
                 // Employees enter reservations from their own page.
-                <Navigate
-                  to={isEmployee(user) ? '/employee/reservations' : '/'}
-                  replace
-                />
+                <Navigate to={isEmployee(user) ? '/employee/reservations' : '/'} replace />
               ) : (
                 // Visitors and hikers: anyone can check the availability,
                 // only logged-in hikers can reserve.
@@ -242,12 +260,8 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
-              ) : user?.role !== "hiker" ? (
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
+              ) : user?.role !== 'hiker' ? (
                 <Navigate to="/" replace />
               ) : (
                 <MyReservationsPage />
@@ -263,12 +277,8 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
-              ) : user?.role !== "hiker" ? (
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
+              ) : user?.role !== 'hiker' ? (
                 <Navigate to="/" replace />
               ) : (
                 <MyHikesPage />
@@ -284,12 +294,8 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
-              ) : user?.role !== "hiker" ? (
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
+              ) : user?.role !== 'hiker' ? (
                 <Navigate to="/" replace />
               ) : (
                 <HikeRegistrationPage />
@@ -305,11 +311,7 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
@@ -326,11 +328,7 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
@@ -344,7 +342,6 @@ export const App = () => {
             element={<Navigate to="/employee/seating-reservations" replace />}
           />
 
-
           <Route
             path="/employee/hikes"
             element={
@@ -353,11 +350,7 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
@@ -379,11 +372,7 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
@@ -400,11 +389,7 @@ export const App = () => {
                   Checking session...
                 </div>
               ) : !loggedIn ? (
-                <Navigate
-                  to="/login"
-                  replace
-                  state={{ from: location.pathname }}
-                />
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
               ) : !isEmployee(user) ? (
                 <Navigate to="/" replace />
               ) : (
@@ -423,17 +408,14 @@ export const App = () => {
               ) : !loggedIn ? (
                 <Navigate to="/login" replace />
               ) : !user?.passwordToChange ? (
-                <Navigate to={location.state?.from || "/"} replace />
+                <Navigate to={location.state?.from || '/'} replace />
               ) : (
                 <ChangePasswordForm onChangePassword={handleChangePassword} />
               )
             }
           />
 
-          <Route
-            path="/login"
-            element={<LoginForm onLogin={handleLogin} />}
-          />
+          <Route path="/login" element={<LoginForm onLogin={handleLogin} />} />
 
           <Route
             path="/forgot-password"
@@ -459,14 +441,11 @@ export const App = () => {
             }
           />
 
-          <Route
-            path="/register"
-            element={<RegisterForm onRegister={handleRegister} />}
-          />
+          <Route path="/register" element={<RegisterForm onRegister={handleRegister} />} />
 
           <Route path="*" element={<p>Not Found</p>} />
         </Route>
       </Routes>
     </>
   );
-}
+};

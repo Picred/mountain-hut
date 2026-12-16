@@ -1,8 +1,17 @@
 import { Router } from 'express';
 
 import ensureRole from '../middlewares/role-middleware.js';
-import { registerHike, listHikeTemplates, listActiveHikes, listMissingHikes, confirmArrival, listHikersHikes,
-         listLateHikes, listReturnedMissingHikes, updateParty } from '../services/hikeService.js';
+import {
+  registerHike,
+  listHikeTemplates,
+  listActiveHikes,
+  listMissingHikes,
+  confirmArrival,
+  listHikersHikes,
+  listLateHikes,
+  listReturnedMissingHikes,
+  updateParty,
+} from '../services/hikeService.js';
 
 const router = Router();
 
@@ -14,9 +23,9 @@ const router = Router();
  * information and alert history.
  */
 router.get('/active', ensureRole('employee'), async (req, res) => {
-    const hikes = await listActiveHikes({ withEmergencyDetails: req.user.role === 'warden' });
+  const hikes = await listActiveHikes({ withEmergencyDetails: req.user.role === 'warden' });
 
-    return res.status(200).json(hikes);
+  return res.status(200).json(hikes);
 });
 
 /**
@@ -26,9 +35,9 @@ router.get('/active', ensureRole('employee'), async (req, res) => {
  * return time), with the number of the last alert sent. The web application asks for it to show the pop-up.
  */
 router.get('/missing', ensureRole('employee'), async (req, res) => {
-    const hikes = await listMissingHikes();
+  const hikes = await listMissingHikes();
 
-    return res.status(200).json(hikes);
+  return res.status(200).json(hikes);
 });
 
 /**
@@ -38,9 +47,9 @@ router.get('/missing', ensureRole('employee'), async (req, res) => {
  * in the last 24 hours. The web application asks for it to show the pop-up.
  */
 router.get('/returned', ensureRole('employee'), async (req, res) => {
-    const hikes = await listReturnedMissingHikes();
+  const hikes = await listReturnedMissingHikes();
 
-    return res.status(200).json(hikes);
+  return res.status(200).json(hikes);
 });
 
 /**
@@ -51,9 +60,9 @@ router.get('/returned', ensureRole('employee'), async (req, res) => {
  * It is declared before GET /:hikeId, which would take "templates" as an id.
  */
 router.get('/templates', ensureRole('hiker'), async (req, res) => {
-    const templates = await listHikeTemplates();
+  const templates = await listHikeTemplates();
 
-    return res.status(200).json(templates);
+  return res.status(200).json(templates);
 });
 
 /**
@@ -62,24 +71,20 @@ router.get('/templates', ensureRole('hiker'), async (req, res) => {
  * Allows an authenticated hiker to register a planned hike.
  */
 router.post('/', ensureRole('hiker'), async (req, res) => {
-    const hike = await registerHike(req.user.user_id, req.body);
+  const hike = await registerHike(req.user.user_id, req.body);
 
-    return res.status(201).json(hike);
+  return res.status(201).json(hike);
 });
-
 
 /**
  * PUT /api/hikes/:hikeId/confirm-arrival
  *
  */
 
-router.put('/:hikeId/confirm-arrival',ensureRole('hiker'), async (req,res) => {
-    const confirmed = await confirmArrival(
-            req.user.user_id,
-            req.params.hikeId
-        );
-    return res.status(200).json(confirmed);
-})
+router.put('/:hikeId/confirm-arrival', ensureRole('hiker'), async (req, res) => {
+  const confirmed = await confirmArrival(req.user.user_id, req.params.hikeId);
+  return res.status(200).json(confirmed);
+});
 
 /**
  * PUT /api/hikes/:hikeId/party
@@ -87,20 +92,20 @@ router.put('/:hikeId/confirm-arrival',ensureRole('hiker'), async (req,res) => {
  * Allows a hiker to change the party (size and members) of their hike until it starts (MH-23).
  */
 router.put('/:hikeId/party', ensureRole('hiker'), async (req, res) => {
-    const hike = await updateParty(req.user.user_id, req.params.hikeId, req.body);
+  const hike = await updateParty(req.user.user_id, req.params.hikeId, req.body);
 
-    return res.status(200).json(hike);
+  return res.status(200).json(hike);
 });
 
 /**
  * GET /api/hikes
  */
 
-router.get('/', ensureRole('hiker'), async(req,res) => {
-    const hikes = await listHikersHikes(req.user.user_id)
+router.get('/', ensureRole('hiker'), async (req, res) => {
+  const hikes = await listHikersHikes(req.user.user_id);
 
-    return res.status(200).json(hikes);
-})
+  return res.status(200).json(hikes);
+});
 
 /**
  * GET /api/hikes/late
@@ -109,9 +114,9 @@ router.get('/', ensureRole('hiker'), async(req,res) => {
  * 30 minutes without the safe arrival confirmed. The web application asks for it to show the pop-up.
  */
 router.get('/late', ensureRole('hiker'), async (req, res) => {
-    const hikes = await listLateHikes(req.user.user_id);
+  const hikes = await listLateHikes(req.user.user_id);
 
-    return res.status(200).json(hikes);
+  return res.status(200).json(hikes);
 });
 
 export default router;

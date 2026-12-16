@@ -5,7 +5,7 @@ import { dbAll } from '../../utils/dbHelpers.js';
  * [{ templateId, name, destination, route, passages: [name] }]
  */
 export const getHikeTemplates = async () => {
-    const templateRows = await dbAll(`
+  const templateRows = await dbAll(`
         SELECT
             template_id AS templateId,
             name,
@@ -15,22 +15,22 @@ export const getHikeTemplates = async () => {
         ORDER BY name COLLATE NOCASE ASC, template_id ASC
     `);
 
-    const passageRows = await dbAll(`
+  const passageRows = await dbAll(`
         SELECT template_id AS templateId, name
         FROM hike_template_passages
         ORDER BY template_id ASC, position ASC
     `);
 
-    const passagesByTemplateId = new Map();
-    for (const passage of passageRows) {
-        if (!passagesByTemplateId.has(passage.templateId)) {
-            passagesByTemplateId.set(passage.templateId, []);
-        }
-        passagesByTemplateId.get(passage.templateId).push(passage.name);
+  const passagesByTemplateId = new Map();
+  for (const passage of passageRows) {
+    if (!passagesByTemplateId.has(passage.templateId)) {
+      passagesByTemplateId.set(passage.templateId, []);
     }
+    passagesByTemplateId.get(passage.templateId).push(passage.name);
+  }
 
-    return templateRows.map(template => ({
-        ...template,
-        passages: passagesByTemplateId.get(template.templateId) ?? []
-    }));
+  return templateRows.map((template) => ({
+    ...template,
+    passages: passagesByTemplateId.get(template.templateId) ?? [],
+  }));
 };

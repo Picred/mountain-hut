@@ -34,7 +34,9 @@ async function selectCalendarDate(page, key) {
 }
 
 test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () => {
-  test('public Meals page displays daily meal slots, menus, and links to /reservations', async ({ page }) => {
+  test('public Meals page displays daily meal slots, menus, and links to /reservations', async ({
+    page,
+  }) => {
     await page.goto('/meals');
     await expect(page.getByRole('heading', { name: 'Meals and menus' })).toBeVisible();
 
@@ -52,9 +54,11 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await loginUser(page, EMPLOYEE);
 
     const day = 55;
-    const slot = await (await page.request.post(`${API}/api/slots`, {
-      data: { startAt: at(day, 12), endAt: at(day, 13) },
-    })).json();
+    const slot = await (
+      await page.request.post(`${API}/api/slots`, {
+        data: { startAt: at(day, 12), endAt: at(day, 13) },
+      })
+    ).json();
     await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, { data: { tableIds: [1] } });
 
     await page.goto('/capacity');
@@ -68,7 +72,7 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await card.getByRole('button', { name: 'Save Menu' }).click();
 
     await expect(card).toContainText('Menu configured');
-    await card.getByRole('button', { name: 'Close' }).click();
+    await expect(card.getByRole('button', { name: 'Close', exact: true })).not.toBeVisible();
     await expect(card.getByRole('button', { name: 'Edit Menu' })).toBeVisible();
   });
 
@@ -76,10 +80,14 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await loginUser(page, EMPLOYEE);
 
     const day = 56;
-    const slot = await (await page.request.post(`${API}/api/slots`, {
-      data: { startAt: at(day, 12), endAt: at(day, 13) },
-    })).json();
-    await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, { data: { tableIds: [1, 2] } });
+    const slot = await (
+      await page.request.post(`${API}/api/slots`, {
+        data: { startAt: at(day, 12), endAt: at(day, 13) },
+      })
+    ).json();
+    await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, {
+      data: { tableIds: [1, 2] },
+    });
 
     await page.goto('/employee/reservations');
     await expect(page.getByRole('heading', { name: 'New reservation for a hiker' })).toBeVisible();
@@ -89,7 +97,10 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await page.locator('#quick-hiker-phone').fill('3330001122');
 
     await selectCalendarDate(page, getLocalDateKey(day));
-    await page.getByRole('button', { name: /12:00\s*[–-]\s*13:00/ }).first().click();
+    await page
+      .getByRole('button', { name: /12:00\s*[–-]\s*13:00/ })
+      .first()
+      .click();
 
     await page.getByRole('button', { name: 'Check availability' }).click();
     await expect(page.getByText(/Table available/i)).toBeVisible();
@@ -97,28 +108,38 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await page.getByRole('button', { name: 'Reserve', exact: true }).click();
     await expect(page.getByText('The reservation has been created.')).toBeVisible();
   });
-  
+
   test('employee edits a reservation on /employee/seating-reservations', async ({ page }) => {
     await loginUser(page, EMPLOYEE);
 
     const day = 57;
     const dateKey = getLocalDateKey(day);
-    const slot = await (await page.request.post(`${API}/api/slots`, {
-      data: { startAt: at(day, 12), endAt: at(day, 13) },
-    })).json();
+    const slot = await (
+      await page.request.post(`${API}/api/slots`, {
+        data: { startAt: at(day, 12), endAt: at(day, 13) },
+      })
+    ).json();
     // T1 (4 posti) e T2 (4 posti)
-    await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, { data: { tableIds: [1, 2] } });
+    await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, {
+      data: { tableIds: [1, 2] },
+    });
 
     // Crea due prenotazioni walk-in sullo stesso slot
-    const resA = await (await page.request.post(`${API}/api/reservations`, {
-      data: { slotId: slot.slotId, partySize: 2, hiker: { name: 'Party Alpha' } },
-    })).json();
-    const resB = await (await page.request.post(`${API}/api/reservations`, {
-      data: { slotId: slot.slotId, partySize: 2, hiker: { name: 'Party Beta' } },
-    })).json();
+    await (
+      await page.request.post(`${API}/api/reservations`, {
+        data: { slotId: slot.slotId, partySize: 2, hiker: { name: 'Party Alpha' } },
+      })
+    ).json();
+    await (
+      await page.request.post(`${API}/api/reservations`, {
+        data: { slotId: slot.slotId, partySize: 2, hiker: { name: 'Party Beta' } },
+      })
+    ).json();
 
     await page.goto('/employee/seating-reservations');
-    await expect(page.getByRole('heading', { name: 'Manage seating & reservations' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Manage seating & reservations' }),
+    ).toBeVisible();
 
     await page.getByLabel('Service date').fill(dateKey);
     await page.getByLabel('Time slot').selectOption(String(slot.slotId));
@@ -147,22 +168,25 @@ test.describe('Meals, Menu & Staff Reservation Management (Frontend E2E)', () =>
     await page.getByLabel('Service date').fill(dateKey);
     await page.getByLabel('Time slot').selectOption(String(slot.slotId));
 
-
     const betaCard = page.locator('li').filter({ hasText: 'Party Beta' });
     await betaCard.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Confirm cancellation' }).click();
     await expect(betaCard).not.toBeVisible();
   });
 
-  test('employee deletes a menu and copies a weekly schedule in Capacity Management', async ({ page }) => {
+  test('employee deletes a menu and copies a weekly schedule in Capacity Management', async ({
+    page,
+  }) => {
     await loginUser(page, EMPLOYEE);
 
     // Prepara uno slot tra 70 giorni (settimana sorgente) con tavoli e menu
     const sourceDay = 70;
     const targetDay = 77; // settimana successiva (+7 giorni)
-    const slot = await (await page.request.post(`${API}/api/slots`, {
-      data: { startAt: at(sourceDay, 12), endAt: at(sourceDay, 13) },
-    })).json();
+    const slot = await (
+      await page.request.post(`${API}/api/slots`, {
+        data: { startAt: at(sourceDay, 12), endAt: at(sourceDay, 13) },
+      })
+    ).json();
     await page.request.post(`${API}/api/slots/${slot.slotId}/tables`, { data: { tableIds: [1] } });
     await page.request.put(`${API}/api/slots/${slot.slotId}/menu`, {
       data: { menu: '**Weekly Polenta**\n- Fontina' },

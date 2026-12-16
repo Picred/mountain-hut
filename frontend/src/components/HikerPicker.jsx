@@ -1,26 +1,26 @@
-import { useState, useEffect } from "react";
-import { searchHikers } from "../api/reservation_api";
+import { useState, useEffect } from 'react';
+import { searchHikers } from '../api/reservation_api';
 
 const TABS = [
-  { id: "existing", label: "Existing hiker" },
-  { id: "new", label: "New hiker" },
-  { id: "quick", label: "Quick entry" },
+  { id: 'existing', label: 'Existing hiker' },
+  { id: 'new', label: 'New hiker' },
+  { id: 'quick', label: 'Quick entry' },
 ];
 
 const MIN_SEARCH_LENGTH = 2;
 const isValidEmail = (email) => {
-  const atIndex = email.indexOf("@");
-  if (atIndex <= 0 || atIndex !== email.lastIndexOf("@") || /\s/.test(email)) {
+  const atIndex = email.indexOf('@');
+  if (atIndex <= 0 || atIndex !== email.lastIndexOf('@') || /\s/.test(email)) {
     return false;
   }
 
-  const dotIndex = email.indexOf(".", atIndex + 2);
+  const dotIndex = email.indexOf('.', atIndex + 2);
   return dotIndex !== -1 && dotIndex < email.length - 1;
 };
 
 const inputClass =
-  "w-full rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300";
-const labelClass = "mb-2 block text-sm font-medium text-slate-300";
+  'w-full rounded-xl border border-white/15 bg-[#0e1622] px-4 py-3 text-sm text-white outline-none focus:border-sky-300';
+const labelClass = 'mb-2 block text-sm font-medium text-slate-300';
 
 /**
  * Calls onChange with the hiker in the format of the backend, or with null
@@ -31,10 +31,10 @@ const labelClass = "mb-2 block text-sm font-medium text-slate-300";
  * - quick entry (temporary hiker): { name, phone? }
  */
 export const HikerPicker = ({ onChange }) => {
-  const [tab, setTab] = useState("existing");
+  const [tab, setTab] = useState('existing');
 
   // Search of a registered hiker.
-  const [searchText, setSearchText] = useState("");
+  const [searchText, setSearchText] = useState('');
   const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
@@ -42,15 +42,15 @@ export const HikerPicker = ({ onChange }) => {
 
   // New hiker with full details.
   const [newHiker, setNewHiker] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    emergency_contact: "",
-    notes: ""
+    name: '',
+    email: '',
+    phone: '',
+    emergency_contact: '',
+    notes: '',
   });
 
   // Temporary hiker.
-  const [quickHiker, setQuickHiker] = useState({ name: "", phone: "" });
+  const [quickHiker, setQuickHiker] = useState({ name: '', phone: '' });
 
   const trimmedSearch = searchText.trim();
   const searchIsLongEnough = trimmedSearch.length >= MIN_SEARCH_LENGTH;
@@ -58,6 +58,7 @@ export const HikerPicker = ({ onChange }) => {
   // Search while the employee types, waiting for a short pause.
   useEffect(() => {
     if (!searchIsLongEnough) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setResults([]);
       setSearchError(null);
       setIsSearching(false);
@@ -76,7 +77,7 @@ export const HikerPicker = ({ onChange }) => {
       } catch (err) {
         if (!isCancelled) {
           setResults([]);
-          setSearchError(err.message || "Unable to search hikers.");
+          setSearchError(err.message || 'Unable to search hikers.');
         }
       } finally {
         if (!isCancelled) setIsSearching(false);
@@ -92,16 +93,16 @@ export const HikerPicker = ({ onChange }) => {
   // Validation of the new hiker form.
   const emailError =
     newHiker.email.trim() && !isValidEmail(newHiker.email.trim())
-      ? "Enter a valid email address."
+      ? 'Enter a valid email address.'
       : null;
 
   // Send the hiker of the active tab to the page.
   useEffect(() => {
     let hiker = null;
 
-    if (tab === "existing") {
+    if (tab === 'existing') {
       if (selected) hiker = { userId: selected.userId };
-    } else if (tab === "new") {
+    } else if (tab === 'new') {
       const name = newHiker.name.trim();
       const email = newHiker.email.trim();
       const phone = newHiker.phone.trim();
@@ -109,13 +110,11 @@ export const HikerPicker = ({ onChange }) => {
       const notes = newHiker.notes.trim() || null;
 
       if (name && email && phone && isValidEmail(email)) {
-        hiker = { name, email, phone, notes, emergency_contact};
+        hiker = { name, email, phone, notes, emergency_contact };
       }
     } else if (quickHiker.name.trim()) {
       const phone = quickHiker.phone.trim();
-      hiker = phone
-        ? { name: quickHiker.name.trim(), phone }
-        : { name: quickHiker.name.trim() };
+      hiker = phone ? { name: quickHiker.name.trim(), phone } : { name: quickHiker.name.trim() };
     }
 
     onChange(hiker);
@@ -127,17 +126,12 @@ export const HikerPicker = ({ onChange }) => {
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
           1
         </span>
-        <h2 className="text-lg font-semibold text-white">
-          Who is the reservation for?
-        </h2>
+        <h2 className="text-lg font-semibold text-white">Who is the reservation for?</h2>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
         {/* Choice of how the hiker is entered. */}
-        <div
-          role="tablist"
-          className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3"
-        >
+        <div role="tablist" className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
           {TABS.map(({ id, label }) => (
             <button
               type="button"
@@ -147,8 +141,8 @@ export const HikerPicker = ({ onChange }) => {
               onClick={() => setTab(id)}
               className={`cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
                 tab === id
-                  ? "border-sky-300 bg-sky-300/10 text-sky-200"
-                  : "border-white/10 bg-[#090f19] text-slate-300 hover:border-sky-300/40 hover:bg-white/5"
+                  ? 'border-sky-300 bg-sky-300/10 text-sky-200'
+                  : 'border-white/10 bg-[#090f19] text-slate-300 hover:border-sky-300/40 hover:bg-white/5'
               }`}
             >
               {label}
@@ -156,7 +150,7 @@ export const HikerPicker = ({ onChange }) => {
           ))}
         </div>
 
-        {tab === "existing" && (
+        {tab === 'existing' && (
           <div className="space-y-4">
             <div>
               <label htmlFor="hiker-search" className={labelClass}>
@@ -176,16 +170,10 @@ export const HikerPicker = ({ onChange }) => {
             {selected && (
               <div className="flex items-start justify-between gap-3 rounded-xl border-2 border-emerald-400 bg-[#172333] p-4 text-sm font-semibold shadow-xl">
                 <div className="min-w-0">
-                  <p className="text-xs uppercase tracking-wide text-emerald-300">
-                    Selected hiker
-                  </p>
-                  <p className="mt-1 font-semibold text-white">
-                    {selected.name}
-                  </p>
+                  <p className="text-xs uppercase tracking-wide text-emerald-300">Selected hiker</p>
+                  <p className="mt-1 font-semibold text-white">{selected.name}</p>
                   <p className="break-words text-slate-300">
-                    {[selected.email, selected.phone]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {[selected.email, selected.phone].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <button
@@ -217,8 +205,7 @@ export const HikerPicker = ({ onChange }) => {
                 </p>
               ) : results.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-4 text-center text-sm text-slate-400">
-                  No hiker found. Try another search, or use "New hiker" or
-                  "Quick entry".
+                  No hiker found. Try another search, or use "New hiker" or "Quick entry".
                 </p>
               ) : (
                 <ul className="max-h-64 space-y-2 overflow-y-auto">
@@ -229,13 +216,9 @@ export const HikerPicker = ({ onChange }) => {
                         onClick={() => setSelected(hiker)}
                         className="w-full cursor-pointer rounded-xl border border-white/10 bg-[#090f19] px-4 py-3 text-left transition-colors hover:border-sky-300/40 hover:bg-white/5"
                       >
-                        <span className="block text-sm font-medium text-white">
-                          {hiker.name}
-                        </span>
+                        <span className="block text-sm font-medium text-white">{hiker.name}</span>
                         <span className="block break-words text-xs text-slate-400">
-                          {[hiker.email, hiker.phone]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {[hiker.email, hiker.phone].filter(Boolean).join(' · ')}
                         </span>
                       </button>
                     </li>
@@ -245,11 +228,11 @@ export const HikerPicker = ({ onChange }) => {
           </div>
         )}
 
-        {tab === "new" && (
+        {tab === 'new' && (
           <div className="space-y-4">
             <p className="text-sm text-slate-400">
-              A regular hiker profile is created with a temporary password, shown
-              after the reservation. The hiker must change it at the first login.
+              A regular hiker profile is created with a temporary password, shown after the
+              reservation. The hiker must change it at the first login.
             </p>
 
             <div>
@@ -261,9 +244,7 @@ export const HikerPicker = ({ onChange }) => {
                 type="text"
                 autoComplete="off"
                 value={newHiker.name}
-                onChange={(e) =>
-                  setNewHiker({ ...newHiker, name: e.target.value })
-                }
+                onChange={(e) => setNewHiker({ ...newHiker, name: e.target.value })}
                 className={inputClass}
               />
             </div>
@@ -277,14 +258,10 @@ export const HikerPicker = ({ onChange }) => {
                 type="email"
                 autoComplete="off"
                 value={newHiker.email}
-                onChange={(e) =>
-                  setNewHiker({ ...newHiker, email: e.target.value })
-                }
+                onChange={(e) => setNewHiker({ ...newHiker, email: e.target.value })}
                 className={inputClass}
               />
-              {emailError && (
-                <p className="mt-2 text-xs text-red-300">{emailError}</p>
-              )}
+              {emailError && <p className="mt-2 text-xs text-red-300">{emailError}</p>}
             </div>
 
             <div>
@@ -296,13 +273,10 @@ export const HikerPicker = ({ onChange }) => {
                 type="tel"
                 autoComplete="off"
                 value={newHiker.phone}
-                onChange={(e) =>
-                  setNewHiker({ ...newHiker, phone: e.target.value })
-                }
+                onChange={(e) => setNewHiker({ ...newHiker, phone: e.target.value })}
                 className={inputClass}
               />
             </div>
-
 
             <div>
               <label htmlFor="new-hiker-emergency-contact" className={labelClass}>
@@ -313,14 +287,10 @@ export const HikerPicker = ({ onChange }) => {
                 type="tel"
                 autoComplete="off"
                 value={newHiker.emergency_contact}
-                onChange={(e) =>
-                  setNewHiker({ ...newHiker, emergency_contact: e.target.value })
-                }
+                onChange={(e) => setNewHiker({ ...newHiker, emergency_contact: e.target.value })}
                 className={inputClass}
               />
             </div>
-
-
 
             <div>
               <label htmlFor="new-hiker-notes" className={labelClass}>
@@ -331,20 +301,17 @@ export const HikerPicker = ({ onChange }) => {
                 type="text"
                 autoComplete="off"
                 value={newHiker.notes}
-                onChange={(e) =>
-                  setNewHiker({ ...newHiker, notes: e.target.value })
-                }
+                onChange={(e) => setNewHiker({ ...newHiker, notes: e.target.value })}
                 className={inputClass}
               />
             </div>
           </div>
         )}
 
-        {tab === "quick" && (
+        {tab === 'quick' && (
           <div className="space-y-4">
             <p className="text-sm text-slate-400">
-              A temporary hiker is created: it cannot log in or use the web
-              interface.
+              A temporary hiker is created: it cannot log in or use the web interface.
             </p>
 
             <div>
@@ -356,9 +323,7 @@ export const HikerPicker = ({ onChange }) => {
                 type="text"
                 autoComplete="off"
                 value={quickHiker.name}
-                onChange={(e) =>
-                  setQuickHiker({ ...quickHiker, name: e.target.value })
-                }
+                onChange={(e) => setQuickHiker({ ...quickHiker, name: e.target.value })}
                 className={inputClass}
               />
             </div>
@@ -372,9 +337,7 @@ export const HikerPicker = ({ onChange }) => {
                 type="tel"
                 autoComplete="off"
                 value={quickHiker.phone}
-                onChange={(e) =>
-                  setQuickHiker({ ...quickHiker, phone: e.target.value })
-                }
+                onChange={(e) => setQuickHiker({ ...quickHiker, phone: e.target.value })}
                 className={inputClass}
               />
             </div>

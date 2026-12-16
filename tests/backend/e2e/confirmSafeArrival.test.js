@@ -61,8 +61,14 @@ describe('Confirm Safe Arrival & GET /api/hikes e2e', () => {
     const anna = await loginAs('anna@mountainhut.test');
     const bruno = await loginAs('bruno@mountainhut.test');
 
-    const hikeAnna = await createHike(anna, { scheduledDeparture: at(20, 7), expectedArrival: at(20, 16) });
-    const hikeBruno = await createHike(bruno, { scheduledDeparture: at(21, 6), expectedArrival: at(21, 14) });
+    const hikeAnna = await createHike(anna, {
+      scheduledDeparture: at(20, 7),
+      expectedArrival: at(20, 16),
+    });
+    const hikeBruno = await createHike(bruno, {
+      scheduledDeparture: at(21, 6),
+      expectedArrival: at(21, 14),
+    });
 
     const resAnna = await anna.get('/api/hikes');
     expect(resAnna.status).toBe(200);
@@ -73,14 +79,18 @@ describe('Confirm Safe Arrival & GET /api/hikes e2e', () => {
     expect(target.passages).toEqual(['Pass A', 'Pass B']);
 
     for (let i = 1; i < resAnna.body.length; i++) {
-      expect(new Date(resAnna.body[i - 1].scheduledDeparture).getTime())
-        .toBeLessThanOrEqual(new Date(resAnna.body[i].scheduledDeparture).getTime());
+      expect(new Date(resAnna.body[i - 1].scheduledDeparture).getTime()).toBeLessThanOrEqual(
+        new Date(resAnna.body[i].scheduledDeparture).getTime(),
+      );
     }
   });
 
   it('cancels a hike declared completed before its departure and rejects re-confirmation (409)', async () => {
     const anna = await loginAs('anna@mountainhut.test');
-    const hike = await createHike(anna, { scheduledDeparture: at(24, 7), expectedArrival: at(24, 15) });
+    const hike = await createHike(anna, {
+      scheduledDeparture: at(24, 7),
+      expectedArrival: at(24, 15),
+    });
 
     expect((await anna.put(`/api/hikes/${hike.hikeId}/confirm-arrival`)).status).toBe(200);
     expect(getHikeStatusFromDb(hike.hikeId)).toBe('cancelled');
@@ -90,7 +100,10 @@ describe('Confirm Safe Arrival & GET /api/hikes e2e', () => {
   it('rejects invalid IDs (400) and hikes not found or belonging to another hiker (404)', async () => {
     const anna = await loginAs('anna@mountainhut.test');
     const bruno = await loginAs('bruno@mountainhut.test');
-    const annaHike = await createHike(anna, { scheduledDeparture: at(26, 7), expectedArrival: at(26, 17) });
+    const annaHike = await createHike(anna, {
+      scheduledDeparture: at(26, 7),
+      expectedArrival: at(26, 17),
+    });
 
     expect((await anna.put('/api/hikes/abc/confirm-arrival')).status).toBe(400);
     expect((await anna.put('/api/hikes/999999/confirm-arrival')).status).toBe(404);

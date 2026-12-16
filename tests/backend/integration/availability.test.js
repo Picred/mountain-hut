@@ -59,7 +59,8 @@ async function login(email) {
 function createSlot(hoursFromNow, tableIds) {
   const start = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const { lastInsertRowid: slotId } = db.prepare('INSERT INTO slots (start_at, end_at) VALUES (?, ?)')
+  const { lastInsertRowid: slotId } = db
+    .prepare('INSERT INTO slots (start_at, end_at) VALUES (?, ?)')
     .run(start.toISOString(), end.toISOString());
   for (const tableId of tableIds) {
     db.prepare('INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)').run(slotId, tableId);
@@ -70,21 +71,32 @@ function createSlot(hoursFromNow, tableIds) {
 beforeAll(async () => {
   tmpDir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
-  execFileSync('node', ['db/init-db.js'], { cwd: BACKEND_DIR, env: { ...process.env, DB_PATH: dbPath } });
+  execFileSync('node', ['db/init-db.js'], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DB_PATH: dbPath },
+  });
 
   db = new DatabaseSync(dbPath);
   // waits for the writes of the backend instead of failing with "database is locked"
   db.exec('PRAGMA busy_timeout = 5000');
-  seed = db.prepare(`
+  seed = db
+    .prepare(
+      `
     SELECT (SELECT MAX(reservation_id) FROM reservations) AS reservationId,
            (SELECT MAX(slot_id) FROM slots) AS slotId,
            (SELECT MAX(table_id) FROM tables) AS tableId
-  `).get();
+  `,
+    )
+    .get();
 
   server = await startServer(dbPath);
 
   // logged in once for the whole file: every login hashes the password (scrypt), which is slow
-  [cookies.anna, cookies.employee, cookies.warden] = await Promise.all([login(ANNA), login(EMPLOYEE), login(WARDEN)]);
+  [cookies.anna, cookies.employee, cookies.warden] = await Promise.all([
+    login(ANNA),
+    login(EMPLOYEE),
+    login(WARDEN),
+  ]);
 }, 20000);
 
 // Every test starts from the demo data: remove what the previous test created
@@ -115,16 +127,24 @@ describe('GET /api/slots/:slotId/availability', () => {
   it('returns 400 for a slot or party size that is not a positive integer and 404 for an unknown slot', async () => {
     const [unknown, ...invalid] = await Promise.all([
       checkAvailability(999, 2),
-      ...[['abc', 2], [1, 0], [1, 2.5], [1, undefined]].map(([slotId, partySize]) => checkAvailability(slotId, partySize)),
+      ...[
+        ['abc', 2],
+        [1, 0],
+        [1, 2.5],
+        [1, undefined],
+      ].map(([slotId, partySize]) => checkAvailability(slotId, partySize)),
     ]);
 
-    for (const res of invalid) expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+    for (const res of invalid)
+      expect(res).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(unknown).toMatchObject({ status: 404, body: { error: 'SLOT_NOT_FOUND' } });
   });
 
   it('answers without login with the best seating among the seats left free', async () => {
     // A slot with three tables of 2 seats: T4, T5 and a new T6
-    const { lastInsertRowid: t6 } = db.prepare("INSERT INTO tables (table_code, seats) VALUES ('T6', 2)").run();
+    const { lastInsertRowid: t6 } = db
+      .prepare("INSERT INTO tables (table_code, seats) VALUES ('T6', 2)")
+      .run();
     const slotId = createSlot(48, [4, 5, Number(t6)]);
 
     // Slot 1 has 7 free seats: T2 (4) + T3 (1) + T5 (2)
@@ -171,7 +191,8 @@ describe('GET /api/slots/:slotId/availability', () => {
 
     expect(asHiker).toMatchObject({ status: 200, body: { available: false, tableAllocation: [] } });
     expect(asEmployee.body).toMatchObject({
-      available: true, tableAllocation: [{ tableId: 1, tableCode: 'T1', allocatedSeats: 2 }],
+      available: true,
+      tableAllocation: [{ tableId: 1, tableCode: 'T1', allocatedSeats: 2 }],
     });
     expect(asWarden).toEqual(asEmployee);
   });

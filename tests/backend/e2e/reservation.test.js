@@ -5,7 +5,9 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 const BACKEND_URL = 'http://localhost:3002';
 
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   await import('../../../backend/index.js');
 });
 
@@ -57,9 +59,15 @@ describe('Reservation e2e', () => {
       });
 
       expect((await agent.post('/api/reservations').send({ slotId: 1 })).status).toBe(400);
-      expect((await agent.post('/api/reservations').send({ slotId: 1, partySize: 0 })).status).toBe(400);
-      expect((await agent.post('/api/reservations').send({ slotId: 'abc', partySize: 2 })).status).toBe(400);
-      expect((await agent.post('/api/reservations').send({ slotId: 99999, partySize: 2 })).status).toBe(404);
+      expect((await agent.post('/api/reservations').send({ slotId: 1, partySize: 0 })).status).toBe(
+        400,
+      );
+      expect(
+        (await agent.post('/api/reservations').send({ slotId: 'abc', partySize: 2 })).status,
+      ).toBe(400);
+      expect(
+        (await agent.post('/api/reservations').send({ slotId: 99999, partySize: 2 })).status,
+      ).toBe(404);
     });
 
     it('creates a reservation and rejects duplicate booking on the same slot (409)', async () => {
@@ -87,44 +95,65 @@ describe('Reservation e2e', () => {
 
   describe('POST /api/reservations (Employee)', () => {
     async function loginEmployeeAndCreateSlot(dayOffset) {
-      await agent.post('/api/sessions').send({ email: 'employee@mountainhut.test', password: 'password' });
+      await agent
+        .post('/api/sessions')
+        .send({ email: 'employee@mountainhut.test', password: 'password' });
       const start = new Date();
       start.setDate(start.getDate() + dayOffset);
       start.setHours(12, 0, 0, 0);
       const end = new Date(start.getTime() + 3600000);
-      const slotRes = await agent.post('/api/slots').send({ startAt: start.toISOString(), endAt: end.toISOString() });
+      const slotRes = await agent
+        .post('/api/slots')
+        .send({ startAt: start.toISOString(), endAt: end.toISOString() });
       const slotId = slotRes.body.slotId;
       await agent.post(`/api/slots/${slotId}/tables`).send({ tableIds: [1, 2, 3] });
       return slotId;
     }
 
     it('books for an existing hiker and prevents duplicates', async () => {
-      const hikerData = { name: 'Luca Bianchi', email: `luca.${Date.now()}@example.com`, phone: '3339998877', password: 'password123' };
+      const hikerData = {
+        name: 'Luca Bianchi',
+        email: `luca.${Date.now()}@example.com`,
+        phone: '3339998877',
+        password: 'password123',
+      };
       await request(BACKEND_URL).post('/api/users').send(hikerData);
 
       const slotId = await loginEmployeeAndCreateSlot(60);
       const search = await agent.get('/api/hikers').query({ search: hikerData.email });
       const hiker = search.body[0];
 
-      const bookRes = await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { userId: hiker.userId } });
+      const bookRes = await agent
+        .post('/api/reservations')
+        .send({ slotId, partySize: 2, hiker: { userId: hiker.userId } });
       expect(bookRes.status).toBe(201);
       expect(bookRes.body.hiker.userId).toBe(hiker.userId);
 
-      const dup = await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { userId: hiker.userId } });
+      const dup = await agent
+        .post('/api/reservations')
+        .send({ slotId, partySize: 2, hiker: { userId: hiker.userId } });
       expect(dup.status).toBe(409);
       expect(dup.body.error).toBe('ALREADY_BOOKED');
     });
 
     it('books and registers a new hiker with temporary password', async () => {
       const slotId = await loginEmployeeAndCreateSlot(61);
-      const hikerData = { name: 'Giovanni Giorgio', email: `giovanni.${Date.now()}@example.com`, phone: '1234321' };
+      const hikerData = {
+        name: 'Giovanni Giorgio',
+        email: `giovanni.${Date.now()}@example.com`,
+        phone: '1234321',
+      };
 
-      const bookRes = await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: hikerData });
+      const bookRes = await agent
+        .post('/api/reservations')
+        .send({ slotId, partySize: 2, hiker: hikerData });
       expect(bookRes.status).toBe(201);
       expect(bookRes.body.temporaryPassword).toMatch(/^[A-Za-z0-9_-]{12}$/);
 
       const hikerAgent = request.agent(BACKEND_URL);
-      const login = await hikerAgent.post('/api/sessions').send({ email: hikerData.email, password: bookRes.body.temporaryPassword });
+      const login = await hikerAgent
+        .post('/api/sessions')
+        .send({ email: hikerData.email, password: bookRes.body.temporaryPassword });
       expect(login.status).toBe(201);
       expect(login.body.passwordToChange).toBe(true);
     });
@@ -132,9 +161,16 @@ describe('Reservation e2e', () => {
     it('books for a walk-in temporary hiker without creating an account', async () => {
       const slotId = await loginEmployeeAndCreateSlot(62);
 
-      const bookRes = await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { name: 'Mark Rossi' } });
+      const bookRes = await agent
+        .post('/api/reservations')
+        .send({ slotId, partySize: 2, hiker: { name: 'Mark Rossi' } });
       expect(bookRes.status).toBe(201);
-      expect(bookRes.body.hiker).toEqual({ userId: null, name: 'Mark Rossi', email: null, phone: null });
+      expect(bookRes.body.hiker).toEqual({
+        userId: null,
+        name: 'Mark Rossi',
+        email: null,
+        phone: null,
+      });
 
       const search = await agent.get('/api/hikers').query({ search: 'Mark Rossi' });
       expect(search.body).toEqual([]);
@@ -144,22 +180,40 @@ describe('Reservation e2e', () => {
       const slotId = await loginEmployeeAndCreateSlot(63);
 
       // 400 invalid hiker payloads
-      expect((await agent.post('/api/reservations').send({ slotId, partySize: 2 })).status).toBe(400);
-      expect((await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { name: ' ' } })).status).toBe(400);
+      expect((await agent.post('/api/reservations').send({ slotId, partySize: 2 })).status).toBe(
+        400,
+      );
+      expect(
+        (await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { name: ' ' } }))
+          .status,
+      ).toBe(400);
 
       // 404 slot or hiker not found (including employee userId)
-      expect((await agent.post('/api/reservations').send({ slotId: 99999, partySize: 2, hiker: { userId: 3 } })).status).toBe(404);
-      expect((await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { userId: 2 } })).status).toBe(404);
+      expect(
+        (
+          await agent
+            .post('/api/reservations')
+            .send({ slotId: 99999, partySize: 2, hiker: { userId: 3 } })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { userId: 2 } }))
+          .status,
+      ).toBe(404);
 
       // 409 email already used & no availability (rollback user creation)
       const emailUsed = await agent.post('/api/reservations').send({
-        slotId, partySize: 2, hiker: { name: 'Anna', email: 'anna@mountainhut.test', phone: '3330000000' },
+        slotId,
+        partySize: 2,
+        hiker: { name: 'Anna', email: 'anna@mountainhut.test', phone: '3330000000' },
       });
       expect(emailUsed.status).toBe(409);
       expect(emailUsed.body.error).toBe('EMAIL_ALREADY_USED');
 
       const noSeats = await agent.post('/api/reservations').send({
-        slotId, partySize: 15, hiker: { name: 'Too Many', email: `toomany.${Date.now()}@example.com`, phone: '333000' },
+        slotId,
+        partySize: 15,
+        hiker: { name: 'Too Many', email: `toomany.${Date.now()}@example.com`, phone: '333000' },
       });
       expect(noSeats.status).toBe(409);
       expect(noSeats.body.error).toBe('NO_AVAILABILITY');
@@ -168,10 +222,15 @@ describe('Reservation e2e', () => {
     it('enforces time cutoff rules (employee can book <2h before, nobody after start)', async () => {
       const hikerAgent = request.agent(BACKEND_URL);
       const reg = await hikerAgent.post('/api/users').send({
-        name: 'Late Hiker', email: `late.${Date.now()}@example.com`, phone: '3339998877', password: 'password123',
+        name: 'Late Hiker',
+        email: `late.${Date.now()}@example.com`,
+        phone: '3339998877',
+        password: 'password123',
       });
 
-      await agent.post('/api/sessions').send({ email: 'employee@mountainhut.test', password: 'password' });
+      await agent
+        .post('/api/sessions')
+        .send({ email: 'employee@mountainhut.test', password: 'password' });
 
       const endOfDay = new Date();
       endOfDay.setHours(23, 59, 0, 0);
@@ -179,22 +238,38 @@ describe('Reservation e2e', () => {
       // Slot 1: tra 10 min -> 15 min
       const start1 = new Date(Date.now() + 10 * 60 * 1000);
       const end1 = new Date(Math.min(start1.getTime() + 5 * 60 * 1000, endOfDay.getTime()));
-      const slotId = (await agent.post('/api/slots').send({ startAt: start1.toISOString(), endAt: end1.toISOString() })).body.slotId;
+      const slotId = (
+        await agent
+          .post('/api/slots')
+          .send({ startAt: start1.toISOString(), endAt: end1.toISOString() })
+      ).body.slotId;
       await agent.post(`/api/slots/${slotId}/tables`).send({ tableIds: [1] });
 
-      expect((await hikerAgent.post('/api/reservations').send({ slotId, partySize: 2 })).status).toBe(409);
-      expect((await agent.post('/api/reservations').send({ slotId, partySize: 2, hiker: { userId: reg.body.user_id } })).status).toBe(201);
+      expect(
+        (await hikerAgent.post('/api/reservations').send({ slotId, partySize: 2 })).status,
+      ).toBe(409);
+      expect(
+        (
+          await agent
+            .post('/api/reservations')
+            .send({ slotId, partySize: 2, hiker: { userId: reg.body.user_id } })
+        ).status,
+      ).toBe(201);
 
       // Slot 2: tra 3s -> 5 min (non si sovrappone a Slot 1)
       const pastStart = new Date(Date.now() + 3000);
       const pastEnd = new Date(Math.min(pastStart.getTime() + 5 * 60 * 1000, endOfDay.getTime()));
-      const pastSlotRes = await agent.post('/api/slots').send({ startAt: pastStart.toISOString(), endAt: pastEnd.toISOString() });
+      const pastSlotRes = await agent
+        .post('/api/slots')
+        .send({ startAt: pastStart.toISOString(), endAt: pastEnd.toISOString() });
       expect(pastSlotRes.status).toBe(201);
       const pastSlotId = pastSlotRes.body.slotId;
       await agent.post(`/api/slots/${pastSlotId}/tables`).send({ tableIds: [1] });
       await new Promise((r) => setTimeout(r, 3500));
 
-      const afterStart = await agent.post('/api/reservations').send({ slotId: pastSlotId, partySize: 2, hiker: { name: 'Late' } });
+      const afterStart = await agent
+        .post('/api/reservations')
+        .send({ slotId: pastSlotId, partySize: 2, hiker: { name: 'Late' } });
       expect(afterStart.status).toBe(409);
       expect(afterStart.body.error).toBe('BOOKING_TOO_LATE');
     });
@@ -204,10 +279,14 @@ describe('Reservation e2e', () => {
     it('enforces permissions, validates query, and searches by name/email/phone', async () => {
       expect((await agent.get('/api/hikers?search=anna@')).status).toBe(401);
 
-      await agent.post('/api/sessions').send({ email: 'anna@mountainhut.test', password: 'password' });
+      await agent
+        .post('/api/sessions')
+        .send({ email: 'anna@mountainhut.test', password: 'password' });
       expect((await agent.get('/api/hikers?search=anna@')).status).toBe(403);
 
-      await agent.post('/api/sessions').send({ email: 'employee@mountainhut.test', password: 'password' });
+      await agent
+        .post('/api/sessions')
+        .send({ email: 'employee@mountainhut.test', password: 'password' });
       expect((await agent.get('/api/hikers')).status).toBe(400);
       expect((await agent.get('/api/hikers?search=')).status).toBe(400);
 

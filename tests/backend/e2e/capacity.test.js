@@ -12,7 +12,9 @@ const T4 = 4; // 2 seats
 
 // Recreate the e2e database (DB_PATH, see backend/vitest.config.js) from the demo data, then start the backend
 beforeAll(async () => {
-  execFileSync('node', ['db/init-db.js', '--reset'], { cwd: new URL('../../../backend', import.meta.url) });
+  execFileSync('node', ['db/init-db.js', '--reset'], {
+    cwd: new URL('../../../backend', import.meta.url),
+  });
   await import('../../../backend/index.js');
 });
 
@@ -22,11 +24,6 @@ function at(dayOffset, hours, minutes = 0) {
   d.setDate(d.getDate() + dayOffset);
   d.setHours(hours, minutes, 0, 0);
   return d.toISOString();
-}
-
-function localDate(iso) {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 async function loginAs(email) {
@@ -65,7 +62,9 @@ describe('Capacity e2e', () => {
     expect(noTables.body.error).toBe('NO_AVAILABILITY');
 
     // T1 (4) + T4 (2) = 6 seats
-    const assigned = await employee.post(`/api/slots/${slotId}/tables`).send({ tableIds: [T1, T4] });
+    const assigned = await employee
+      .post(`/api/slots/${slotId}/tables`)
+      .send({ tableIds: [T1, T4] });
     expect(assigned.status).toBe(201);
     expect(assigned.body.totalSeats).toBe(6);
 
@@ -98,9 +97,13 @@ describe('Capacity e2e', () => {
     const employee = await loginEmployee();
     const lunch = (await createSlot(employee, at(42, 12), at(42, 13))).body;
     const dinner = (await createSlot(employee, at(42, 19), at(42, 20))).body;
-    const lunchTables = (await employee.post(`/api/slots/${lunch.slotId}/tables`).send({ tableIds: [T2, T3] })).body;
+    const lunchTables = (
+      await employee.post(`/api/slots/${lunch.slotId}/tables`).send({ tableIds: [T2, T3] })
+    ).body;
 
-    const copied = await employee.post(`/api/slots/${dinner.slotId}/copy-tables`).send({ fromSlotId: lunch.slotId });
+    const copied = await employee
+      .post(`/api/slots/${dinner.slotId}/copy-tables`)
+      .send({ fromSlotId: lunch.slotId });
 
     expect(copied.status).toBe(201);
     expect(copied.body.tables).toEqual(lunchTables.tables);
@@ -117,8 +120,12 @@ describe('Capacity e2e', () => {
 
     const sunny = (await createSlot(employee, at(43, 12), at(43, 13))).body;
     const rainy = (await createSlot(employee, at(44, 12), at(44, 13))).body;
-    const sunnyTables = await employee.post(`/api/slots/${sunny.slotId}/tables`).send({ tableIds: [T1, newTable.body.tableId] });
-    const rainyTables = await employee.post(`/api/slots/${rainy.slotId}/tables`).send({ tableIds: [T4] });
+    const sunnyTables = await employee
+      .post(`/api/slots/${sunny.slotId}/tables`)
+      .send({ tableIds: [T1, newTable.body.tableId] });
+    const rainyTables = await employee
+      .post(`/api/slots/${rainy.slotId}/tables`)
+      .send({ tableIds: [T4] });
 
     expect(sunnyTables.body.tables.map((t) => t.code)).toEqual(['T1', code]);
     expect(sunnyTables.body.totalSeats).toBe(12);

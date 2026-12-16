@@ -114,23 +114,32 @@ describe('emailService with SMTP credentials', () => {
 
     const info = await send(sampleEmail);
 
-    expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      auth: { user: 'hut@gmail.com', pass: 'secret' },
-    }));
+    expect(createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: { user: 'hut@gmail.com', pass: 'secret' },
+      }),
+    );
     expect(sendMail).toHaveBeenCalledWith({ from: 'Mountain Hut <hut@gmail.com>', ...sampleEmail });
     expect(info.messageId).toBe('<1@mountainhut>');
   });
 
   it('uses the configured server, with STARTTLS on port 587', async () => {
     sendMail.mockResolvedValue({ messageId: '<2@mountainhut>' });
-    const send = await loadService({ MAIL_USER: 'hut', MAIL_PASS: 'secret', MAIL_HOST: 'smtp.example.com', MAIL_PORT: '587' });
+    const send = await loadService({
+      MAIL_USER: 'hut',
+      MAIL_PASS: 'secret',
+      MAIL_HOST: 'smtp.example.com',
+      MAIL_PORT: '587',
+    });
 
     await send(sampleEmail);
 
-    expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({ host: 'smtp.example.com', port: 587, secure: false }));
+    expect(createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ host: 'smtp.example.com', port: 587, secure: false }),
+    );
   });
 
   it('rejects when the SMTP server refuses the email', async () => {

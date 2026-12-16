@@ -5,16 +5,17 @@
 You can run the entire application using only **Docker** and **Docker Compose** by pulling the pre-built images from Docker Hub
 
 ### Prerequisites
+
 - [Docker](https://docs.docker.com/get-docker/) (with Docker Compose v2+)
 
 ### Quick Start
 
 **Clone the repository:**
-  
-   ```bash
-   git clone https://github.com/Picred/mountain-hut.git
-   cd mountain-hut
-  ```
+
+```bash
+git clone https://github.com/Picred/mountain-hut.git
+cd mountain-hut
+```
 
 **Set the session secret** (required: without it the login does not work). Create a `.env` file in the project root containing `SESSION_SECRET=` followed by a long random string. For example:
 
@@ -27,14 +28,16 @@ You can run the entire application using only **Docker** and **Docker Compose** 
   Set-Content .env -Encoding ascii -Value "SESSION_SECRET=$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))"
   ```
 
-*(Optional)* **Configure email delivery:** To enable real email sending via SMTP, copy the environment template and fill in your credentials:
+_(Optional)_ **Configure email delivery:** To enable real email sending via SMTP, copy the environment template and fill in your credentials:
+
 ```bash
 cp backend/env.example backend/.env
 ```
 
-*(If skipped, the application will still run normally and print outgoing emails to the backend container logs.)*
+_(If skipped, the application will still run normally and print outgoing emails to the backend container logs.)_
 
 **Pull the images from Docker Hub and start the containers:**
+
 ```bash
 docker compose pull
 docker compose up -d
@@ -44,8 +47,8 @@ docker compose up -d
 
 Once the containers are running, open your browser at:
 
-* **Frontend:** http://localhost:5173
-* **Backend API:** http://localhost:3001
+- **Frontend:** http://localhost:5173
+- **Backend API:** http://localhost:3001
 
 ### Useful Commands
 
@@ -92,6 +95,7 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - If you offer a modified version as an online service, you must make the source code available to the users of that service.
 
 ## Architecture
+
 - Architecture: client - server
 - Backend: Node.js
 - Frontend: React
@@ -100,7 +104,9 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - Email: Nodemailer
 
 ### Database tables
+
 - `users` contains user_id, name (text), email (text), phone (text), password_hash (text), salt (text), role (text), password_to_change (0/1), reset_token_hash (text), reset_token_expires_at (text), notes (text, nullable), emergency_contact (text, nullable)
+
 - `slots` contains slot_id, start_at (text), end_at (text), menu (text, nullable), is_open (integer 0/1, default 1)
 - `tables` contains table_id, table_code (text), seats (number)
 - `slot_tables` contains slot_table_id, slot_id, table_id
@@ -112,7 +118,6 @@ We chose AGPL v3 because we want this software to stay open for good, even when 
 - `hike_alerts` containse hike_id, alert_number (number), created_at (text), email_sent_at (text)
 - `hike_members` contains hike_id, position (number), name (text), phone (text, nullable): the other people of the party of a hike, some or all of them (at most party_size - 1), the hiker who registered the hike is the point of contact
 
-
 Dates and times (`start_at`, `end_at`, `created_at`) are ISO 8601 strings in UTC.
 
 ## Email confirmation format
@@ -122,7 +127,8 @@ Recipient: the hiker who made the reservation (email of the user)
 Subject: Mountain Hut - Booking confirmation #9
 
 Content (plain text and HTML):
-- booking reference: # followed by `reservation_id`
+
+- booking reference: `#` followed by `reservation_id`
 - date and time slot
 - party size
 - party requirements (allergies, diets): None if there are none
@@ -135,10 +141,10 @@ Recipient: the hiker who asked for the recovery
 Subject: Mountain Hut - Password recovery
 
 Content (plain text and HTML):
+
 - the link to choose a new password (`/reset-password?token=...`)
 - the link is valid for 24 hours and can be used only once
 - if the hiker did not make the request, the email can be ignored: the password does not change
-
 
 After a successful `POST /api/reservations`, a confirmation email is sent to the hiker who made the reservation.
 After a successful `PATCH /api/reservations/:reservationId`, a confirmation email is sent to the hiker who changed the reservation.
@@ -149,11 +155,11 @@ After a successful `PUT /api/hikes/:hikeId/confirm-arrival` of a hiker considere
 
 ## APIs
 
-[Documentazione API](API-documentation.md)   
+[Documentazione API](API-documentation.md)
 
 ## Useful account logins
 
 Role | email | password
 Warden | warden@mountainhut.test | password
 Employee | employee@mountainhut.test | password
-Hiker | anna@mountainhut.test  | password
+Hiker | anna@mountainhut.test | password
