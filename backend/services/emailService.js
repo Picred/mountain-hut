@@ -35,8 +35,7 @@ const getTransporter = () => {
     });
   } else {
     // prettier-ignore
-    transporter = nodemailer.createTransport({
-      //NOSONAR
+    transporter = nodemailer.createTransport({ //NOSONAR
       streamTransport: true,
       buffer: true,
       newline: 'unix',
