@@ -1,8 +1,9 @@
 import db from '../../db/db.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
-import { isId, normalizeEmail } from '../../utils/validator.js';
+import { isId } from '../../utils/validator.js';
 import { processWaitingList } from './waitingListDAO.js';
+import { getRegisteredHiker, createRegisteredHiker } from './hikerDAO.js';
 
 import BadRequestError from '../errors/BadRequestError.js';
 import NotFoundError from '../errors/NotFoundError.js';
@@ -305,19 +306,7 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
 
     let hiker = null;
     if (byEmployee && userId) {
-      hiker = await dbGet(
-        `
-                SELECT user_id AS userId, name, email, phone
-                FROM users
-                WHERE user_id = ? AND role = 'hiker'
-            `,
-        [userId],
-        connection,
-      );
-
-      if (!hiker) {
-        throw new NotFoundError('HIKER_NOT_FOUND');
-      }
+      hiker = await getRegisteredHiker(userId, connection);
     }
 
     // An hiker cannot have more than one active booking for the same slot.
@@ -354,35 +343,7 @@ export const makeReservation = async (slotId, userId, partySize, requirements, b
     // if the reservation fails, no account is left behind.
     const newHiker = byEmployee?.newHiker;
     if (newHiker) {
-      newHiker.email = normalizeEmail(newHiker.email);
-      const existingUser = await dbGet(
-        'SELECT user_id FROM users WHERE lower(email) = ?',
-        [newHiker.email],
-        connection,
-      );
-
-      if (existingUser) {
-        throw new ConflictError('EMAIL_ALREADY_USED');
-      }
-
-      const { lastID } = await dbRun(
-        `
-                INSERT INTO users (name, email, phone, password_hash, salt, role, password_to_change, notes, emergency_contact)
-                VALUES (?, ?, ?, ?, ?, 'hiker', 1, ?, ?)
-            `,
-        [
-          newHiker.name,
-          newHiker.email,
-          newHiker.phone,
-          newHiker.passwordHash,
-          newHiker.salt,
-          newHiker.userNotes,
-          newHiker.emergencyContact,
-        ],
-        connection,
-      );
-
-      hiker = { userId: lastID, name: newHiker.name, email: newHiker.email, phone: newHiker.phone };
+      hiker = await createRegisteredHiker(newHiker, connection);
     }
 
     const guest = byEmployee?.guest;

@@ -62,7 +62,7 @@ const parseParty = (partySize, members) => {
   };
 };
 
-export const registerHike = async (userId, data) => {
+export const registerHike = async (userId, data, byEmployee = null) => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new BadRequestError('INVALID_INPUT');
   }
@@ -98,7 +98,7 @@ export const registerHike = async (userId, data) => {
     throw new BadRequestError('INVALID_TIME_RANGE');
   }
 
-  if (departureTime < Date.now()) {
+  if (departureTime <= Date.now()) {
     throw new BadRequestError('DEPARTURE_IN_THE_PAST');
   }
 
@@ -108,14 +108,18 @@ export const registerHike = async (userId, data) => {
 
   const party = parseParty(partySize, members);
 
-  return await createHike(userId, {
-    destination: destination.trim(),
-    route: route.trim(),
-    scheduledDeparture: new Date(departureTime).toISOString(),
-    expectedArrival: new Date(arrivalTime).toISOString(),
-    passages: passages.map((passage) => passage.trim()),
-    ...party,
-  });
+  return await createHike(
+    userId,
+    {
+      destination: destination.trim(),
+      route: route.trim(),
+      scheduledDeparture: new Date(departureTime).toISOString(),
+      expectedArrival: new Date(arrivalTime).toISOString(),
+      passages: passages.map((passage) => passage.trim()),
+      ...party,
+    },
+    byEmployee,
+  );
 };
 
 /**

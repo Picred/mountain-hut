@@ -4,6 +4,7 @@ import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import ConflictError from '../errors/ConflictError.js';
 import BadRequestError from '../errors/BadRequestError.js';
+import { getRegisteredHiker, createRegisteredHiker } from './hikerDAO.js';
 
 // Passage points of a hike, in the order of the route
 const insertPassages = async (hikeId, passages, connection) => {
@@ -42,8 +43,22 @@ const insertMembers = async (hikeId, members, connection) => {
   }
 };
 
-export const createHike = (userId, hike) =>
+export const createHike = (userId, hike, byEmployee = null) =>
   inTransaction(async (connection) => {
+    let hiker = null;
+
+    // The employee can register a hike for an existing registered hiker.
+    if (byEmployee && userId) {
+      hiker = await getRegisteredHiker(userId, connection);
+    }
+
+    // A new hiker account is created in the same transaction as the hike.
+    // If the hike registration fails, no account is left behind.
+    if (byEmployee?.newHiker) {
+      hiker = await createRegisteredHiker(byEmployee.newHiker, connection);
+      userId = hiker.userId;
+    }
+
     const overlappingHike = await dbGet(
       `
         SELECT hike_id
@@ -95,6 +110,7 @@ export const createHike = (userId, hike) =>
       userId,
       ...hike,
       status: 'scheduled',
+      ...(byEmployee ? { hiker } : {}),
     };
   });
 
