@@ -15,21 +15,25 @@ const ANNA = 'anna@mountainhut.test';
 const BRUNO = 'bruno@mountainhut.test';
 const JULIA = 'warden@mountainhut.test';
 const CARL = 'employee@mountainhut.test';
+const ANNAid = 3;
 
 let tmpDir;
 let db;
 let server;
 let seed;
+let serverOutput = '';
 const cookies = {};
 
 function startServer(dbPath) {
   return new Promise((resolve, reject) => {
+    // without MAIL_USER the emails are never sent, only printed: they are read from serverOutput
     const proc = spawn('node', ['index.js'], {
       cwd: BACKEND_DIR,
-      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
+      env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MAIL_USER: '' },
     });
     let started = false;
     proc.stdout.on('data', (chunk) => {
+      serverOutput += chunk.toString();
       if (chunk.toString().includes('backend running')) {
         started = true;
         resolve(proc);
@@ -97,7 +101,12 @@ beforeAll(async () => {
   db = new DatabaseSync(dbPath);
   // waits for the writes of the backend instead of failing with "database is locked"
   db.exec('PRAGMA busy_timeout = 5000');
-  seed = db.prepare('SELECT COALESCE(MAX(hike_id), 0) AS hikeId FROM hikes').get();
+  seed = db
+    .prepare(
+      `SELECT (SELECT COALESCE(MAX(hike_id), 0) FROM hikes) AS hikeId,
+              (SELECT COALESCE(MAX(user_id), 0) FROM users) AS userId`,
+    )
+    .get();
 
   server = await startServer(dbPath);
 
@@ -111,6 +120,8 @@ afterEach(() => {
   db.prepare('DELETE FROM hike_members WHERE hike_id > ?').run(seed.hikeId);
   db.prepare('DELETE FROM hike_passages WHERE hike_id > ?').run(seed.hikeId);
   db.prepare('DELETE FROM hikes WHERE hike_id > ?').run(seed.hikeId);
+  // hikers registered by an employee together with their hike
+  db.prepare('DELETE FROM users WHERE user_id > ?').run(seed.userId);
 });
 
 afterAll(async () => {
@@ -128,8 +139,8 @@ const createHike = (cookie, payload) => request('POST', '/api/hikes', cookie, pa
 const without = (payload, ...fields) =>
   Object.fromEntries(Object.entries(payload).filter(([key]) => !fields.includes(key)));
 
-describe('POST `/api/hikes`', () => {
-  it('rejects anonymous users (before validating the body), other roles and invalid bodies', async () => {
+describe('POST `/api/hikes` by hiker', () => {
+  it('rejects anonymous users (before validating the body), employees without a hiker and invalid bodies', async () => {
     const day = at(30, 0).slice(0, 10);
     const invalid = [
       ['destination is a number', { destination: 1 }, 'INVALID_INPUT'],
@@ -232,6 +243,7 @@ describe('POST `/api/hikes`', () => {
       await Promise.all([
         createHike(null, validPayload()),
         createHike(null, { ...validPayload(), partySize: -1 }),
+        // employees (and wardens) are allowed (MH-28), but must say which hiker the hike is for
         createHike(cookies.carl, validPayload()),
         createHike(cookies.julia, validPayload()),
         createHike(cookies.anna, [validPayload()]),
@@ -243,8 +255,8 @@ describe('POST `/api/hikes`', () => {
 
     expect(anonymous).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
     expect(anonymousInvalid).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
-    expect(employee).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
-    expect(warden).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
+    expect(employee).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+    expect(warden).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(notAnObject).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     const expected = [
       ...invalid.map(([label, , error]) => [label, error]),
@@ -472,5 +484,141 @@ describe('PUT `/api/hikes/:hikeId/party`', () => {
       expect({ label, ...results[i] }).toEqual({ label, status, body: { error } });
     });
     expect(partyOf(hikeId)).toEqual(party);
+  });
+});
+
+describe('POST `/api/hikes` by employee', () => {
+  it('an employee successfully creates a hike for an existing hiker', async () => {
+    const res = await createHike(cookies.carl, { ...validPayload(), hiker: { userId: ANNAid } });
+
+    expect(res).toEqual({
+      status: 201,
+      body: {
+        hikeId: expect.any(Number),
+        userId: ANNAid,
+        ...validPayload(),
+        status: 'scheduled',
+        hiker: { userId: ANNAid, name: expect.any(String), email: ANNA, phone: expect.any(String) },
+      },
+    });
+    expect(db.prepare('SELECT user_id FROM hikes WHERE hike_id = ?').get(res.body.hikeId)).toEqual({
+      user_id: ANNAid,
+    });
+  });
+
+  it('an employee successfully creates a hike for a new hiker, registering the account', async () => {
+    const giorgio = { name: 'Giorgio', email: 'giorgio@giorgio.it', phone: '6105610' };
+    // the email is saved in lowercase, the optional fields trimmed
+    const sent = {
+      ...giorgio,
+      email: ' Giorgio@Giorgio.IT ',
+      emergency_contact: ' Maria 3331112223 ',
+      notes: ' Diabetic ',
+    };
+    // a member with and one without phone, for the confirmation email
+    const payload = {
+      ...validPayload(),
+      partySize: 3,
+      members: [
+        { name: 'Marco', phone: '1112223334' },
+        { name: 'Luca', phone: null },
+      ],
+    };
+    const res = await createHike(cookies.carl, { ...payload, hiker: sent });
+
+    expect(res).toEqual({
+      status: 201,
+      body: {
+        hikeId: expect.any(Number),
+        userId: expect.any(Number),
+        ...payload,
+        status: 'scheduled',
+        temporaryPassword: expect.any(String),
+        hiker: { userId: res.body.userId, ...giorgio },
+      },
+    });
+
+    // empty or non-string optional fields are saved as null;
+    // a hike without passages and other members, for the confirmation email
+    const other = await createHike(cookies.carl, {
+      ...without(validPayload(), 'members', 'partySize'),
+      passages: [],
+      hiker: { ...giorgio, email: 'luca@luca.it', emergency_contact: '  ', notes: 1 },
+    });
+    expect(other.status).toBe(201);
+
+    // the confirmation is sent after the response: wait until the server prints both emails
+    const emailOf = (hikeId) => {
+      const subject = `Hike registration confirmation #${hikeId}`;
+      const start = serverOutput.indexOf(subject);
+      const end = start === -1 ? -1 : serverOutput.indexOf('Enjoy your hike!', start);
+      return end === -1 ? null : serverOutput.slice(start, end);
+    };
+    await expect.poll(() => emailOf(res.body.hikeId) && emailOf(other.body.hikeId)).toBeTruthy();
+    expect(serverOutput).toContain(
+      `To: giorgio@giorgio.it\nSubject: Mountain Hut - Hike registration confirmation #${res.body.hikeId}`,
+    );
+    expect(emailOf(res.body.hikeId)).toContain('Hello Giorgio,');
+    expect(emailOf(res.body.hikeId)).toContain(`Passage points: ${payload.passages.join(' → ')}`);
+    expect(emailOf(res.body.hikeId)).toContain('Other party members: Marco (1112223334); Luca');
+    expect(emailOf(other.body.hikeId)).toContain('Passage points: None');
+    expect(emailOf(other.body.hikeId)).toContain('Other party members: None specified');
+    // the temporary password is not sent by email
+    expect(serverOutput).not.toContain(res.body.temporaryPassword);
+
+    const userOf = (id) =>
+      db
+        .prepare(
+          `SELECT name, email, phone, role, password_to_change, emergency_contact, notes
+           FROM users WHERE user_id = ?`,
+        )
+        .get(id);
+    const { userId, hikeId } = res.body;
+    expect(userOf(userId)).toEqual({
+      ...giorgio,
+      role: 'hiker',
+      password_to_change: 1,
+      emergency_contact: 'Maria 3331112223',
+      notes: 'Diabetic',
+    });
+    expect(userOf(other.body.userId)).toMatchObject({ emergency_contact: null, notes: null });
+    expect(db.prepare('SELECT user_id FROM hikes WHERE hike_id = ?').get(hikeId)).toEqual({
+      user_id: userId,
+    });
+  });
+
+  it('rejects invalid, unknown or already registered hikers, without creating hikes or accounts', async () => {
+    const newHiker = { name: 'Giorgio', email: 'giorgio@giorgio.it', phone: '6105610' };
+    const cases = [
+      ['hiker is null', { hiker: null }, 400, 'INVALID_INPUT'],
+      ['hiker is an array', { hiker: [ANNAid] }, 400, 'INVALID_INPUT'],
+      ['userId is a string', { hiker: { userId: String(ANNAid) } }, 400, 'INVALID_INPUT'],
+      ['userId is zero', { hiker: { userId: 0 } }, 400, 'INVALID_INPUT'],
+      ['new hiker with empty phone', { hiker: { ...newHiker, phone: '' } }, 400, 'INVALID_INPUT'],
+      // a temporary guest is allowed for reservations, not for hikes
+      ['guest without account', { hiker: { name: 'Giorgio' } }, 400, 'INVALID_INPUT'],
+      // the hike is validated before the account is created
+      ['new hiker, invalid hike', { hiker: newHiker, partySize: 0 }, 400, 'INVALID_INPUT'],
+      ['userId does not exist', { hiker: { userId: 999999 } }, 404, 'HIKER_NOT_FOUND'],
+      ['userId is not a hiker', { hiker: { userId: userIdOf(CARL) } }, 404, 'HIKER_NOT_FOUND'],
+      [
+        'email already used (case insensitive)',
+        { hiker: { ...newHiker, email: ANNA.toUpperCase() } },
+        409,
+        'EMAIL_ALREADY_USED',
+      ],
+    ];
+    const countOf = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+    const before = { hikes: countOf('hikes'), users: countOf('users') };
+
+    // all refused before any change, so they can run together
+    const results = await Promise.all(
+      cases.map(([, override]) => createHike(cookies.carl, { ...validPayload(), ...override })),
+    );
+
+    cases.forEach(([label, , status, error], i) => {
+      expect({ label, ...results[i] }).toEqual({ label, status, body: { error } });
+    });
+    expect({ hikes: countOf('hikes'), users: countOf('users') }).toEqual(before);
   });
 });
