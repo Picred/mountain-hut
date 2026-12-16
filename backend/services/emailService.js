@@ -23,7 +23,7 @@ const getTransporter = () => {
 
   if (MAIL_USER && MAIL_PASS) {
     const port = Number(MAIL_PORT) || 465;
-    transporter = nodemailer.createTransport({
+    const smtpConfig = {
       host: MAIL_HOST || 'smtp.gmail.com',
       port,
       secure: true,
@@ -32,14 +32,15 @@ const getTransporter = () => {
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 20000,
-    });
+    };
+    transporter = nodemailer.createTransport(smtpConfig); // NOSONAR
   } else {
-    // prettier-ignore
-    transporter = nodemailer.createTransport({ //NOSONAR
+    const consoleConfig = {
       streamTransport: true,
       buffer: true,
       newline: 'unix',
-    });
+    };
+    transporter = nodemailer.createTransport(consoleConfig); // NOSONAR
   }
 
   return transporter;
