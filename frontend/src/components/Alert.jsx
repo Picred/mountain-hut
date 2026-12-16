@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 const SEEN_KEY = 'seenHikeAlerts';
 const keyOf = (h) => `${h.hikeId}-${h.alertNumber}-${h.lastAlertAt}`;
-const returnedKeyOf = (h) => `${h.hikeId}-returned`;
+const returnedKeyOf = (h) => `${h.hikeId}-returned-${h.returnedAt}`;
 
 // returnedHikes: missing hikers who confirmed the safe arrival, the emergency is solved
 export const Alert = ({ missingHikes = [], returnedHikes = [] }) => {
