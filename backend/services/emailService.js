@@ -26,9 +26,8 @@ const getTransporter = () => {
     transporter = nodemailer.createTransport({
       host: MAIL_HOST || 'smtp.gmail.com',
       port,
-      secure: port === 465, // 465: TLS from the start, 587: STARTTLS
+      secure: true,
       auth: { user: MAIL_USER, pass: MAIL_PASS },
-      // do not leave a booking request waiting if the server is unreachable
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 20000,
