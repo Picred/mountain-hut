@@ -34,6 +34,7 @@ const getTransporter = () => {
       socketTimeout: 20000,
     });
   } else {
+    // prettier-ignore
     transporter = nodemailer.createTransport({
       //NOSONAR
       streamTransport: true,
