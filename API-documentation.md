@@ -1552,9 +1552,9 @@ Lists the overdue hikes: as missing hikers in MH-24, those whose expected return
 
 ### GET `/api/hikes/templates`
 
-Retrieves the predefined hikes, that a hiker can choose to fill in the destination, the route and the passage points of a new hike (see `POST /api/hikes`). The data are defined by the hut.
+Retrieves the predefined hikes that a hiker, employee or warden can choose to fill in the destination, the route and the passage points of a new hike (see `POST /api/hikes`). The data are defined by the hut.
 
-- **Authentication:** required (role `hiker`).
+- **Authentication:** required (role `hiker`, `employee` or `warden`).
 - **Response:** `200 OK` — an array ordered by `name` (case insensitive, empty if no hike is defined), each containing:
   - `templateId`
   - `name` (the label to show in the list, unique)
@@ -1562,7 +1562,7 @@ Retrieves the predefined hikes, that a hiker can choose to fill in the destinati
   - `route`
   - `passages` (array of intermediate passage point names in route order, empty if none)
 
-`destination`, `route` and `passages` have the same format as the fields with the same names in the body of `POST /api/hikes`, so they can be sent as they are, or after the hiker has changed them.
+`destination`, `route` and `passages` have the same format as the fields with the same names in the body of `POST /api/hikes`, so they can be sent as they are, or after the user has changed them.
 
 ```json
 [
@@ -1585,7 +1585,7 @@ Retrieves the predefined hikes, that a hiker can choose to fill in the destinati
 
 - **Errors:**
   - `401 Unauthorized` — `UNAUTHORIZED`
-  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker)
+  - `403 Forbidden` — `FORBIDDEN` (the authenticated user is not a hiker, employee or warden)
 
 ### GET `/api/hikes/:hikeId`
 
@@ -1643,7 +1643,7 @@ Gives the warden all the information of an overdue hike (route, party, emergency
   - `404 Not Found` — `HIKE_NOT_FOUND`
   - `409 Conflict` — `HIKE_NOT_OVERDUE` (the expected return time passed less than 2 hours ago, or the hike is `returned` or `cancelled`)
 
-##### POST `/api/hikes`
+### POST `/api/hikes` (hiker)
 
 Registers a planned hike for the authenticated hiker.
 
@@ -1687,14 +1687,111 @@ Registers a planned hike for the authenticated hiker.
   - `400 Bad Request` - `PARTY_SIZE_MISMATCH` (more `members` than `partySize - 1`).
   - `400 Bad Request` - `INVALID_DATE` (invalid date-time format or value).
   - `400 Bad Request` - `INVALID_TIME_RANGE` (expected arrival is not after scheduled departure).
-  - `400 Bad Request` - `DEPARTURE_IN_THE_PAST` (scheduled departure is in the past).
+  - `400 Bad Request` - `DEPARTURE_IN_THE_PAST` (scheduled departure is not in the future).
   - `401 Unauthorized` - `UNAUTHORIZED`.
-  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker, employee or warden).
+  - `409 Conflict` - `HIKE_TIME_CONFLICT` (the hiker already has a `scheduled` hike overlapping the requested time interval).
+
+### POST `/api/hikes` (employee)
+
+The same endpoint described above for the hiker, with a different behavior when the authenticated user is an employee or a warden: the employee registers a planned hike on behalf of a hiker (MH-28).
+
+- **Authentication:** required (role `employee` or `warden`).
+- **Differences from the hiker:**
+  - the field `hiker` is required and identifies the hiker for whom the hike is registered;
+  - the hike can be registered for an existing hiker or a new regular hiker account;
+  - temporary guests are not supported;
+  - a confirmation email containing the registered hiking plan is sent to the hiker.
+- **Request body:** `destination`, `route`, `scheduledDeparture`, `expectedArrival`, `partySize`, `passages` and `members` follow the same rules and defaults as for the hiker. The scheduled departure must be in the future.
+- `hiker` is an object in one of these two forms:
+  - **registered hiker:** `userId` (positive integer, the user must have the role `hiker`);
+  - **new hiker:** `name`, `email`, `phone` (non-empty strings) and optional `emergency_contact` and `notes` (strings). The hiker is registered in the same transaction as the hike, with a random password that must be changed at the first login. If the hike registration fails, the account is not created.
+
+The selected or newly registered hiker is the point of contact for the party. The `members` array contains the other people of the party.
+
+Registered hiker:
+
+```json
+{
+  "destination": "Monte Viso",
+  "route": "Pian del Re - Colle delle Traversette - Monte Viso",
+  "scheduledDeparture": "2027-01-10T08:00:00Z",
+  "expectedArrival": "2027-01-10T17:00:00Z",
+  "partySize": 3,
+  "passages": ["Pian del Re", "Colle delle Traversette"],
+  "members": [{ "name": "Marco Rossi", "phone": "+393331111111" }, { "name": "Giulia Bianchi" }],
+  "hiker": { "userId": 3 }
+}
+```
+
+New hiker:
+
+```json
+{
+  "destination": "Lake Chiaretto",
+  "route": "Via the Chiaretto lake, return by the same path",
+  "scheduledDeparture": "2027-01-10T08:00:00Z",
+  "expectedArrival": "2027-01-10T16:00:00Z",
+  "partySize": 2,
+  "passages": ["Viso Mozzo"],
+  "members": [{ "name": "Anna Rossi" }],
+  "hiker": {
+    "name": "Mario Rossi",
+    "email": "mario@example.com",
+    "phone": "3331234567",
+    "emergency_contact": "Luisa Rossi (wife), +39 333 7654321",
+    "notes": "Registered mountain guide"
+  }
+}
+```
+
+- **Response:** `201 Created` — the newly registered hike, as for the hiker, plus:
+  - `hiker` (`userId`, `name`, `email`, `phone`);
+  - `temporaryPassword` (only when a new hiker is registered). It is shown only in this response: the employee has to give it to the hiker, who is forced to change it at the first access (see `PUT /api/users/password`).
+
+```json
+{
+  "hikeId": 8,
+  "userId": 9,
+  "destination": "Lake Chiaretto",
+  "route": "Via the Chiaretto lake, return by the same path",
+  "scheduledDeparture": "2027-01-10T08:00:00.000Z",
+  "expectedArrival": "2027-01-10T16:00:00.000Z",
+  "partySize": 2,
+  "passages": ["Viso Mozzo"],
+  "members": [{ "name": "Anna Rossi", "phone": null }],
+  "status": "scheduled",
+  "hiker": {
+    "userId": 9,
+    "name": "Mario Rossi",
+    "email": "mario@example.com",
+    "phone": "3331234567"
+  },
+  "temporaryPassword": "q3F8xT1pZ0aB"
+}
+```
+
+When registering a hike for an existing hiker, the response does not include `temporaryPassword`.
+
+A confirmation email containing the hiking plan is sent to the hiker after the transaction commits, also when a new account is created. The email does not contain the temporary password. Email failures are logged and do not affect the hike registration.
+
+The hike belongs to the selected or newly registered hiker and appears in their list of hikes (`GET /api/hikes`).
+
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (missing or invalid hike fields, missing or invalid `hiker` object, invalid `userId`, missing `name`, `email` or `phone` for a new hiker, or an attempt to register a hike for a temporary guest).
+  - `400 Bad Request` - `PARTY_SIZE_MISMATCH` (more `members` than `partySize - 1`).
+  - `400 Bad Request` - `INVALID_DATE` (invalid date-time format or value).
+  - `400 Bad Request` - `INVALID_TIME_RANGE` (expected arrival is not after scheduled departure).
+  - `400 Bad Request` - `DEPARTURE_IN_THE_PAST` (scheduled departure is not in the future).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user has an unauthorized role).
+  - `404 Not Found` - `HIKER_NOT_FOUND` (`userId` does not exist or is not a hiker).
+  - `409 Conflict` - `EMAIL_ALREADY_USED` (new hiker with an email already registered).
   - `409 Conflict` - `HIKE_TIME_CONFLICT` (the hiker already has a `scheduled` hike overlapping the requested time interval).
 
 ### GET `/api/hikes`
 
-Lists the hikes registered by the authenticated hiker, ordered by `scheduledDeparture` ascending.
+Lists the hikes belonging to the authenticated hiker, including those registered on their behalf by an employee or a warden, ordered by `scheduledDeparture` ascending.
 
 - **Authentication:** required (role `hiker`).
 - **Response:** `200 OK` — an array of hikes (empty if none), each containing `hikeId`, `destination`, `route`, `passages`, `scheduledDeparture`, `expectedArrival`, `partySize`, `members`, `status` (`scheduled`, `returned` or `cancelled`) and `createdAt`, with the same format of `GET /api/hikes/active`.
