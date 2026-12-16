@@ -11,6 +11,7 @@ import {
   listLateHikes,
   listReturnedMissingHikes,
   updateParty,
+  modifyHike,
 } from '../services/hikeService.js';
 
 const router = Router();
@@ -117,6 +118,28 @@ router.get('/late', ensureRole('hiker'), async (req, res) => {
   const hikes = await listLateHikes(req.user.user_id);
 
   return res.status(200).json(hikes);
+});
+
+/**
+ * PATCH /api/hikes/:hikeId
+ *
+ * Allows a hiker to change destination, route, passage points and times of their hike until
+ * it is completed (US19). Only the fields given are changed. Returns the updated hike.
+ */
+router.patch('/:hikeId', ensureRole('hiker'), async (req, res) => {
+  const { destination, route, passages, scheduledDeparture, expectedArrival } = req.body ?? {};
+
+  const hike = await modifyHike(
+    req.user.user_id,
+    req.params.hikeId,
+    destination,
+    route,
+    passages,
+    scheduledDeparture,
+    expectedArrival,
+  );
+
+  return res.status(200).json(hike);
 });
 
 export default router;

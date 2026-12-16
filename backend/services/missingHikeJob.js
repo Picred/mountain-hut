@@ -6,6 +6,7 @@ import {
   getWardenEmails,
   markAlertEmailSent,
   getReturnedMissingHikes,
+  getHikeWithHiker,
 } from '../models/dao/hikeDAO.js';
 import { checkIntervalMs, dueAlertNumber, MAX_ALERTS } from '../utils/missingHikeRules.js';
 import { sendEmail } from './emailService.js';
@@ -275,5 +276,74 @@ export const sendHikerReturnedEmail = async (hikeId) => {
     }
   } catch (err) {
     console.error(`[mail] hiker returned email of hike ${hikeId} not sent:`, err.message);
+  }
+};
+
+/**
+ * Builds the email telling the wardens that a missing hiker has updated the plans of the hike
+ * (US19): the hiker is no longer considered missing and the alerts restart from the new
+ * expected return time.
+ * @param {{hiker: {name: string, email: string, phone: string|null}, destination: string, route: string, passages?: string[], scheduledDeparture: string, expectedArrival: string}} hike
+ * @returns {{subject: string, text: string, html: string}}
+ */
+export const buildPlanUpdatedEmail = (hike) => {
+  const passages = (hike.passages ?? []).join(', ');
+
+  const subject = `[Mountain Hut] Hiker plans updated - ${hike.hiker.name}`;
+  const text =
+    `Hiker ${hike.hiker.name} (${hike.hiker.email}), considered missing, has updated the plans ` +
+    `of the hike to ${hike.destination}: the hiker is no longer considered missing.\n` +
+    `Route: ${hike.route}\n` +
+    `Passage points: ${passages || 'N/A'}\n` +
+    `Departure: ${new Date(hike.scheduledDeparture).toLocaleString()}\n` +
+    `New expected return: ${new Date(hike.expectedArrival).toLocaleString()}\n` +
+    `Hiker phone: ${hike.hiker.phone ?? 'N/A'}\n`;
+
+  const details = [
+    ['Route', hike.route],
+    ['Passage points', passages || 'N/A'],
+    ['Departure', `${formatDate(hike.scheduledDeparture)}, ${formatTime(hike.scheduledDeparture)}`],
+    [
+      'New expected return',
+      `${formatDate(hike.expectedArrival)}, ${formatTime(hike.expectedArrival)}`,
+    ],
+    ['Hiker phone', hike.hiker.phone ?? 'N/A'],
+  ];
+
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<h3 style="color:#15803d">Hiker plans updated</h3>
+<p>Hiker <strong>${escapeHtml(hike.hiker.name)}</strong> (${escapeHtml(hike.hiker.email)}), considered missing, has updated the plans of the hike to <strong>${escapeHtml(hike.destination)}</strong>: the hiker is no longer considered missing.</p>
+<table style="border-collapse:collapse">
+${detailsRowsHtml(details)}
+</table>
+</div>`;
+
+  return { subject, text, html };
+};
+
+/**
+ * Emails the wardens that a missing hiker has updated the plans of the hike. The caller
+ * knows that the hiker was missing (the alerts are removed by the update). It never throws:
+ * the update is already saved.
+ * @param {number} hikeId
+ */
+export const sendHikerPlanUpdatedEmail = async (hikeId) => {
+  try {
+    const hike = await getHikeWithHiker(hikeId);
+    if (!hike) return;
+
+    const email = buildPlanUpdatedEmail(hike);
+    for (const to of await getWardenEmails()) {
+      try {
+        await sendEmail({ to, ...email });
+      } catch (err) {
+        console.error(
+          `[mail] plans updated email of hike ${hikeId} not sent to ${to}:`,
+          err.message,
+        );
+      }
+    }
+  } catch (err) {
+    console.error(`[mail] plans updated email of hike ${hikeId} not sent:`, err.message);
   }
 };

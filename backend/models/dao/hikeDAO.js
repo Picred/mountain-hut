@@ -3,6 +3,25 @@ import NotFoundError from '../errors/NotFoundError.js';
 import { dbAll, dbGet, dbRun } from '../../utils/dbHelpers.js';
 import { inTransaction } from '../../utils/transactionQueue.js';
 import ConflictError from '../errors/ConflictError.js';
+import BadRequestError from '../errors/BadRequestError.js';
+
+// Passage points of a hike, in the order of the route
+const insertPassages = async (hikeId, passages, connection) => {
+  for (const [index, passage] of passages.entries()) {
+    await dbRun(
+      `
+            INSERT INTO hike_passages (
+                hike_id,
+                position,
+                name
+            )
+            VALUES (?, ?, ?)
+        `,
+      [hikeId, index + 1, passage],
+      connection,
+    );
+  }
+};
 
 // Party members of a hike, in the order they were given
 const insertMembers = async (hikeId, members, connection) => {
@@ -68,21 +87,7 @@ export const createHike = (userId, hike) =>
 
     const hikeId = result.lastID;
 
-    for (const [index, passage] of hike.passages.entries()) {
-      await dbRun(
-        `
-            INSERT INTO hike_passages (
-                hike_id,
-                position,
-                name
-            )
-            VALUES (?, ?, ?)
-        `,
-        [hikeId, index + 1, passage],
-        connection,
-      );
-    }
-
+    await insertPassages(hikeId, hike.passages, connection);
     await insertMembers(hikeId, hike.members, connection);
 
     return {
@@ -568,6 +573,22 @@ export const getReturnedMissingHikes = async ({ sinceIso = '', hikeId = null } =
   return hikes.map((hike, index) => ({ ...hike, returnedAt: hikeRows[index].returnedAt }));
 };
 
+// A hike with its hiker, passage points and party members, or null if it does not exist
+export const getHikeWithHiker = async (hikeId) => {
+  const hikeRows = await dbAll(
+    `
+        SELECT ${HIKE_COLUMNS}
+        FROM hikes h
+        JOIN users u ON u.user_id = h.user_id
+        WHERE h.hike_id = ?
+    `,
+    [hikeId],
+  );
+
+  const [hike] = await buildHikes(hikeRows, Date.now());
+  return hike ?? null;
+};
+
 // Hikes whose last alert has not been emailed yet (the email is tried again until it is sent)
 export const getHikesWithEmailToSend = () => getHikesWithLastAlert({ onlyEmailToSend: true });
 
@@ -582,3 +603,128 @@ export const getWardenEmails = async () => {
 
   return rows.map((row) => row.email);
 };
+
+/**
+ * Changes destination, route, passage points and times of a hike of the given hiker, until the
+ * hike is completed (US19). A null or undefined field is left unchanged; an empty array of
+ * passages removes them all.
+ *
+ * The departure can be changed only before the hike starts, and only to a future time; the
+ * expected arrival must be after the departure and must not overlap another scheduled hike.
+ *
+ * When the expected arrival changes, the late and missing notices restart from it: the late
+ * email can be sent again and the alerts of the hike are removed.
+ * Returns true if the hiker was considered missing (at least one alert removed), so that the
+ * wardens can be told that the hiker has updated the plans.
+ */
+export const updateHike = (
+  userId,
+  hikeId,
+  destination,
+  route,
+  passages,
+  scheduledDeparture,
+  expectedArrival,
+) =>
+  inTransaction(async (connection) => {
+    const nowIso = new Date().toISOString();
+
+    const hike = await dbGet(
+      `
+        SELECT status,
+               scheduled_departure AS scheduledDeparture,
+               expected_arrival AS expectedArrival
+        FROM hikes
+        WHERE hike_id = ? AND user_id = ?
+    `,
+      [hikeId, userId],
+      connection,
+    );
+
+    if (!hike) {
+      throw new NotFoundError('HIKE_NOT_FOUND');
+    }
+    if (hike.status !== 'scheduled') {
+      throw new ConflictError('HIKE_ALREADY_CONFIRMED');
+    }
+
+    const departureChanged =
+      scheduledDeparture != null && scheduledDeparture !== hike.scheduledDeparture;
+    const arrivalChanged = expectedArrival != null && expectedArrival !== hike.expectedArrival;
+
+    if (departureChanged) {
+      if (hike.scheduledDeparture <= nowIso) {
+        throw new ConflictError('HIKE_ALREADY_STARTED');
+      }
+      if (scheduledDeparture <= nowIso) {
+        throw new BadRequestError('DEPARTURE_IN_THE_PAST');
+      }
+    }
+
+    const newDeparture = departureChanged ? scheduledDeparture : hike.scheduledDeparture;
+    const newArrival = arrivalChanged ? expectedArrival : hike.expectedArrival;
+
+    if (newArrival <= newDeparture) {
+      throw new BadRequestError('INVALID_TIME_RANGE');
+    }
+
+    if (departureChanged || arrivalChanged) {
+      const overlappingHike = await dbGet(
+        `
+            SELECT hike_id
+            FROM hikes
+            WHERE user_id = ?
+              AND hike_id <> ?
+              AND status = 'scheduled'
+              AND scheduled_departure < ?
+              AND expected_arrival > ?
+            LIMIT 1
+        `,
+        [userId, hikeId, newArrival, newDeparture],
+        connection,
+      );
+
+      if (overlappingHike) {
+        throw new ConflictError('HIKE_TIME_CONFLICT');
+      }
+    }
+
+    // the alerts are removed: the hiker is no longer missing and the deadlines restart
+    let wasMissing = false;
+    if (arrivalChanged) {
+      const removed = await dbRun(
+        'DELETE FROM hike_alerts WHERE hike_id = ?',
+        [hikeId],
+        connection,
+      );
+      wasMissing = removed.changes > 0;
+    }
+
+    await dbRun(
+      `
+        UPDATE hikes
+        SET destination = COALESCE(?, destination),
+            route = COALESCE(?, route),
+            scheduled_departure = ?,
+            expected_arrival = ?,
+            late_email_sent_at = CASE WHEN ? THEN NULL ELSE late_email_sent_at END
+        WHERE hike_id = ?
+    `,
+      [
+        destination ?? null,
+        route ?? null,
+        newDeparture,
+        newArrival,
+        arrivalChanged ? 1 : 0,
+        hikeId,
+      ],
+      connection,
+    );
+
+    if (passages != null) {
+      await dbRun('DELETE FROM hike_passages WHERE hike_id = ?', [hikeId], connection);
+      await insertPassages(hikeId, passages, connection);
+    }
+
+    return wasMissing;
+  });

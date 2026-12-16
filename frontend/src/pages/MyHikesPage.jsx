@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useOutletContext } from 'react-router';
+import { useLocation, useNavigate, useOutletContext } from 'react-router';
 import hikeAPI from '../api/hike_api';
 import { PartyFields } from '../components/PartyFields';
+import { EditHikeForm } from '../components/EditHikeForm';
 import { partyError, partyPayload } from '../utils/party';
 
 const formatDateTime = (value) => {
@@ -62,6 +63,8 @@ const sortHikes = (hikes) => {
 
 export const MyHikesPage = () => {
   const { refreshNotifications, hikesVersion } = useOutletContext();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [hikes, setHikes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -73,6 +76,8 @@ export const MyHikesPage = () => {
   const [party, setParty] = useState(null);
   const [partyEditError, setPartyEditError] = useState('');
   const [isSavingParty, setIsSavingParty] = useState(false);
+  // route and times being changed: one hike at a time, and not together with the party
+  const [editingPlansId, setEditingPlansId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +102,32 @@ export const MyHikesPage = () => {
     };
   }, [hikesVersion]);
 
+  // The pop-up of the late hiker opens this page with the hike to update (state.editHikeId)
+  useEffect(() => {
+    const hikeId = location.state?.editHikeId;
+    if (hikeId === undefined || isLoading) return;
+
+    const hike = hikes.find((item) => item.hikeId === hikeId);
+    if (hike?.status === 'scheduled') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditingPlansId(hike.hikeId);
+      setEditingHikeId(null);
+      setNotice('');
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, isLoading, hikes, navigate]);
+
+  const handleHikeSaved = (updated, { alertsReset }) => {
+    setHikes((current) => current.map((hike) => (hike.hikeId === updated.hikeId ? updated : hike)));
+    setEditingPlansId(null);
+    setNotice(
+      `Hike #${updated.hikeId} has been updated.` +
+        (alertsReset ? ' Your delay alerts have been reset.' : ''),
+    );
+    // the late hike pop-up and the staff notices depend on the expected arrival
+    void refreshNotifications();
+  };
+
   const confirmSafeArrival = async (hikeId) => {
     if (confirmingHikeId !== null) return;
 
@@ -108,6 +139,7 @@ export const MyHikesPage = () => {
       const { status } = await hikeAPI.confirmHikeArrival(hikeId);
       // a completed or cancelled hike can no longer change its party
       if (editingHikeId === hikeId) setEditingHikeId(null);
+      if (editingPlansId === hikeId) setEditingPlansId(null);
       setHikes((current) =>
         current.map((hike) => (hike.hikeId === hikeId ? { ...hike, status } : hike)),
       );
@@ -125,6 +157,7 @@ export const MyHikesPage = () => {
   };
 
   const startEditingParty = (hike) => {
+    setEditingPlansId(null);
     setEditingHikeId(hike.hikeId);
     setParty({
       partySize: String(hike.partySize),
@@ -184,8 +217,8 @@ export const MyHikesPage = () => {
           <h1 className="text-3xl font-bold text-white sm:text-4xl">My hikes</h1>
         </div>
         <p className="mt-3 text-sm text-slate-300">
-          View your registered hikes, confirm when you have arrived safely, or cancel a hike before
-          it starts.
+          View your registered hikes, update your route or return time when your plans change,
+          confirm when you have arrived safely, or cancel a hike before it starts.
         </p>
       </div>
 
@@ -270,6 +303,20 @@ export const MyHikesPage = () => {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap gap-2">
+                    {canConfirm && editingPlansId !== hike.hikeId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotice('');
+                          setEditingHikeId(null);
+                          setEditingPlansId(hike.hikeId);
+                        }}
+                        className="btn btn-sm shrink-0 border-sky-300 bg-sky-300 text-slate-950 hover:border-sky-200 hover:bg-sky-200"
+                      >
+                        Edit hike
+                      </button>
+                    )}
+
                     {canConfirm && !hasStarted && editingHikeId !== hike.hikeId && (
                       <button
                         type="button"
@@ -296,6 +343,15 @@ export const MyHikesPage = () => {
                     )}
                   </div>
                 </div>
+
+                {editingPlansId === hike.hikeId && (
+                  <EditHikeForm
+                    key={hike.hikeId}
+                    hike={hike}
+                    onClose={() => setEditingPlansId(null)}
+                    onSaved={handleHikeSaved}
+                  />
+                )}
 
                 {editingHikeId === hike.hikeId && (
                   <form
