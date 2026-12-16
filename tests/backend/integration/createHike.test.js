@@ -129,7 +129,7 @@ const without = (payload, ...fields) =>
   Object.fromEntries(Object.entries(payload).filter(([key]) => !fields.includes(key)));
 
 describe('POST `/api/hikes`', () => {
-  it('rejects anonymous users (before validating the body), other roles and invalid bodies', async () => {
+  it('rejects anonymous users (before validating the body), staff without hiker details and invalid bodies', async () => {
     const day = at(30, 0).slice(0, 10);
     const invalid = [
       ['destination is a number', { destination: 1 }, 'INVALID_INPUT'],
@@ -243,8 +243,8 @@ describe('POST `/api/hikes`', () => {
 
     expect(anonymous).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
     expect(anonymousInvalid).toMatchObject({ status: 401, body: { error: 'UNAUTHORIZED' } });
-    expect(employee).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
-    expect(warden).toMatchObject({ status: 403, body: { error: 'FORBIDDEN' } });
+    expect(employee).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
+    expect(warden).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     expect(notAnObject).toMatchObject({ status: 400, body: { error: 'INVALID_INPUT' } });
     const expected = [
       ...invalid.map(([label, , error]) => [label, error]),
