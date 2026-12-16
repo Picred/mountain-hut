@@ -1745,6 +1745,42 @@ Replaces the party of a hike of the authenticated hiker: the party size and the 
   - `409 Conflict` - `HIKE_ALREADY_STARTED` (the scheduled departure has passed).
   - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).
 
+### PATCH `/api/hikes/:hikeId`
+
+Changes the route and the timing of a hike of the authenticated hiker: destination, route, passage points, scheduled departure and expected arrival. The hike can be changed until it is marked as completed (status `scheduled`); the party is changed with `PUT /api/hikes/:hikeId/party`.
+
+- Only the fields given are changed; a missing or `null` field is left as it is. `passages`, if given, replaces all the previous passage points (`[]` removes them all).
+- The scheduled departure can be changed only before the hike starts, and only to a future time. Sending the current departure of a hike already started is allowed.
+- The expected arrival, if given, must be in the future and after the departure. The new time range must not overlap another `scheduled` hike of the hiker.
+
+When the expected arrival changes, the late and missing notices restart from the new time: the hike leaves `GET /api/hikes/late` and `GET /api/hikes/missing` at once, its alerts are removed, and the late return email and the alerts are sent again if the hiker is late with respect to the new time. If the hiker was considered missing (at least one alert), a "hiker plans updated" email is sent to the wardens. A failed email is only logged and does not affect the change.
+
+- **Authentication:** required (role `hiker`).
+- **Path parameter:** `hikeId` (positive integer).
+- **Request body:** at least one of `destination`, `route`, `passages`, `scheduledDeparture` and `expectedArrival`, with the same format as in `POST /api/hikes`.
+
+```json
+{
+  "route": "Return through the Vallanta valley",
+  "passages": ["Rifugio Vallanta"],
+  "expectedArrival": "2026-12-20T17:30:00.000Z"
+}
+```
+
+- **Response:** `200 OK` — the updated hike, with the same fields as an element of `GET /api/hikes`.
+- **Errors:**
+  - `400 Bad Request` - `INVALID_INPUT` (invalid `hikeId`, no field given, or a field with the wrong format).
+  - `400 Bad Request` - `INVALID_DATE` (`scheduledDeparture` or `expectedArrival` is not a valid ISO 8601 date-time).
+  - `400 Bad Request` - `INVALID_TIME_RANGE` (the expected arrival is not after the departure).
+  - `400 Bad Request` - `ARRIVAL_IN_THE_PAST` (the expected arrival is not in the future).
+  - `400 Bad Request` - `DEPARTURE_IN_THE_PAST` (the new departure is not in the future).
+  - `401 Unauthorized` - `UNAUTHORIZED`.
+  - `403 Forbidden` - `FORBIDDEN` (the authenticated user is not a hiker).
+  - `404 Not Found` - `HIKE_NOT_FOUND` (no hike with this id belongs to the hiker).
+  - `409 Conflict` - `HIKE_ALREADY_STARTED` (the departure is changed after the hike has started).
+  - `409 Conflict` - `HIKE_ALREADY_CONFIRMED` (the hike is already `returned` or `cancelled`).
+  - `409 Conflict` - `HIKE_TIME_CONFLICT` (the new time range overlaps another scheduled hike of the hiker).
+
 ### PUT `/api/hikes/:hikeId/confirm-arrival`
 
 Declares a `scheduled` hike of the authenticated hiker as completed, so the hut knows that no follow-up action is required. If the hike has already started its status becomes `returned` (safe arrival); if it has not started yet it becomes `cancelled`. In both cases the hike is no longer monitored: only `scheduled` hikes appear in the active, late and missing hikes.

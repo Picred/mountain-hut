@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import hikeAPI from '../api/hike_api';
 
 // How long ago the expected arrival was, e.g. "45 min" or "1 h 20 min"
@@ -12,6 +13,7 @@ const formatDelay = (expectedArrival) => {
 };
 
 export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesChanged }) => {
+  const navigate = useNavigate();
   const [dismissedHikeIds, setDismissedHikeIds] = useState([]);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +33,14 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
     setDismissedHikeIds((current) => [
       ...new Set([...current, ...lateHikes.map((hike) => hike.hikeId)]),
     ]);
+  };
+
+  // Opens "My hikes" with the form to update the plans (with the form open if only one hike is late)
+  const updatePlans = () => {
+    dismiss();
+    navigate('/my-hikes', {
+      state: lateHikes.length === 1 ? { editHikeId: lateHikes[0].hikeId } : undefined,
+    });
   };
 
   const confirmAll = async () => {
@@ -119,6 +129,15 @@ export const HikerAlert = ({ lateHikes = [], refreshNotifications, notifyHikesCh
             className="flex w-full cursor-pointer items-center justify-center rounded-xl bg-red-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 active:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {confirming ? 'Confirming...' : 'Confirm safe arrival'}
+          </button>
+
+          <button
+            type="button"
+            onClick={updatePlans}
+            disabled={confirming}
+            className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-sky-300/60 bg-sky-300/10 px-5 py-3 font-semibold text-sky-200 transition-colors hover:bg-sky-300/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Update my plans
           </button>
 
           <button

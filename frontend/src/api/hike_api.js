@@ -145,6 +145,45 @@ async function confirmHikeArrival(hikeId) {
   return await response.json();
 }
 
+// Changes destination, route, passages and times of a hike of the hiker (only the fields given)
+async function updateHike(hikeId, changes) {
+  const response = await fetch(`${SERVER_URL}/api/hikes/${hikeId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(changes),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      throw new Error('Please log in to update your hike.');
+    }
+    if (response.status === 403) {
+      throw new Error('Only hikers can update their hikes.');
+    }
+
+    const messages = {
+      ...HikeRegistrationErrors,
+      ARRIVAL_IN_THE_PAST: 'Expected arrival must be in the future.',
+      HIKE_NOT_FOUND: 'This hike could not be found.',
+      HIKE_ALREADY_STARTED:
+        'This hike has already started: its departure can no longer be changed.',
+      HIKE_ALREADY_CONFIRMED: 'This hike has already been completed or cancelled.',
+    };
+
+    throw new Error(
+      messages[errorData.error] ??
+        (response.status >= 500
+          ? 'A server error occurred while updating the hike. Please try again.'
+          : 'Unable to update the hike. Check the details and try again.'),
+    );
+  }
+
+  return await response.json();
+}
+
 async function getOverdueHikes() {
   const response = await fetch(`${SERVER_URL}/api/hikes/missing`, {
     method: 'GET',
@@ -242,6 +281,7 @@ const hikeAPI = {
   getHikerHikes,
   confirmHikeArrival,
   updateHikeParty,
+  updateHike,
   getOverdueHikes,
   getReturnedHikes,
   getLateHikes,

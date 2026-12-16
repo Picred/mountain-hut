@@ -19,6 +19,7 @@ import {
   checkMissingHikes,
   computeDueAlerts,
   buildAlertEmail,
+  buildPlanUpdatedEmail,
   createMissingAlerts,
   sendPendingAlertEmails,
 } from '../../../backend/services/missingHikeJob.js';
@@ -247,6 +248,59 @@ describe('missingHikeJob', () => {
 
       expect(result.subject).toContain('Alert #5');
       expect(result.text).toContain('Alert number: 5 of 5');
+    });
+  });
+
+  describe('buildPlanUpdatedEmail', () => {
+    const updatedHike = {
+      ...sampleHike,
+      passages: ['Rifugio Quintino Sella', 'Colle del Viso'],
+      scheduledDeparture: '2028-06-10T06:00:00.000Z',
+      expectedArrival: '2028-06-10T18:00:00.000Z',
+    };
+
+    it('tells the wardens that the hiker is no longer missing, with the new plans', () => {
+      const result = buildPlanUpdatedEmail(updatedHike);
+
+      expect(result.subject).toBe('[Mountain Hut] Hiker plans updated - Mario Rossi');
+      expect(result.text).toContain('Mario Rossi (mario@example.com)');
+      expect(result.text).toContain('hike to Monte Viso');
+      expect(result.text).toContain('no longer considered missing');
+      expect(result.text).toContain('Route: Pian del Re - Summit');
+      expect(result.text).toContain('Passage points: Rifugio Quintino Sella, Colle del Viso');
+      expect(result.text).toContain(
+        `Departure: ${new Date(updatedHike.scheduledDeparture).toLocaleString()}`,
+      );
+      expect(result.text).toContain(
+        `New expected return: ${new Date(updatedHike.expectedArrival).toLocaleString()}`,
+      );
+      expect(result.text).toContain('Hiker phone: 3331234567');
+    });
+
+    it('uses N/A when the hike has no passages or the hiker has no phone', () => {
+      const noPassages = {
+        ...updatedHike,
+        passages: [],
+        hiker: { ...sampleHike.hiker, phone: null },
+      };
+      const result = buildPlanUpdatedEmail(noPassages);
+
+      expect(result.text).toContain('Passage points: N/A');
+      expect(result.text).toContain('Hiker phone: N/A');
+    });
+
+    it('escapes the values written by the hiker in the HTML body', () => {
+      const result = buildPlanUpdatedEmail({
+        ...updatedHike,
+        destination: '<b>Viso</b>',
+        route: 'A & B',
+        passages: ['<script>'],
+      });
+
+      expect(result.html).toContain('&lt;b&gt;Viso&lt;/b&gt;');
+      expect(result.html).toContain('A &amp; B');
+      expect(result.html).toContain('&lt;script&gt;');
+      expect(result.html).not.toContain('<script>');
     });
   });
 
