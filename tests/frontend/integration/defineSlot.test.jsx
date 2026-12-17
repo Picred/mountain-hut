@@ -181,7 +181,7 @@ describe('Capacity management page', () => {
       ...extraRoutes,
     });
     renderApp('/capacity');
-    await screen.findByRole('heading', { name: 'Slot Management' });
+    await screen.findByRole('heading', { name: 'Capacity Management' });
     await waitFor(() => expect(screen.queryByText('Loading slots...')).not.toBeInTheDocument());
   }
 
@@ -205,7 +205,7 @@ describe('Capacity management page', () => {
     expect(screen.queryByText('10:00 – 11:00')).not.toBeInTheDocument();
     expect(slotCard(NOON).getByText('Table set configured')).toBeInTheDocument();
     expect(slotCard(NOON).getByText(/2 tables.*10 seats/)).toBeInTheDocument();
-    expect(slotCard(EVENING).getByText('No tables assigned · Not bookable')).toBeInTheDocument();
+    expect(slotCard(EVENING).getByText('No tables assigned')).toBeInTheDocument();
     expect(callsTo('/api/slots/capacity')).toHaveLength(1);
     expect(calls('GET', '/api/tables')).toHaveLength(1);
 
@@ -301,7 +301,7 @@ describe('Capacity management page', () => {
     expect(
       await card.findByText('You cannot assign two tables with the same code to the same slot.'),
     ).toBeInTheDocument();
-    expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
+    expect(card.getByText('No tables assigned')).toBeInTheDocument();
 
     await user.click(card.getByRole('checkbox', { name: /^T2/ }));
     await user.click(card.getByRole('checkbox', { name: /^T3/ }));
@@ -353,7 +353,7 @@ describe('Capacity management page', () => {
     await user.click(copyButton());
 
     expect(await card.findByText('SLOT_HAS_RESERVATIONS')).toBeInTheDocument();
-    expect(card.getByText('No tables assigned · Not bookable')).toBeInTheDocument();
+    expect(card.getByText('No tables assigned')).toBeInTheDocument();
 
     await user.click(copyButton());
 
@@ -408,11 +408,97 @@ describe('Capacity management page', () => {
     expect(code()).toBeInTheDocument();
 
     await fillTable('T9', '4');
-    expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeInTheDocument();
+    expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeChecked();
     expect(card.queryByPlaceholderText('e.g. T1')).not.toBeInTheDocument();
     expect(JSON.parse(calls('POST', '/api/tables').at(-1)[1].body)).toEqual({
       code: 'T9',
       seats: 4,
     });
+  });
+  it('creates a new table while modifying a configured slot and saves the full selected set', async () => {
+    const user = userEvent.setup({ delay: null });
+    const booked = { bookedSeats: 2, temporarilyReservedSeats: 0, remainingSeats: 2 };
+    slots = [{ ...slot(1, 12, 13, [T1]), ...booked }];
+    const T9 = { tableId: 9, code: 'T9', seats: 4 };
+    await openCapacityPage({
+      'POST /api/tables': () => {
+        tables = [...tables, T9];
+        return { status: 201, body: T9 };
+      },
+      'PATCH /api/slots/1': failThenSucceed(
+        { status: 409, body: { error: 'INSUFFICIENT_CAPACITY' } },
+        () => {
+          slots = [{ ...slot(1, 12, 13, [T1, T9]), ...booked, remainingSeats: 6 }];
+          return { body: slots[0] };
+        },
+      ),
+    });
+
+    const card = slotCard(NOON);
+    await user.click(card.getByRole('button', { name: 'Modify slot' }));
+    expect(card.getByLabelText('Start Time')).toHaveValue('12:00');
+    expect(card.getByRole('checkbox', { name: /^T1/ })).toBeChecked();
+    expect(card.getByRole('checkbox', { name: /^T2/ })).not.toBeChecked();
+
+    await user.click(card.getByRole('button', { name: '+ Create New Table' }));
+    await user.type(card.getByPlaceholderText('e.g. T1'), 'T9');
+    await user.type(card.getByPlaceholderText('e.g. 4'), '4');
+    await user.click(card.getByRole('button', { name: 'Create Table' }));
+    expect(await card.findByRole('checkbox', { name: /^T9/ })).toBeChecked();
+    expect(card.getByRole('checkbox', { name: /^T1/ })).toBeChecked();
+
+    await user.click(card.getByRole('button', { name: 'Save Changes' }));
+    expect(
+      await card.findByText(
+        'The selected tables do not have enough seats for the existing reservations.',
+      ),
+    ).toBeInTheDocument();
+    expect(card.getByRole('checkbox', { name: /^T9/ })).toBeChecked();
+
+    await user.click(card.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() =>
+      expect(card.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument(),
+    );
+    expect(card.getByText(/2 tables.*8 seats/)).toBeInTheDocument();
+    expect(card.getByText('2 booked')).toBeInTheDocument();
+    expect(card.getByText('6 available')).toBeInTheDocument();
+    expect(calls('PATCH', '/api/slots/1').map(([, opts]) => JSON.parse(opts.body))).toEqual([
+      { startAt: at(12), endAt: at(13), tableIds: [1, 9] },
+      { startAt: at(12), endAt: at(13), tableIds: [1, 9] },
+    ]);
+  });
+
+  it('reuses a previous menu, handles save errors and removes the saved menu', async () => {
+    const user = userEvent.setup({ delay: null });
+    slots = [slot(1, 12, 13, [T1])];
+    const menu = '**Polenta**';
+    await openCapacityPage({
+      'GET /api/slots/menus': { body: [{ menu }] },
+      'PUT /api/slots/1/menu': failThenSucceed(
+        { status: 500, body: { error: 'Menu unavailable' } },
+        () => {
+          slots[0] = { ...slots[0], menu };
+          return { body: { menu } };
+        },
+      ),
+      'DELETE /api/slots/1/menu': () => {
+        slots[0] = { ...slots[0], menu: null };
+        return { status: 204 };
+      },
+    });
+    const card = slotCard(NOON);
+    await user.click(card.getByRole('button', { name: 'Define Menu' }));
+    await card.findByRole('option', { name: 'Polenta' });
+    await user.selectOptions(card.getByLabelText('Reuse a Previous Menu'), '0');
+    expect(card.getByRole('textbox')).toHaveValue(menu);
+    await user.click(card.getByRole('button', { name: 'Save Menu' }));
+    expect(await card.findByText('Menu unavailable')).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Save Menu' }));
+    expect(await card.findByText('Menu configured')).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Edit Menu' }));
+    await user.click(card.getByRole('button', { name: 'Delete Menu' }));
+    await user.click(card.getByRole('button', { name: 'Confirm Delete' }));
+    expect(await card.findByText('No menu defined')).toBeInTheDocument();
+    expect(calls('DELETE', '/api/slots/1/menu')).toHaveLength(1);
   });
 });

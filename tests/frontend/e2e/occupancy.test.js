@@ -33,42 +33,7 @@ async function selectDate(page, key) {
   await dateButton.click();
 }
 
-test.describe('Monitor Occupancy (Frontend E2E)', () => {
-  test('access control: unauthenticated users and hikers cannot access occupancy', async ({
-    page,
-  }) => {
-    await page.goto('/occupancy');
-    await expect(page).toHaveURL(/\/login/);
-
-    await loginUser(page, HIKER);
-    await page.goto('/occupancy');
-    await expect(page).toHaveURL('/');
-  });
-
-  test('access control: employees can open occupancy', async ({ page }) => {
-    await loginUser(page, EMPLOYEE);
-    await page.goto('/occupancy');
-    await expect(page).toHaveURL('/occupancy');
-    await expect(page.getByRole('heading', { name: 'Occupancy' })).toBeVisible();
-  });
-
-  test('employee navigates to occupancy page from the user menu in the navbar', async ({
-    page,
-  }) => {
-    await loginUser(page, EMPLOYEE);
-
-    await page.getByRole('button', { name: 'Carl Smith' }).click();
-    await page.getByRole('button', { name: 'Monitor occupancy' }).click();
-
-    await expect(page).toHaveURL('/occupancy');
-    await expect(page.getByRole('heading', { name: 'Occupancy' })).toBeVisible();
-    await expect(
-      page.getByText(
-        'Check how booked, temporarily reserved and free seats are distributed across the tables of every time slot.',
-      ),
-    ).toBeVisible();
-  });
-
+test.describe('Monitor Occupancy in Capacity Management (Frontend E2E)', () => {
   test('employee views slot occupancy summary and expands table details', async ({ page }) => {
     const day = 45;
     const dateKeyStr = getLocalDateKey(day);
@@ -80,6 +45,7 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
 
     const slotStart = at(day, 12);
     const slotEnd = at(day, 13);
+
     const createdSlotRes = await page.request.post(`${API}/api/slots`, {
       data: { startAt: slotStart, endAt: slotEnd },
     });
@@ -105,32 +71,36 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     expect(bookingRes.status()).toBe(201);
 
     await loginUser(page, EMPLOYEE);
-    await page.goto('/occupancy');
+    await page.goto('/capacity');
 
     await selectDate(page, dateKeyStr);
 
     const slotCard = page.locator('article').filter({ hasText: '12:00 – 13:00' });
     await expect(slotCard).toBeVisible();
 
-    await expect(slotCard).toContainText('4 / 6 seats booked');
-    await expect(slotCard).toContainText('(67%)');
-    await expect(slotCard).toContainText('2 seats free');
+    // Verify the occupancy summary.
+    await expect(slotCard).toContainText('4 booked');
+    await expect(slotCard).toContainText('0 held');
+    await expect(slotCard).toContainText('2 available');
 
-    const detailsButton = slotCard.getByRole('button', { name: 'View details' });
+    // Expand the assigned tables.
+    const detailsButton = slotCard.getByRole('button', { name: 'View Tables' });
     await expect(detailsButton).toBeVisible();
     await detailsButton.click();
 
-    await expect(slotCard.getByRole('heading', { name: 'Tables' })).toBeVisible();
-    await expect(slotCard.getByText('T1')).toBeVisible();
-    await expect(slotCard.getByText('T4')).toBeVisible();
+    await expect(slotCard.getByRole('heading', { name: 'Assigned Tables' })).toBeVisible();
+    await expect(slotCard.getByText('T1', { exact: true })).toBeVisible();
+    await expect(slotCard.getByText('T4', { exact: true })).toBeVisible();
 
-    const hideDetailsButton = slotCard.getByRole('button', { name: 'Hide details' });
+    // Collapse the assigned tables.
+    const hideDetailsButton = slotCard.getByRole('button', { name: 'Close', exact: true });
     await expect(hideDetailsButton).toBeVisible();
     await hideDetailsButton.click();
-    await expect(slotCard.getByRole('heading', { name: 'Tables' })).not.toBeVisible();
+
+    await expect(slotCard.getByRole('heading', { name: 'Assigned Tables' })).not.toBeVisible();
   });
 
-  test('employee transitions from capacity management to occupancy view for a configured slot', async ({
+  test('employee navigates from capacity management to seating and reservations for a configured slot', async ({
     page,
   }) => {
     const day = 46;
@@ -143,15 +113,20 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
 
     const slotStart = at(day, 19);
     const slotEnd = at(day, 20);
+
     const createdSlotRes = await page.request.post(`${API}/api/slots`, {
       data: { startAt: slotStart, endAt: slotEnd },
     });
     expect(createdSlotRes.status()).toBe(201);
     const createdSlot = await createdSlotRes.json();
 
-    await page.request.post(`${API}/api/slots/${createdSlot.slotId}/tables`, {
-      data: { tableIds: [2] },
-    });
+    const assignTablesRes = await page.request.post(
+      `${API}/api/slots/${createdSlot.slotId}/tables`,
+      {
+        data: { tableIds: [2] },
+      },
+    );
+    expect(assignTablesRes.status()).toBe(201);
 
     await loginUser(page, EMPLOYEE);
     await page.goto('/capacity');
@@ -161,13 +136,19 @@ test.describe('Monitor Occupancy (Frontend E2E)', () => {
     const capacityCard = page.locator('article').filter({ hasText: '19:00 – 20:00' });
     await expect(capacityCard).toBeVisible();
 
-    const viewOccupancyLink = capacityCard.getByRole('button', { name: 'View occupancy' });
-    await expect(viewOccupancyLink).toBeVisible();
-    await viewOccupancyLink.click();
+    const viewReservationsButton = capacityCard.getByRole('button', {
+      name: 'View Reservations',
+    });
+    await expect(viewReservationsButton).toBeVisible();
+    await viewReservationsButton.click();
 
-    await expect(page).toHaveURL('/occupancy');
-    const occupancyCard = page.locator('article').filter({ hasText: '19:00 – 20:00' });
-    await expect(occupancyCard).toBeVisible();
-    await expect(occupancyCard.getByRole('heading', { name: 'Tables' })).toBeVisible();
+    // Verify navigation to Seating & Reservations.
+    await expect(page).toHaveURL(/\/employee\/seating-reservations/);
+
+    // The date and slot must already be selected.
+    await expect(page.getByLabel('Service date', { exact: true })).toHaveValue(dateKeyStr);
+    await expect(page.getByLabel('Time slot', { exact: true })).toHaveValue(
+      String(createdSlot.slotId),
+    );
   });
 });

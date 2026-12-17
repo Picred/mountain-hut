@@ -72,14 +72,14 @@ test.describe('Capacity Management (E2E)', () => {
     await loginUser(page, EMPLOYEE);
     await page.getByRole('button', { name: 'Carl Smith' }).click();
     await page.getByRole('button', { name: 'Capacity Management' }).click();
-    await expect(page.getByRole('heading', { name: 'Slot Management' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Capacity Management' })).toBeVisible();
 
     // 2. Create a slot: it starts without tables
     await selectDate(page, getLocalDateKey(30));
     await createSlotFromUI(page, '12:00', '13:00');
     const card = slotCard(page, '12:00 – 13:00');
     await expect(card).toContainText('0 tables · 0 seats');
-    await expect(card).toContainText('No tables assigned · Not bookable');
+    await expect(card).toContainText('No tables assigned');
 
     // 3. Add a new table to the list and assign it together with T4 (2 seats)
     await card.getByRole('button', { name: 'Assign Tables' }).click();
@@ -87,7 +87,7 @@ test.describe('Capacity Management (E2E)', () => {
     await card.getByPlaceholder('e.g. T1').fill(code);
     await card.getByPlaceholder('e.g. 4').fill('8');
     await card.getByRole('button', { name: 'Create Table' }).click();
-    await tableCheckbox(card, code).check();
+    await expect(tableCheckbox(card, code)).toBeChecked();
     await tableCheckbox(card, 'T4').check();
     await card.getByRole('button', { name: 'Save Tables' }).click();
 
