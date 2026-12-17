@@ -1,29 +1,12 @@
 import { useEffect, useState } from 'react';
+import { Utensils, Trash2 } from 'lucide-react';
 import { joinWaitingList, acceptOffer } from '../api/waiting_list_api';
 import {
   getHikerReservations,
   cancelHikerReservation as withdrawReservation,
 } from '../api/booking_api';
-
-const formatDateTime = (timestamp) => {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return 'Date unavailable';
-  return date.toLocaleString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const statusClass = {
-  confirmed: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
-  waiting: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
-  offered: 'border-sky-300/30 bg-sky-300/10 text-sky-300',
-  cancelled: 'border-red-400/40 bg-red-400/15 text-red-300',
-};
+import { formatDateTime } from '../utils/dates';
+import { statusClass, statusLabel } from '../utils/reservationStatus';
 
 /**
  * Component shown when a slot is full, allowing hikers to join the waiting list.
@@ -370,19 +353,28 @@ export const WaitingListStatus = ({ reservation }) => {
         <span
           className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass[reservation.status] || statusClass.cancelled}`}
         >
-          {reservation.status}
+          {statusLabel[reservation.status] || reservation.status}
         </span>
       </div>
 
       {reservation.status === 'waiting' && (
-        <p className="mt-3 text-sm text-slate-400">
-          You have joined the waiting list. You will be notified if a table becomes available.
-        </p>
+        <>
+          <p className="mt-3 text-sm text-slate-400">
+            You have joined the waiting list. You will be notified if a table becomes available.
+          </p>
+          <button
+            onClick={handleWithdraw}
+            className="mt-3 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-6 py-3 font-semibold text-amber-300 transition-colors hover:bg-amber-400/15 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={isWithdrawing}
+          >
+            {isWithdrawing ? 'Withdrawing…' : 'Withdraw from waiting list'}
+          </button>
+        </>
       )}
 
       {reservation.status === 'offered' && (
         <>
-          {reservation.status === 'offered' && offer && (
+          {offer && (
             <div className="mt-4 p-4 rounded-xl border border-sky-300/30 bg-sky-300/05">
               <p className="text-sm text-sky-300">
                 <strong>Offer details:</strong> Party of {offer.partySize || reservation.partySize}
@@ -403,22 +395,11 @@ export const WaitingListStatus = ({ reservation }) => {
           {/* Accept button - primary action */}
           <button
             onClick={handleAccept}
-            className="w-full rounded-xl bg-sky-300 px-6 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="mt-4 w-full rounded-xl bg-sky-300 px-6 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={isAccepting}
           >
             {isAccepting ? 'Accepting…' : 'Accept offer'}
           </button>
-
-          {/* Withdraw button - secondary action for waiting list */}
-          {reservation.status === 'waiting' && (
-            <button
-              onClick={handleWithdraw}
-              className="mt-3 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-6 py-3 font-semibold text-amber-300 transition-colors hover:bg-amber-400/15 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={isWithdrawing}
-            >
-              Withdraw from waiting list
-            </button>
-          )}
         </>
       )}
 
@@ -503,22 +484,7 @@ export const WaitingListPage = () => {
         <header className="mb-8">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 3v7a3 3 0 0 0 6 0V3" />
-                <path d="M7 3v19" />
-                <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
-              </svg>
+              <Utensils aria-hidden="true" size={24} strokeWidth={2} />
             </span>
             <h1 className="text-3xl font-bold text-white sm:text-4xl">Waiting list</h1>
           </div>
@@ -548,23 +514,12 @@ export const WaitingListPage = () => {
 
         {!reservations.length ? (
           <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <Utensils
               aria-hidden="true"
               className="mx-auto mb-4 text-slate-400"
-            >
-              <path d="M4 3v7a3 3 0 0 0 6 0V3" />
-              <path d="M7 3v19" />
-              <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
-            </svg>
+              size={32}
+              strokeWidth={2}
+            />
             <h2 className="text-xl font-semibold text-white">No reservations yet</h2>
             <p className="mt-2 text-sm text-slate-400">
               Your waiting list reservations will appear here after you join a waiting list.
@@ -589,7 +544,7 @@ export const WaitingListPage = () => {
                         <span
                           className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusClass[reservation.status] || statusClass.cancelled}`}
                         >
-                          {reservation.status}
+                          {statusLabel[reservation.status] || reservation.status}
                         </span>
                       </div>
                       <p className="mt-3 text-slate-200">{formatDateTime(reservation.startAt)}</p>
@@ -614,24 +569,7 @@ export const WaitingListPage = () => {
                           className="btn btn-sm gap-2 border-amber-400/30 bg-amber-400/10 text-amber-300 hover:border-amber-200 hover:bg-amber-400/15"
                           onClick={() => withdrawReservation(reservation.reservationId)}
                         >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                            <path d="M10 11v5" />
-                            <path d="M14 11v5" />
-                          </svg>
+                          <Trash2 aria-hidden="true" size={16} strokeWidth={2} />
                           Withdraw
                         </button>
                       )}
