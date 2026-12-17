@@ -10,7 +10,6 @@ import {
   User,
   ChevronDown,
   CalendarCog,
-  BarChart3,
   LayoutGrid,
   CalendarDays,
 } from 'lucide-react';
@@ -49,7 +48,6 @@ export const Navbar = ({
 
   const isProfilePage = [
     '/capacity',
-    '/occupancy',
     '/employee/seating-reservations',
     '/employee/hikes',
     '/my-reservations',
@@ -224,20 +222,6 @@ export const Navbar = ({
                       >
                         <CalendarCog aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span>Capacity Management</span>
-                      </button>
-                    </li>
-                  )}
-
-                  {isEmployee(user) && !user?.passwordToChange && (
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/occupancy')}
-                        className={profileMenuItemClass('/occupancy')}
-                        aria-current={pathname === '/occupancy' ? 'page' : undefined}
-                      >
-                        <BarChart3 aria-hidden="true" size={20} strokeWidth={1.5} />
-                        <span>Monitor occupancy</span>
                       </button>
                     </li>
                   )}

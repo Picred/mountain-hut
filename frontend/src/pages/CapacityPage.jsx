@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   Calendar as CalendarIcon,
   Copy,
@@ -22,6 +22,8 @@ import { useSlotsByDate } from '../hooks/useSlotsByDate';
 import { isWarden } from '../utils/roles';
 import { dateKey, formatTime, formatDateLabel } from '../utils/dates';
 import SharedSlotRow from '../components/SharedSlotRow';
+import SlotOccupancy from '../components/SlotOccupancy';
+import TableOccupancy from '../components/TableOccupancy';
 
 // Mark calendar dates according to the configuration of their open slots.
 const getCapacityDayStatus = (daySlots) => {
@@ -50,6 +52,7 @@ const timeRangeError = (start, end) => {
 
 export const CapacityPage = ({ user }) => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canCloseSlot = isWarden(user);
 
   // Data fetched from the capacity API and request status.
@@ -60,7 +63,7 @@ export const CapacityPage = ({ user }) => {
   const [saving, setSaving] = useState(false);
 
   // Calendar selection and form visibility.
-  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const selectedDate = searchParams.get('date') || dateKey(new Date());
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -137,7 +140,7 @@ export const CapacityPage = ({ user }) => {
 
   // Switching dates closes open forms and clears previous selections/errors.
   const selectDate = (key) => {
-    setSelectedDate(key);
+    setSearchParams({ date: key }, { replace: true });
     setShowCreateForm(false);
     setSelectedSlotId(null);
     setSelectedTableIds([]);
@@ -161,6 +164,10 @@ export const CapacityPage = ({ user }) => {
     setSourceSlotId('');
     setTableMode('assign');
     setTableError('');
+    setShowCreateTableForm(false);
+    setCreateTableError('');
+    setNewTableCode('');
+    setNewTableSeats('');
   };
 
   // Validate the selected time interval, then create and reload slots.
@@ -321,6 +328,16 @@ export const CapacityPage = ({ user }) => {
       const updatedTables = await capacityAPI.getTables();
       setAvailableTables(updatedTables);
 
+      const createdTable = updatedTables.find(
+        (table) => table.code === code && table.seats === seats,
+      );
+
+      if (createdTable) {
+        setSelectedTableIds((current) =>
+          current.includes(createdTable.tableId) ? current : [...current, createdTable.tableId],
+        );
+      }
+
       setNewTableCode('');
       setNewTableSeats('');
       setCreateTableError('');
@@ -335,6 +352,96 @@ export const CapacityPage = ({ user }) => {
       setSaving(false);
     }
   };
+
+  const renderCreateTableForm = () => (
+    <div className="mb-5">
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => {
+          setShowCreateTableForm((current) => !current);
+          setCreateTableError('');
+        }}
+        className={`mh-btn ${showCreateTableForm ? 'mh-btn-secondary' : 'mh-btn-accent'}`}
+      >
+        {showCreateTableForm ? 'Cancel' : '+ Create New Table'}
+      </button>
+
+      {showCreateTableForm && (
+        <form
+          onSubmit={handleCreateTable}
+          className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5"
+        >
+          <div>
+            <label htmlFor="new-table-code" className="mb-2 block text-sm text-slate-300">
+              Table Code
+            </label>
+            <input
+              id="new-table-code"
+              type="text"
+              value={newTableCode}
+              onChange={(e) => setNewTableCode(e.target.value)}
+              maxLength={20}
+              placeholder="e.g. T1"
+              required
+              className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="new-table-seats" className="mb-2 block text-sm text-slate-300">
+              Number of Seats
+            </label>
+            <input
+              id="new-table-seats"
+              type="number"
+              value={newTableSeats}
+              onChange={(e) => setNewTableSeats(e.target.value)}
+              min={1}
+              max={100}
+              step={1}
+              placeholder="e.g. 4"
+              required
+              className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
+            />
+          </div>
+
+          {createTableError && (
+            <div
+              role="alert"
+              className="rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
+            >
+              {createTableError}
+            </div>
+          )}
+
+          <button type="submit" disabled={saving} className="mh-btn mh-btn-success">
+            {saving ? (
+              'Creating...'
+            ) : (
+              <>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M12 5v14" />
+                </svg>
+                Create Table
+              </>
+            )}
+          </button>
+        </form>
+      )}
+    </div>
+  );
 
   // Checkbox list of the reusable tables, shared by table assignment and slot modification.
   const renderTableCheckboxes = (idPrefix) => (
@@ -372,10 +479,10 @@ export const CapacityPage = ({ user }) => {
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
             <CalendarIcon aria-hidden="true" size={24} strokeWidth={2} />
           </span>
-          <h1 className="text-3xl sm:text-4xl font-bold text-white">Slot Management</h1>
+          <h1 className="text-3xl sm:text-4xl font-bold text-white">Capacity Management</h1>
         </div>
         <p className="mt-3 text-sm text-slate-300">
-          Choose a date to manage dining time slots and table capacity.
+          Manage dining time slots, table capacity, menus and monitor occupancy.
         </p>
       </header>
 
@@ -591,20 +698,24 @@ export const CapacityPage = ({ user }) => {
                             <span className="mx-1 text-slate-600">·</span> {slot.totalSeats ?? 0}{' '}
                             seats
                           </p>
-                          <p
-                            className={`mt-2 text-xs font-medium ${configured ? 'text-emerald-300' : 'text-amber-300'}`}
-                          >
-                            {configured
-                              ? 'Table set configured'
-                              : 'No tables assigned · Not bookable'}
-                          </p>
-                          <p
-                            className={`mt-1 text-xs font-medium ${
-                              menuConfigured ? 'text-emerald-300' : 'text-amber-300'
-                            }`}
-                          >
-                            {menuConfigured ? 'Menu configured' : 'No menu defined'}
-                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <p
+                              className={`text-xs font-medium ${
+                                configured ? 'text-emerald-300' : 'text-amber-300'
+                              }`}
+                            >
+                              {configured ? 'Table set configured' : 'No tables assigned'}
+                            </p>
+
+                            <p
+                              className={`text-xs font-medium ${
+                                menuConfigured ? 'text-emerald-300' : 'text-amber-300'
+                              }`}
+                            >
+                              {menuConfigured ? 'Menu configured' : 'No menu defined'}
+                            </p>
+                          </div>
+                          <SlotOccupancy slot={slot} />
                         </div>
                         <div className="flex flex-wrap items-stretch gap-2">
                           <button
@@ -630,11 +741,7 @@ export const CapacityPage = ({ user }) => {
                                   : 'Assign Tables'
                             }
                             className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
-                              tablesExpanded
-                                ? 'mh-btn-secondary'
-                                : configured
-                                  ? 'mh-btn-accent'
-                                  : 'mh-btn-primary'
+                              tablesExpanded ? 'mh-btn-secondary' : 'mh-btn-accent'
                             }`}
                           >
                             {tablesExpanded ? (
@@ -664,11 +771,7 @@ export const CapacityPage = ({ user }) => {
                               menuExpanded ? 'Close' : slot.menu ? 'Edit Menu' : 'Define Menu'
                             }
                             className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
-                              menuExpanded
-                                ? 'mh-btn-secondary'
-                                : started
-                                  ? 'mh-btn-accent'
-                                  : 'mh-btn-primary'
+                              menuExpanded ? 'mh-btn-secondary' : 'mh-btn-accent'
                             }`}
                           >
                             {menuExpanded ? (
@@ -684,22 +787,19 @@ export const CapacityPage = ({ user }) => {
                                   ? 'Edit Menu'
                                   : 'Define Menu'}
                           </button>
-                          {/* Only slots with assigned tables have an occupancy to monitor. */}
+                          {/* View reservations for the selected slot. */}
                           {configured && (
                             <button
                               type="button"
                               onClick={() =>
-                                navigate('/occupancy', {
-                                  state: {
-                                    date: selectedDate,
-                                    slotId: slot.slotId,
-                                  },
-                                })
+                                navigate(
+                                  `/employee/seating-reservations?date=${selectedDate}&slotId=${slot.slotId}`,
+                                )
                               }
                               className="mh-btn mh-btn-accent mh-btn-sm flex-1 whitespace-nowrap"
                             >
                               <BarChart3 aria-hidden="true" size={18} strokeWidth={2} />
-                              View occupancy
+                              View Reservations
                             </button>
                           )}
                         </div>
@@ -709,22 +809,7 @@ export const CapacityPage = ({ user }) => {
                       {tablesExpanded && (
                         <div className="mt-5 pt-5 border-t border-white/10">
                           {configured ? (
-                            <>
-                              <h4 className="font-semibold text-white mb-3">Assigned Tables</h4>
-                              <div className="grid grid-cols-2 gap-3">
-                                {slot.tables.map((table) => (
-                                  <div
-                                    key={table.tableId}
-                                    className="rounded-xl border border-white/10 bg-white/5 p-3"
-                                  >
-                                    <p className="text-sm font-semibold text-white">{table.code}</p>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                      {table.seats} seats
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
-                            </>
+                            <TableOccupancy tables={slot.tables} />
                           ) : (
                             <>
                               <div className="flex gap-2 mb-5">
@@ -771,91 +856,7 @@ export const CapacityPage = ({ user }) => {
                                   <h4 className="text-sm font-semibold text-white mb-3">
                                     Select available tables
                                   </h4>
-                                  <div className="mb-5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setShowCreateTableForm((current) => !current);
-                                        setCreateTableError('');
-                                      }}
-                                      className={`mh-btn ${
-                                        showCreateTableForm ? 'mh-btn-secondary' : 'mh-btn-accent'
-                                      }`}
-                                    >
-                                      {showCreateTableForm ? 'Cancel' : '+ Create New Table'}
-                                    </button>
-
-                                    {/* Create a reusable table without leaving this page. */}
-                                    {showCreateTableForm && (
-                                      <form
-                                        onSubmit={handleCreateTable}
-                                        className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-slate-900/60 p-5"
-                                      >
-                                        <div>
-                                          <label
-                                            htmlFor="new-table-code"
-                                            className="mb-2 block text-sm text-slate-300"
-                                          >
-                                            Table Code
-                                          </label>
-                                          <input
-                                            id="new-table-code"
-                                            type="text"
-                                            value={newTableCode}
-                                            onChange={(e) => setNewTableCode(e.target.value)}
-                                            maxLength={20}
-                                            placeholder="e.g. T1"
-                                            required
-                                            className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
-                                          />
-                                        </div>
-
-                                        <div>
-                                          <label
-                                            htmlFor="new-table-seats"
-                                            className="mb-2 block text-sm text-slate-300"
-                                          >
-                                            Number of Seats
-                                          </label>
-                                          <input
-                                            id="new-table-seats"
-                                            type="number"
-                                            value={newTableSeats}
-                                            onChange={(e) => setNewTableSeats(e.target.value)}
-                                            min={1}
-                                            max={100}
-                                            step={1}
-                                            placeholder="e.g. 4"
-                                            required
-                                            className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-white outline-none transition focus:border-sky-400"
-                                          />
-                                        </div>
-                                        {createTableError && (
-                                          <div
-                                            role="alert"
-                                            className="rounded-xl border-2 border-red-400 bg-[#172333] px-4 py-3 text-sm font-semibold text-red-300 shadow-xl"
-                                          >
-                                            {createTableError}
-                                          </div>
-                                        )}
-
-                                        <button
-                                          type="submit"
-                                          disabled={saving}
-                                          className="mh-btn mh-btn-success"
-                                        >
-                                          {saving ? (
-                                            'Creating...'
-                                          ) : (
-                                            <>
-                                              <Plus aria-hidden="true" size={18} strokeWidth={2} />
-                                              Create Table
-                                            </>
-                                          )}
-                                        </button>
-                                      </form>
-                                    )}
-                                  </div>
+                                  {renderCreateTableForm()}
                                   {availableTables.length === 0 ? (
                                     <p className="text-sm text-slate-400">No tables available.</p>
                                   ) : (
@@ -927,45 +928,48 @@ export const CapacityPage = ({ user }) => {
                       )}
                       {/* Modify panel: new times and the complete new set of tables. */}
                       {editExpanded && (
-                        <form
-                          onSubmit={(event) => handleModifySlot(event, slot)}
-                          className="mt-5 pt-5 border-t border-white/10"
-                        >
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                            <div>
-                              <label
-                                htmlFor={`edit-start-${slot.slotId}`}
-                                className="block text-sm text-slate-300 mb-2"
-                              >
-                                Start Time
-                              </label>
-                              <input
-                                id={`edit-start-${slot.slotId}`}
-                                type="time"
-                                required
-                                value={editStartTime}
-                                onChange={(event) => setEditStartTime(event.target.value)}
-                                className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300"
-                              />
+                        <div className="mt-5 pt-5 border-t border-white/10">
+                          <form
+                            id={`modify-slot-${slot.slotId}`}
+                            onSubmit={(event) => handleModifySlot(event, slot)}
+                          >
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                              <div>
+                                <label
+                                  htmlFor={`edit-start-${slot.slotId}`}
+                                  className="block text-sm text-slate-300 mb-2"
+                                >
+                                  Start Time
+                                </label>
+                                <input
+                                  id={`edit-start-${slot.slotId}`}
+                                  type="time"
+                                  required
+                                  value={editStartTime}
+                                  onChange={(event) => setEditStartTime(event.target.value)}
+                                  className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`edit-end-${slot.slotId}`}
+                                  className="block text-sm text-slate-300 mb-2"
+                                >
+                                  End Time
+                                </label>
+                                <input
+                                  id={`edit-end-${slot.slotId}`}
+                                  type="time"
+                                  required
+                                  value={editEndTime}
+                                  onChange={(event) => setEditEndTime(event.target.value)}
+                                  className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300"
+                                />
+                              </div>
                             </div>
-                            <div>
-                              <label
-                                htmlFor={`edit-end-${slot.slotId}`}
-                                className="block text-sm text-slate-300 mb-2"
-                              >
-                                End Time
-                              </label>
-                              <input
-                                id={`edit-end-${slot.slotId}`}
-                                type="time"
-                                required
-                                value={editEndTime}
-                                onChange={(event) => setEditEndTime(event.target.value)}
-                                className="scheme-dark input w-full bg-[#080e18] border-white/20 text-white focus:border-sky-300"
-                              />
-                            </div>
-                          </div>
+                          </form>
                           <h4 className="text-sm font-semibold text-white mb-3">Tables</h4>
+                          {renderCreateTableForm()}
                           {renderTableCheckboxes(`edit-table-${slot.slotId}`)}
                           <p className="mt-4 text-sm text-slate-400">
                             Existing reservations are kept. If the time changes, the hikers who
@@ -981,6 +985,7 @@ export const CapacityPage = ({ user }) => {
                           )}
                           <button
                             type="submit"
+                            form={`modify-slot-${slot.slotId}`}
                             disabled={saving}
                             className="mh-btn mh-btn-success mt-4 w-full"
                           >
@@ -993,7 +998,7 @@ export const CapacityPage = ({ user }) => {
                               </>
                             )}
                           </button>
-                        </form>
+                        </div>
                       )}
                       {menuExpanded && (
                         <div className="mt-5 border-t border-white/10 pt-5">

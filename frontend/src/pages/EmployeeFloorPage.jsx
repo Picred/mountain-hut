@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import employeeReservationAPI from '../api/employee_reservation_api';
 import { CancelReservationModal } from '../components/CancelReservationModal';
 import { isWarden } from '../utils/roles';
+import { useSearchParams } from 'react-router';
+import SeatIndicators from '../components/SeatIndicators';
 
 const dateKey = (date) => {
   const year = date.getFullYear();
@@ -55,7 +57,14 @@ const requirementChanges = (original, current) => {
 };
 
 export const EmployeeFloorPage = ({ user }) => {
-  const [selectedDate, setSelectedDate] = useState(dateKey(new Date()));
+  const [searchParams] = useSearchParams();
+  const initialSlotId = useRef(searchParams.get('slotId') || '');
+  const reviewSectionRef = useRef(null);
+  const shouldScrollToReview = useRef(Boolean(searchParams.get('slotId')));
+
+  const [selectedDate, setSelectedDate] = useState(
+    () => searchParams.get('date') || dateKey(new Date()),
+  );
   const [slots, setSlots] = useState([]);
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [floor, setFloor] = useState(null);
@@ -92,7 +101,7 @@ export const EmployeeFloorPage = ({ user }) => {
   const floorRequest = useRef(0);
   const targetSlotsRequest = useRef(0);
 
-  const canEditSlot = Boolean(floor?.canEdit);
+  const canEditSlot = Boolean(floor?.canEdit) && !loadingFloor;
   const selectedReservation = floor?.reservations.find(
     (reservation) => reservation.reservationId === selectedReservationId,
   );
@@ -169,6 +178,18 @@ export const EmployeeFloorPage = ({ user }) => {
           setSlots(data);
           setSlotsError('');
           setLoadingSlots(false);
+
+          if (initialSlotId.current) {
+            const slotId = initialSlotId.current;
+            initialSlotId.current = '';
+
+            const matchingSlot = data.find((slot) => String(slot.slotId) === slotId);
+
+            if (matchingSlot) {
+              setSelectedSlotId(slotId);
+              loadFloor(slotId);
+            }
+          }
         }
       })
       .catch((error) => {
@@ -178,7 +199,18 @@ export const EmployeeFloorPage = ({ user }) => {
           setLoadingSlots(false);
         }
       });
-  }, [selectedDate, slotsVersion]);
+  }, [selectedDate, slotsVersion, loadFloor]);
+
+  useEffect(() => {
+    if (shouldScrollToReview.current && floor && !loadingFloor && reviewSectionRef.current) {
+      shouldScrollToReview.current = false;
+
+      reviewSectionRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }
+  }, [floor, loadingFloor]);
 
   const openReservationEditor = (reservation) => {
     setSelectedReservationId(reservation.reservationId);
@@ -518,15 +550,18 @@ export const EmployeeFloorPage = ({ user }) => {
           {floorError}
         </p>
       )}
-      {loadingFloor && (
+      {loadingFloor && !floor && (
         <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-8 text-center text-slate-300">
           Loading floor...
         </div>
       )}
 
-      {floor && !loadingFloor && (
+      {floor && (
         <>
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div
+            ref={reviewSectionRef}
+            className="mb-6 flex scroll-mt-24 flex-wrap items-end justify-between gap-4"
+          >
             <div>
               <div className="mb-2 flex items-center gap-3">
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
@@ -574,7 +609,7 @@ export const EmployeeFloorPage = ({ user }) => {
                   <path d="M20 7v5h-5M4 17v-5h5" />
                   <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
                 </svg>
-                Refresh
+                {loadingFloor ? 'Refreshing...' : 'Refresh'}
               </button>
             </div>
           </div>
@@ -654,17 +689,6 @@ export const EmployeeFloorPage = ({ user }) => {
                         (item) => item.tableId === table.tableId,
                       );
                       const temporarilyReserved = table.temporarilyReservedSeats ?? 0;
-                      const bookedPercentage =
-                        table.seats > 0
-                          ? Math.min(100, Math.max(0, (table.bookedSeats / table.seats) * 100))
-                          : 0;
-                      const reservedPercentage =
-                        table.seats > 0
-                          ? Math.min(
-                              100 - bookedPercentage,
-                              Math.max(0, (temporarilyReserved / table.seats) * 100),
-                            )
-                          : 0;
 
                       return (
                         <article
@@ -692,33 +716,21 @@ export const EmployeeFloorPage = ({ user }) => {
                               {table.bookedSeats}/{table.seats}
                             </span>
                           </div>
-                          <div
-                            className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-white/10"
-                            aria-hidden="true"
-                          >
-                            <div
-                              className={`h-full transition-all ${
-                                table.overbooked ? 'bg-red-400' : 'bg-emerald-400'
-                              }`}
-                              style={{ width: `${bookedPercentage}%` }}
-                            />
-                            <div
-                              className="h-full bg-amber-400 transition-all"
-                              style={{ width: `${reservedPercentage}%` }}
+                          <div className="mt-3">
+                            <SeatIndicators
+                              table={table}
+                              showReservationIds
+                              selectedReservationId={selectedReservationId}
                             />
                           </div>
 
-                          {temporarilyReserved > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                              <span className="text-emerald-300">
-                                {table.bookedSeats} confirmed
-                              </span>
-                              <span className="text-amber-200">
-                                {temporarilyReserved} temporarily reserved
-                              </span>
-                              <span className="text-slate-400">{table.remainingSeats} free</span>
-                            </div>
-                          )}
+                          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                            <span className="text-sky-300">{table.bookedSeats} booked</span>
+                            <span className="text-amber-400">{temporarilyReserved} held</span>
+                            <span className="text-emerald-300">
+                              {table.remainingSeats} available
+                            </span>
+                          </div>
                           <div className="mt-4 space-y-2">
                             {table.guests.length === 0 ? (
                               <p className="text-sm text-slate-500">No reservations</p>
@@ -851,6 +863,7 @@ export const EmployeeFloorPage = ({ user }) => {
                                     setCancelError('');
                                     setCancellingReservation(reservation);
                                   }}
+                                  disabled={loadingFloor}
                                   className="mh-btn mh-btn-danger mh-btn-sm"
                                   style={{ minHeight: 30, padding: '4px 10px', gap: 6 }}
                                 >
