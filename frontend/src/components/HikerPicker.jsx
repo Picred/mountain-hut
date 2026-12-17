@@ -30,7 +30,11 @@ const labelClass = 'mb-2 block text-sm font-medium text-slate-300';
  *   temporary password, which the hiker must change at the first login.
  * - quick entry (temporary hiker): { name, phone? }
  */
-export const HikerPicker = ({ onChange }) => {
+export const HikerPicker = ({
+  onChange,
+  allowQuickEntry = true,
+  heading = 'Who is the reservation for?',
+}) => {
   const [tab, setTab] = useState('existing');
 
   // Search of a registered hiker.
@@ -126,13 +130,16 @@ export const HikerPicker = ({ onChange }) => {
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
           1
         </span>
-        <h2 className="text-lg font-semibold text-white">Who is the reservation for?</h2>
+        <h2 className="text-lg font-semibold text-white">{heading}</h2>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
         {/* Choice of how the hiker is entered. */}
-        <div role="tablist" className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {TABS.map(({ id, label }) => (
+        <div
+          role="tablist"
+          className={`mb-5 grid grid-cols-1 gap-2 ${allowQuickEntry ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+        >
+          {TABS.filter(({ id }) => allowQuickEntry || id !== 'quick').map(({ id, label }) => (
             <button
               type="button"
               role="tab"
@@ -230,7 +237,9 @@ export const HikerPicker = ({ onChange }) => {
                 </p>
               ) : results.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-4 text-center text-sm text-slate-400">
-                  No hiker found. Try another search, or use "New hiker" or "Quick entry".
+                  {allowQuickEntry
+                    ? 'No hiker found. Try another search, or use "New hiker" or "Quick entry".'
+                    : 'No hiker found. Try another search, or create a new hiker account.'}
                 </p>
               ) : (
                 <ul className="max-h-64 space-y-2 overflow-y-auto">
@@ -257,7 +266,7 @@ export const HikerPicker = ({ onChange }) => {
           <div className="space-y-4">
             <p className="text-sm text-slate-400">
               A regular hiker profile is created with a temporary password, shown after the
-              reservation. The hiker must change it at the first login.
+              registration. The hiker must change it at the first login.
             </p>
 
             <div>

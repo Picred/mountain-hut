@@ -28,7 +28,7 @@ async function registerHike(hike) {
     }
 
     if (response.status === 403) {
-      throw new Error('Only hikers can register a hike.');
+      throw new Error('You do not have permission to register a hike.');
     }
 
     const errorCode = errorData.error;
@@ -56,7 +56,7 @@ async function getHikeTemplates() {
     }
 
     if (response.status === 403) {
-      throw new Error('Only hikers can see the predefined hikes.');
+      throw new Error('You do not have permission to view the predefined hikes.');
     }
 
     throw new Error('Unable to load the predefined hikes.');
