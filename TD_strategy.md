@@ -2,8 +2,7 @@
 
 ## Code and quality checks inclusion within sprint activities
 
-The code and quality checks are performed through the software SonarCloud, automatically linked to the repository, in order to do CI checks whenever a Pull Request is done towards the `main` branch. PR checks MUST be all passed before merging a Pull Request in `main`.
-Moreover each time a Pull Request is merged the SonarCloud page of the project is updated, showing all the new issues related to the new version of the `main` branch. After each merge the SonarCloud dashboard is checked.
+The code and quality checks are performed through the software SonarCloud, automatically linked to the repository, in order to do CI checks whenever a Pull Request is done towards the main branch. PR checks should be passed before merging a Pull Request in main: if a check fails, the new issues are fixed efficiently on a separate branch, which is then merged in main through a dedicated Pull Request. Moreover each time a Pull Request is merged the SonarCloud page of the project is updated, showing all the new issues related to the new version of the main branch. After each merge the SonarCloud dashboard is checked.
 
 ## Main metrics
 
@@ -18,7 +17,7 @@ Coverage is not tracked on SonarCloud because test reports are not uploaded.
 
 ## Technical Debt management
 
-The technical debt is managed assigning 2h per person each sprint for fixing purposes.
+The technical debt is managed through a dedicated task in story #0, whose hours are estimated at sprint planning according to the open SonarCloud issues.
 
 ### Metrics priorities
 
@@ -48,11 +47,11 @@ Blocker and High issues must be fixed within the current sprint. Any Blocker iss
 
 Medium and Low issues are fixed during the technical debt hours, following the characteristic priority (Maintainability, Reliability, Security). Info issues are evaluated case by case and fixed only if time allows.
 
-New issues introduced by a user story must be fixed in the same Pull Request before merging, so that the Quality Gate passes.
+New issues introduced by a user story should be fixed in the same Pull Request before merging; otherwise they are fixed on a separate branch, merged in main through a dedicated Pull Request.
 
 ### Workflow and internal organization
 
-All the members of the team take turns in managing technical debt, for as much time as it is allocated during the sprint: there is no fixed order, whoever is available to work and has not finished their sprint time regarding technical debt can manage it.
+All the members of the team take turns in managing technical debt, for as much time as it is allocated during the sprint: there is no fixed order, whoever is available to work can manage it.
 Regarding the git workflow, in order not to create any problem for the user stories Pull Requests, the process is the following:
 
 1. create a `fix` branch from `dev`;
