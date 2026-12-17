@@ -1,6 +1,19 @@
 import { useNavigate, useLocation } from 'react-router';
 import LogoutButton from './AuthComponents/LogoutButton';
 import { isEmployee } from '../utils/roles';
+import {
+  Mountain,
+  Utensils,
+  CalendarPlus2,
+  LogIn,
+  Briefcase,
+  User,
+  ChevronDown,
+  CalendarCog,
+  BarChart3,
+  LayoutGrid,
+  CalendarDays,
+} from 'lucide-react';
 
 export const Navbar = ({
   user,
@@ -55,21 +68,7 @@ export const Navbar = ({
               className="btn btn-ghost normal-case text-xl font-bold tracking-wide text-white hover:bg-neutral-800/60 gap-2.5 px-2"
             >
               {/* Icona Montagna/Rifugio */}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="text-sky-300"
-              >
-                <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-                <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
-              </svg>
+              <Mountain aria-hidden="true" className="text-sky-300" size={24} strokeWidth={2} />
               <span>Mountain Hut</span>
             </button>
           </div>
@@ -83,22 +82,7 @@ export const Navbar = ({
                 onClick={() => navigate('/meals')}
                 aria-current={pathname === '/meals' ? 'page' : undefined}
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 3v7a3 3 0 0 0 6 0V3" />
-                  <path d="M7 3v19" />
-                  <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
-                </svg>
+                <Utensils aria-hidden="true" size={20} strokeWidth={1.5} />
                 <span>Menu</span>
               </button>
             )}
@@ -118,25 +102,7 @@ export const Navbar = ({
                   navigate(isEmployee(user) ? '/employee/reservations' : '/reservations')
                 }
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="lucide lucide-calendar-plus-2 preview-icon"
-                >
-                  <path d="M8 2v3" />
-                  <path d="M16 2v3" />
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <path d="M3 9h18" />
-                  <path d="M10 15h4" />
-                  <path d="M12 13v4" />
-                </svg>
+                <CalendarPlus2 aria-hidden="true" size={20} strokeWidth={1.5} />
                 <span className="hidden sm:inline">
                   {isEmployee(user) ? 'New reservation' : 'Reserve a table'}
                 </span>
@@ -160,21 +126,7 @@ export const Navbar = ({
                   navigate(isEmployee(user) ? '/employee/hike-registration' : '/hike-registration')
                 }
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-                  <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
-                </svg>
+                <Mountain aria-hidden="true" size={20} strokeWidth={1.5} />
                 <span className="hidden sm:inline">
                   {isEmployee(user) ? 'New hike' : 'Register a hike'}
                 </span>
@@ -199,23 +151,7 @@ export const Navbar = ({
                     }
                 `}
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-sky-300"
-                  aria-hidden="true"
-                >
-                  <path d="m10 17 5-5-5-5" />
-                  <path d="M15 12H3" />
-                  <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
-                </svg>
+                <LogIn aria-hidden="true" className="text-sky-300" size={20} strokeWidth={1.5} />
                 <span>Login</span>
               </button>
             )}
@@ -232,39 +168,19 @@ export const Navbar = ({
                 >
                   <div className="relative shrink-0">
                     {isEmployee(user) ? (
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                      <Briefcase
+                        aria-hidden="true"
                         className="text-sky-300"
-                      >
-                        <path d="M12 12h.01" />
-                        <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
-                        <path d="M22 13a18.15 18.15 0 0 1-20 0" />
-                        <rect width="20" height="14" x="2" y="6" rx="2" />
-                      </svg>
+                        size={20}
+                        strokeWidth={1.5}
+                      />
                     ) : (
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                      <User
+                        aria-hidden="true"
                         className="text-sky-300"
-                      >
-                        <circle cx="12" cy="8" r="5" />
-                        <path d="M20 21a8 8 0 0 0-16 0" />
-                      </svg>
+                        size={24}
+                        strokeWidth={1.5}
+                      />
                     )}
                     {(hasHikerNotifications || hasStaffNotifications) && (
                       <span
@@ -285,20 +201,12 @@ export const Navbar = ({
                       {user.name}
                     </span>
                   )}
-                  <svg
+                  <ChevronDown
                     aria-hidden="true"
-                    className="h-4 w-4 text-slate-300"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                  >
-                    <path
-                      d="m5 7.5 5 5 5-5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                    className="text-slate-300"
+                    size={16}
+                    strokeWidth={1.8}
+                  />
                 </div>
 
                 <ul className="dropdown-content menu p-2 mt-3 z-50 w-64 rounded-2xl bg-[#0e1622] text-slate-200 border border-white/15 shadow-2xl shadow-black/40 space-y-1">
@@ -314,25 +222,7 @@ export const Navbar = ({
                         className={profileMenuItemClass('/capacity')}
                         aria-current={pathname === '/capacity' ? 'page' : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M8 2v4" />
-                          <path d="M16 2v4" />
-                          <rect width="18" height="18" x="3" y="4" rx="2" />
-                          <path d="M3 10h18" />
-                          <path d="M17.5 15.5 16 17l1.5 1.5" />
-                          <path d="M20 17h-4" />
-                        </svg>
+                        <CalendarCog aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span>Capacity Management</span>
                       </button>
                     </li>
@@ -346,23 +236,7 @@ export const Navbar = ({
                         className={profileMenuItemClass('/occupancy')}
                         aria-current={pathname === '/occupancy' ? 'page' : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-                          <path d="M18 17V9" />
-                          <path d="M13 17V5" />
-                          <path d="M8 17v-3" />
-                        </svg>
+                        <BarChart3 aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span>Monitor occupancy</span>
                       </button>
                     </li>
@@ -378,23 +252,7 @@ export const Navbar = ({
                           pathname === '/employee/seating-reservations' ? 'page' : undefined
                         }
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="3" y="3" width="8" height="8" rx="1" />
-                          <rect x="13" y="3" width="8" height="8" rx="1" />
-                          <rect x="3" y="13" width="8" height="8" rx="1" />
-                          <rect x="13" y="13" width="8" height="8" rx="1" />
-                        </svg>
+                        <LayoutGrid aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span>Seating &amp; reservations</span>
                       </button>
                     </li>
@@ -408,21 +266,7 @@ export const Navbar = ({
                         className={profileMenuItemClass('/employee/hikes')}
                         aria-current={pathname === '/employee/hikes' ? 'page' : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-                          <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
-                        </svg>
+                        <Mountain aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span className="flex-1">Active Hikes</span>
                         {missingHikeCount > 0 && (
                           <span
@@ -444,23 +288,7 @@ export const Navbar = ({
                         className={profileMenuItemClass('/my-reservations')}
                         aria-current={pathname === '/my-reservations' ? 'page' : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="3" y="4" width="18" height="18" rx="2" />
-                          <path d="M16 2v4" />
-                          <path d="M8 2v4" />
-                          <path d="M3 10h18" />
-                        </svg>
+                        <CalendarDays aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span className="flex-1">My reservations</span>
                         {offerCount > 0 && (
                           <span
@@ -482,21 +310,7 @@ export const Navbar = ({
                         className={profileMenuItemClass('/my-hikes')}
                         aria-current={pathname === '/my-hikes' ? 'page' : undefined}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-                          <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
-                        </svg>
+                        <Mountain aria-hidden="true" size={20} strokeWidth={1.5} />
                         <span className="flex-1">My hikes</span>
                         {lateHikeCount > 0 && (
                           <span

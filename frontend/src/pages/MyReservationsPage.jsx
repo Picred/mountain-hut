@@ -1,38 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import {
+  CalendarCheck,
+  RefreshCw,
+  CheckCircle2,
+  Pencil,
+  Trash2,
+  X,
+  ChevronDown,
+  Save,
+} from 'lucide-react';
+import {
   getHikerReservations,
   updateHikerReservation,
   cancelHikerReservation,
 } from '../api/booking_api';
 import { acceptOffer } from '../api/waiting_list_api';
 import { listAvailableSlots } from '../api/reservation_api';
-
-const dateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const localDateKey = (timestamp) => {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return '';
-  return dateKey(date);
-};
-
-const formatDateTime = (timestamp) => {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return 'Date unavailable';
-  return date.toLocaleString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
+import { dateKey, localDateKey, formatDateTime } from '../utils/dates';
+import { statusClass, statusLabel } from '../utils/reservationStatus';
 
 const isEditable = (reservation) => {
   if (reservation.status !== 'confirmed') return false;
@@ -50,20 +36,6 @@ const sameRequirement = (left, right) =>
   left.peopleCount === right.peopleCount &&
   left.description.trim() === right.description.trim() &&
   left.isAllergy === right.isAllergy;
-
-const statusClass = {
-  confirmed: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
-  waiting: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
-  offered: 'border-sky-300/30 bg-sky-300/10 text-sky-300',
-  cancelled: 'border-red-400/40 bg-red-400/15 text-red-300',
-};
-
-const statusLabel = {
-  confirmed: 'confirmed',
-  waiting: 'On waiting list',
-  offered: 'Offer pending',
-  cancelled: 'cancelled',
-};
 
 const reservationPriority = (reservation, now) => {
   switch (reservation.status) {
@@ -446,24 +418,7 @@ export const MyReservationsPage = () => {
         <header className="mb-8">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M8 2v4" />
-                <path d="M16 2v4" />
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path d="M3 10h18" />
-                <path d="m9 16 2 2 4-4" />
-              </svg>
+              <CalendarCheck aria-hidden="true" size={24} strokeWidth={2} />
             </span>
             <h1 className="text-3xl font-bold text-white sm:text-4xl">My reservations</h1>
           </div>
@@ -497,21 +452,7 @@ export const MyReservationsPage = () => {
                   .finally(() => setIsLoading(false));
               }}
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 7v5h-5M4 17v-5h5" />
-                <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
-              </svg>
+              <RefreshCw aria-hidden="true" size={18} strokeWidth={2} />
               Try again
             </button>
           </div>
@@ -526,25 +467,12 @@ export const MyReservationsPage = () => {
           </p>
         ) : !loadError && reservations.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <CalendarCheck
               aria-hidden="true"
               className="mx-auto mb-4 text-slate-400"
-            >
-              <path d="M8 2v4" />
-              <path d="M16 2v4" />
-              <rect x="3" y="4" width="18" height="18" rx="2" />
-              <path d="M3 10h18" />
-              <path d="m9 16 2 2 4-4" />
-            </svg>
+              size={32}
+              strokeWidth={2}
+            />
             <h2 className="text-xl font-semibold text-white">No reservations yet</h2>
             <p className="mt-2 text-sm text-slate-400">
               Your bookings will appear here after you reserve a table.
@@ -611,21 +539,7 @@ export const MyReservationsPage = () => {
                             'Accepting...'
                           ) : (
                             <>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <circle cx="12" cy="12" r="10" />
-                                <path d="m9 12 2 2 4-4" />
-                              </svg>
+                              <CheckCircle2 aria-hidden="true" size={18} strokeWidth={2} />
                               Accept offer
                             </>
                           )}
@@ -637,21 +551,7 @@ export const MyReservationsPage = () => {
                           className="mh-btn mh-btn-primary mh-btn-sm"
                           onClick={() => openEditor(reservation)}
                         >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z" />
-                          </svg>
+                          <Pencil aria-hidden="true" size={16} strokeWidth={2} />
                           Change reservation
                         </button>
                       )}
@@ -662,24 +562,7 @@ export const MyReservationsPage = () => {
                           className="mh-btn mh-btn-danger mh-btn-sm"
                           onClick={() => openCancelDialog(reservation)}
                         >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                            <path d="M10 11v5" />
-                            <path d="M14 11v5" />
-                          </svg>
+                          <Trash2 aria-hidden="true" size={16} strokeWidth={2} />
                           {['waiting', 'offered'].includes(reservation.status)
                             ? 'Withdraw'
                             : 'Cancel booking'}
@@ -782,20 +665,7 @@ export const MyReservationsPage = () => {
                     'Cancelling…'
                   ) : (
                     <>
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m18 6-12 12M6 6l12 12" />
-                      </svg>
+                      <X aria-hidden="true" size={18} strokeWidth={2} />
                       Yes, cancel booking
                     </>
                   )}
@@ -828,20 +698,7 @@ export const MyReservationsPage = () => {
                   onClick={closeEditor}
                   disabled={isSaving}
                 >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m18 6-12 12M6 6l12 12" />
-                  </svg>
+                  <X aria-hidden="true" size={18} strokeWidth={2} />
                   Close
                 </button>
               </div>
@@ -894,20 +751,12 @@ export const MyReservationsPage = () => {
                           </option>
                         ))}
                       </select>
-                      <svg
+                      <ChevronDown
                         aria-hidden="true"
-                        className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                      >
-                        <path
-                          d="m5 7.5 5 5 5-5"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                        className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-300"
+                        size={16}
+                        strokeWidth={1.8}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1030,21 +879,7 @@ export const MyReservationsPage = () => {
                               )
                             }
                           >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="18"
-                              height="18"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                              <path d="M10 10v6M14 10v6" />
-                            </svg>
+                            <Trash2 aria-hidden="true" size={18} strokeWidth={2} />
                             Remove
                           </button>
                         </div>
@@ -1141,20 +976,7 @@ export const MyReservationsPage = () => {
                     onClick={closeEditor}
                     disabled={isSaving}
                   >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m18 6-12 12M6 6l12 12" />
-                    </svg>
+                    <X aria-hidden="true" size={18} strokeWidth={2} />
                     Cancel
                   </button>
                   <button
@@ -1166,21 +988,7 @@ export const MyReservationsPage = () => {
                       'Saving…'
                     ) : (
                       <>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
-                          <path d="M7 3v6h10V3M7 21v-8h10v8" />
-                        </svg>
+                        <Save aria-hidden="true" size={18} strokeWidth={2} />
                         Save changes
                       </>
                     )}

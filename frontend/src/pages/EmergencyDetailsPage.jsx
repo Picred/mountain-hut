@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Users, AlertTriangle, Bell, ShieldCheck } from 'lucide-react';
 import hikeAPI from '../api/hike_api';
-
-const formatDateTime = (value) =>
-  value
-    ? new Date(value).toLocaleString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      })
-    : 'Not available';
+import { formatDateTime } from '../utils/dates';
 
 const DetailField = ({ label, value }) => (
   <div>
@@ -25,22 +15,6 @@ const EmergencyHikeDetails = ({ hike }) => (
     {/* Route information */}
     <section>
       <h3 className="flex items-center gap-2 text-base font-semibold text-white mb-3">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-sky-300"
-          aria-hidden="true"
-        >
-          <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6z" />
-          <path d="M9 3v15M15 6v15" />
-        </svg>
         Route information
       </h3>
 
@@ -66,10 +40,13 @@ const EmergencyHikeDetails = ({ hike }) => (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <DetailField
             label="Scheduled departure"
-            value={formatDateTime(hike.scheduledDeparture)}
+            value={formatDateTime(hike.scheduledDeparture, 'Not available')}
           />
 
-          <DetailField label="Expected return" value={formatDateTime(hike.expectedArrival)} />
+          <DetailField
+            label="Expected return"
+            value={formatDateTime(hike.expectedArrival, 'Not available')}
+          />
         </div>
       </div>
     </section>
@@ -77,24 +54,7 @@ const EmergencyHikeDetails = ({ hike }) => (
     {/* Party information */}
     <section>
       <h3 className="flex items-center gap-2 text-base font-semibold text-white mb-3">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-sky-300"
-          aria-hidden="true"
-        >
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
+        <Users aria-hidden="true" className="text-sky-300" size={20} strokeWidth={1.5} />
         Party information
       </h3>
 
@@ -148,22 +108,7 @@ const EmergencyHikeDetails = ({ hike }) => (
     {/* Emergency information */}
     <section>
       <h3 className="flex items-center gap-2 text-base font-semibold text-white mb-3">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-red-300"
-          aria-hidden="true"
-        >
-          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-          <path d="M12 9v4M12 17h.01" />
-        </svg>
+        <AlertTriangle aria-hidden="true" className="text-red-300" size={20} strokeWidth={1.5} />
         Emergency information
       </h3>
 
@@ -177,22 +122,7 @@ const EmergencyHikeDetails = ({ hike }) => (
     {/* Alert history */}
     <section>
       <h3 className="flex items-center gap-2 text-base font-semibold text-white mb-3">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-sky-300"
-          aria-hidden="true"
-        >
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-          <path d="M10 21h4" />
-        </svg>
+        <Bell aria-hidden="true" className="text-sky-300" size={20} strokeWidth={1.5} />
         Alert history
       </h3>
 
@@ -246,12 +176,12 @@ const EmergencyHikeDetails = ({ hike }) => (
                 </div>
 
                 <p className="text-xs text-slate-400 mt-2">
-                  Raised: {formatDateTime(alert.createdAt)}
+                  Raised: {formatDateTime(alert.createdAt, 'Not available')}
                 </p>
 
                 {alert.emailSentAt && (
                   <p className="text-xs text-slate-400 mt-1">
-                    Email sent: {formatDateTime(alert.emailSentAt)}
+                    Email sent: {formatDateTime(alert.emailSentAt, 'Not available')}
                   </p>
                 )}
               </div>
@@ -340,13 +270,17 @@ const OverdueHikeCard = ({ hike, expanded, onToggle }) => {
         <div className="rounded-xl border border-white/10 bg-white/5 p-4">
           <p className="text-xs text-slate-400 mb-1">Scheduled departure</p>
 
-          <p className="font-semibold text-white">{formatDateTime(hike.scheduledDeparture)}</p>
+          <p className="font-semibold text-white">
+            {formatDateTime(hike.scheduledDeparture, 'Not available')}
+          </p>
         </div>
 
         <div className="rounded-xl border-2 border-red-400 bg-[#172333] p-4">
           <p className="text-xs text-slate-400 mb-1">Expected return</p>
 
-          <p className="font-semibold text-red-300">{formatDateTime(hike.expectedArrival)}</p>
+          <p className="font-semibold text-red-300">
+            {formatDateTime(hike.expectedArrival, 'Not available')}
+          </p>
         </div>
       </div>
 
@@ -358,7 +292,9 @@ const OverdueHikeCard = ({ hike, expanded, onToggle }) => {
         </p>
 
         {hike.lastAlertAt && (
-          <p className="text-xs text-slate-400">Last alert: {formatDateTime(hike.lastAlertAt)}</p>
+          <p className="text-xs text-slate-400">
+            Last alert: {formatDateTime(hike.lastAlertAt, 'Not available')}
+          </p>
         )}
       </div>
 
@@ -436,21 +372,7 @@ export const EmergencyDetailsPage = () => {
       <header className="mb-8">
         <div className="flex items-center gap-3 mb-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-red-400/25 bg-red-400/10 text-red-300">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-              <path d="M12 9v4M12 17h.01" />
-            </svg>
+            <AlertTriangle aria-hidden="true" size={24} strokeWidth={2} />
           </span>
 
           <h1 className="text-3xl sm:text-4xl font-bold text-white">Emergency details</h1>
@@ -496,22 +418,12 @@ export const EmergencyDetailsPage = () => {
         </p>
       ) : error ? null : hikes.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="32"
-            height="32"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <ShieldCheck
             aria-hidden="true"
             className="mx-auto mb-4 text-slate-400"
-          >
-            <path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
+            size={32}
+            strokeWidth={2}
+          />
           <h2 className="text-xl font-semibold text-white">No overdue hikes</h2>
 
           <p className="mt-2 text-sm text-slate-400">

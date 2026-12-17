@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { BarChart3, RefreshCw, Calendar as CalendarIcon } from 'lucide-react';
 import capacityAPI from '../api/capacity_api';
 import Calendar from '../components/Calendar';
 import { useSlotsByDate } from '../hooks/useSlotsByDate';
-import { dateKey } from '../utils/dates';
+import { dateKey, formatDateLabel } from '../utils/dates';
 import SharedSlotRow from '../components/SharedSlotRow';
 
 // Green: some open slot still has free seats.
@@ -74,12 +75,7 @@ export const OccupancyPage = () => {
     getOccupancyDayStatus,
   );
 
-  const selectedDateLabel = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const selectedDateLabel = formatDateLabel(selectedDate);
 
   const selectDate = (key) => {
     setSelectedDate(key);
@@ -102,23 +98,7 @@ export const OccupancyPage = () => {
       <header className="mb-8">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-              <path d="M18 17V9" />
-              <path d="M13 17V5" />
-              <path d="M8 17v-3" />
-            </svg>
+            <BarChart3 aria-hidden="true" size={24} strokeWidth={2} />
           </span>
           <h1 className="text-3xl sm:text-4xl font-bold text-white">Occupancy</h1>
         </div>
@@ -139,21 +119,7 @@ export const OccupancyPage = () => {
             'Refreshing...'
           ) : (
             <>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 7v5h-5M4 17v-5h5" />
-                <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
-              </svg>
+              <RefreshCw aria-hidden="true" size={18} strokeWidth={2} />
               Refresh
             </>
           )}
@@ -198,24 +164,12 @@ export const OccupancyPage = () => {
             </p>
           ) : daySlots.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="32"
-                height="32"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <CalendarIcon
                 aria-hidden="true"
                 className="mx-auto mb-4 text-slate-400"
-              >
-                <path d="M8 2v3" />
-                <path d="M16 2v3" />
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <path d="M3 9h18" />
-              </svg>
+                size={32}
+                strokeWidth={2}
+              />
               <h3 className="text-xl font-semibold text-white">No slots for this day</h3>
               <p className="mt-2 text-sm text-slate-400">
                 Slots can be created from the capacity management page.
