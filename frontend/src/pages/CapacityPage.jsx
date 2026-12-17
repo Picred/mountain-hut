@@ -860,11 +860,7 @@ export const CapacityPage = ({ user }) => {
                                   : 'Assign Tables'
                             }
                             className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
-                              tablesExpanded
-                                ? 'mh-btn-secondary'
-                                : configured
-                                  ? 'mh-btn-accent'
-                                  : 'mh-btn-accent'
+                              tablesExpanded ? 'mh-btn-secondary' : 'mh-btn-accent'
                             }`}
                           >
                             {tablesExpanded ? (
@@ -938,11 +934,7 @@ export const CapacityPage = ({ user }) => {
                               menuExpanded ? 'Close' : slot.menu ? 'Edit Menu' : 'Define Menu'
                             }
                             className={`mh-btn mh-btn-sm flex-1 whitespace-nowrap ${
-                              menuExpanded
-                                ? 'mh-btn-secondary'
-                                : started
-                                  ? 'mh-btn-accent'
-                                  : 'mh-btn-accent'
+                              menuExpanded ? 'mh-btn-secondary' : 'mh-btn-accent'
                             }`}
                           >
                             {menuExpanded ? (
