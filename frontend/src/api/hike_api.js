@@ -8,6 +8,8 @@ const HikeRegistrationErrors = {
   HIKE_TIME_CONFLICT:
     'You already have another scheduled hike during this period. Choose a different time.',
   PARTY_SIZE_MISMATCH: 'The number of party members cannot exceed the party size minus one.',
+  EMAIL_ALREADY_USED:
+    'A hiker with this email already exists. Search for them with "Existing hiker".',
 };
 
 async function registerHike(hike) {
