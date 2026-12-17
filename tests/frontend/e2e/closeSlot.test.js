@@ -104,11 +104,7 @@ test.describe('Close Slot (Frontend E2E)', () => {
     await page.reload();
     await selectDate(page, getLocalDateKey(day));
     await expect(card.getByText('Closed', { exact: true })).toBeVisible();
-
-    await page.goto('/occupancy');
-    await selectDate(page, getLocalDateKey(day));
-    await expect(slotCard(page).getByText('Closed', { exact: true })).toBeVisible();
-    await expect(slotCard(page).getByRole('button', { name: 'View details' })).not.toBeVisible();
+    await expect(closeButton).not.toBeVisible();
   });
 
   test('hiker sees the cancelled reservation and cannot book a closed slot', async ({ page }) => {

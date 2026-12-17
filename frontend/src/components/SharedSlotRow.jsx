@@ -1,6 +1,6 @@
 import { formatTime } from '../utils/dates';
 
-// Shared slot rendering component used by both OccupancyPage and CapacityPage.
+// Shared slot rendering component used by CapacityPage.
 // Accepts slot data and callbacks to render a consistent slot article.
 // Props:
 //   slot: the slot object from the API
