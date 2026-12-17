@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Mountain, RefreshCw, ChevronUp, ChevronDown } from 'lucide-react';
 import hikeAPI from '../api/hike_api';
-
-const formatDateTime = (value) =>
-  new Date(value).toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+import { formatDateTime } from '../utils/dates';
 
 export const ActiveHikesPage = () => {
   const [hikes, setHikes] = useState([]);
@@ -64,21 +56,7 @@ export const ActiveHikesPage = () => {
       <header className="mb-8">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-300/25 bg-sky-300/10 text-sky-300">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-              <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
-            </svg>
+            <Mountain aria-hidden="true" size={24} strokeWidth={2} />
           </span>
           <h1 className="text-3xl sm:text-4xl font-bold text-white">Active Hikes</h1>
         </div>
@@ -110,21 +88,7 @@ export const ActiveHikesPage = () => {
             'Refreshing...'
           ) : (
             <>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 7v5h-5M4 17v-5h5" />
-                <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
-              </svg>
+              <RefreshCw aria-hidden="true" size={18} strokeWidth={2} />
               Refresh
             </>
           )}
@@ -146,22 +110,12 @@ export const ActiveHikesPage = () => {
         </p>
       ) : error ? null : hikes.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 bg-[#0e1622]/65 p-9 text-center">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="32"
-            height="32"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <Mountain
             aria-hidden="true"
             className="mx-auto mb-4 text-slate-400"
-          >
-            <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
-            <path d="m7 13 2 2 3-4" />
-          </svg>
+            size={32}
+            strokeWidth={2}
+          />
           <h2 className="text-xl font-semibold text-white">No active hikes</h2>
           <p className="mt-2 text-sm text-slate-400">
             There are currently no hikers registered as being on a hike.
@@ -206,20 +160,11 @@ export const ActiveHikesPage = () => {
                       expanded ? 'mh-btn-secondary' : 'mh-btn-accent'
                     }`}
                   >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      {expanded ? <path d="m6 15 6-6 6 6" /> : <path d="m6 9 6 6 6-6" />}
-                    </svg>
+                    {expanded ? (
+                      <ChevronUp aria-hidden="true" size={18} strokeWidth={2} />
+                    ) : (
+                      <ChevronDown aria-hidden="true" size={18} strokeWidth={2} />
+                    )}
                     {expanded
                       ? 'Hide details'
                       : hike.hasEmergencyDetails
