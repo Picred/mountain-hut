@@ -382,8 +382,22 @@ export const EmployeeFloorPage = ({ user }) => {
                 setSaveConfirmation('');
                 setSelectedReservationId(null);
               }}
-              className="btn mt-6 w-full border-emerald-400 bg-emerald-400 font-semibold text-slate-950 hover:bg-emerald-300"
+              className="mh-btn mh-btn-success mt-6 w-full"
             >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m5 12 4 4L19 6" />
+              </svg>
               Done
             </button>
           </section>
@@ -543,8 +557,23 @@ export const EmployeeFloorPage = ({ user }) => {
                   loadFloor(selectedSlotId);
                 }}
                 disabled={loadingFloor}
-                className="btn border-white/15 bg-white/5 text-white hover:bg-white/10 disabled:opacity-50"
+                className="mh-btn mh-btn-primary"
               >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 7v5h-5M4 17v-5h5" />
+                  <path d="M6.1 7a7 7 0 0 1 11.6-1L20 12M4 12l2.3 6a7 7 0 0 0 11.6-1" />
+                </svg>
                 Refresh
               </button>
             </div>
@@ -822,8 +851,24 @@ export const EmployeeFloorPage = ({ user }) => {
                                     setCancelError('');
                                     setCancellingReservation(reservation);
                                   }}
-                                  className="btn btn-sm border-rose-400/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+                                  className="mh-btn mh-btn-danger mh-btn-sm"
+                                  style={{ minHeight: 30, padding: '4px 10px', gap: 6 }}
                                 >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="16"
+                                    height="16"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="m15 9-6 6M9 9l6 6" />
+                                  </svg>
                                   Cancel
                                 </button>
                               )}
@@ -831,8 +876,24 @@ export const EmployeeFloorPage = ({ user }) => {
                                 type="button"
                                 onClick={() => openReservationEditor(reservation)}
                                 disabled={!canEditSlot || !reservation.editable}
-                                className="btn btn-sm border-sky-300/40 bg-sky-300/10 text-sky-100 hover:bg-sky-300/20 disabled:opacity-50"
+                                className="mh-btn mh-btn-primary mh-btn-sm"
+                                style={{ minHeight: 30, padding: '4px 10px', gap: 6 }}
                               >
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
                                 Edit
                               </button>
                             </div>
@@ -1044,8 +1105,23 @@ export const EmployeeFloorPage = ({ user }) => {
                                   current.filter((_, itemIndex) => itemIndex !== index),
                                 )
                               }
-                              className="rounded-lg border border-red-300/30 px-3 py-2 text-sm text-red-200 hover:bg-red-300/10"
+                              className="mh-btn mh-btn-danger mh-btn-sm"
                             >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                                <path d="M10 10v6M14 10v6" />
+                              </svg>
                               Remove
                             </button>
                           </div>
@@ -1106,8 +1182,22 @@ export const EmployeeFloorPage = ({ user }) => {
                         <button
                           type="button"
                           onClick={addRequirement}
-                          className="btn btn-sm border-white/15 bg-white/5 text-white hover:bg-white/10"
+                          className="mh-btn mh-btn-primary mh-btn-sm"
                         >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M5 12h14M12 5v14" />
+                          </svg>
                           Add
                         </button>
                       </div>
@@ -1127,16 +1217,37 @@ export const EmployeeFloorPage = ({ user }) => {
                         setSelectedReservationId(null);
                       }}
                       disabled={isSavingReservation}
-                      className="btn border-white/15 bg-white/5 text-white hover:bg-white/10"
+                      className="mh-btn mh-btn-secondary"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={isSavingReservation || loadingTargetSlots || !targetSlotId}
-                      className="btn border-sky-300 bg-sky-300 text-slate-950 hover:bg-sky-200 disabled:opacity-50"
+                      className="mh-btn mh-btn-success"
                     >
-                      {isSavingReservation ? 'Saving...' : 'Save reservation'}
+                      {isSavingReservation ? (
+                        'Saving...'
+                      ) : (
+                        <>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+                            <path d="M7 3v6h10V3M7 21v-8h10v8" />
+                          </svg>
+                          Save reservation
+                        </>
+                      )}
                     </button>
                   </div>
                 </form>

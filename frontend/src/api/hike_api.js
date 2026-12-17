@@ -8,6 +8,8 @@ const HikeRegistrationErrors = {
   HIKE_TIME_CONFLICT:
     'You already have another scheduled hike during this period. Choose a different time.',
   PARTY_SIZE_MISMATCH: 'The number of party members cannot exceed the party size minus one.',
+  EMAIL_ALREADY_USED:
+    'A hiker with this email already exists. Search for them with "Existing hiker".',
 };
 
 async function registerHike(hike) {
@@ -28,7 +30,7 @@ async function registerHike(hike) {
     }
 
     if (response.status === 403) {
-      throw new Error('Only hikers can register a hike.');
+      throw new Error('You do not have permission to register a hike.');
     }
 
     const errorCode = errorData.error;
@@ -56,7 +58,7 @@ async function getHikeTemplates() {
     }
 
     if (response.status === 403) {
-      throw new Error('Only hikers can see the predefined hikes.');
+      throw new Error('You do not have permission to view the predefined hikes.');
     }
 
     throw new Error('Unable to load the predefined hikes.');

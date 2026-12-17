@@ -304,6 +304,23 @@ export const App = () => {
           />
 
           <Route
+            path="/employee/hike-registration"
+            element={
+              sessionLoading ? (
+                <div className="flex items-center justify-center text-slate-300">
+                  Checking session...
+                </div>
+              ) : !loggedIn ? (
+                <Navigate to="/login" replace state={{ from: location.pathname }} />
+              ) : !isEmployee(user) ? (
+                <Navigate to="/" replace />
+              ) : (
+                <HikeRegistrationPage employeeMode />
+              )
+            }
+          />
+
+          <Route
             path="/employee/reservations"
             element={
               sessionLoading ? (

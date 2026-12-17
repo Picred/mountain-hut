@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import hikeAPI from '../api/hike_api';
+import { HikerPicker } from '../components/HikerPicker';
 import { PartyFields } from '../components/PartyFields';
+import TemporaryPassword from '../components/TemporaryPassword';
 import { partyError, partyPayload } from '../utils/party';
 
 const initialForm = {
@@ -38,16 +40,19 @@ const formatDateTime = (value) =>
     minute: '2-digit',
   });
 
-export const HikeRegistrationPage = () => {
+export const HikeRegistrationPage = ({ employeeMode = false }) => {
   const navigate = useNavigate();
   const minimumDeparture = toLocalDateTimeInputValue(new Date());
   const [formData, setFormData] = useState(initialForm);
+  const [hiker, setHiker] = useState(null);
+  const [hikerPickerKey, setHikerPickerKey] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [registeredHike, setRegisteredHike] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [templatesError, setTemplatesError] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState(CUSTOM_HIKE);
+  const stepOffset = employeeMode ? 1 : 0;
 
   // The predefined hikes are optional: if they cannot be loaded, the hike can still be entered manually.
   useEffect(() => {
@@ -70,7 +75,7 @@ export const HikeRegistrationPage = () => {
   }, []);
 
   // A predefined hike fills in destination, route and passages (still editable);
-  // departure and arrival are always entered by the hiker. The manual option clears those fields.
+  // departure and arrival are always entered manually. The manual option clears those fields.
   const selectTemplate = (value) => {
     setSelectedTemplate(value);
 
@@ -112,6 +117,10 @@ export const HikeRegistrationPage = () => {
   };
 
   const validate = () => {
+    if (employeeMode && !hiker) {
+      return 'Select an existing hiker or enter the new hiker’s details.';
+    }
+
     if (
       !formData.destination.trim() ||
       !formData.route.trim() ||
@@ -156,14 +165,17 @@ export const HikeRegistrationPage = () => {
     setIsSubmitting(true);
 
     try {
-      const hike = await hikeAPI.registerHike({
+      const hikeDetails = {
         destination: formData.destination.trim(),
         route: formData.route.trim(),
         scheduledDeparture: toISOString(formData.scheduledDeparture),
         expectedArrival: toISOString(formData.expectedArrival),
         passages: formData.passages.map((passage) => passage.trim()).filter(Boolean),
         ...partyPayload(formData),
-      });
+      };
+      const hike = await hikeAPI.registerHike(
+        employeeMode ? { ...hikeDetails, hiker } : hikeDetails,
+      );
       setFormData(initialForm);
       setRegisteredHike(hike);
     } catch (submitError) {
@@ -171,6 +183,14 @@ export const HikeRegistrationPage = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const startNewHike = () => {
+    setRegisteredHike(null);
+    setFormData(initialForm);
+    setHiker(null);
+    setHikerPickerKey((current) => current + 1);
+    setSelectedTemplate(CUSTOM_HIKE);
   };
 
   if (registeredHike) {
@@ -196,8 +216,17 @@ export const HikeRegistrationPage = () => {
 
           <h1 className="text-2xl font-bold text-white">Hike registered!</h1>
           <p className="mt-2 text-sm text-slate-400">
-            Your planned hike has been registered successfully.
+            {employeeMode
+              ? 'The planned hike has been registered successfully.'
+              : 'Your planned hike has been registered successfully.'}
           </p>
+
+          {registeredHike.temporaryPassword && (
+            <TemporaryPassword
+              password={registeredHike.temporaryPassword}
+              email={registeredHike.hiker?.email}
+            />
+          )}
 
           <div className="mt-6 space-y-3 rounded-xl border border-white/10 bg-[#090f19] p-5 text-sm">
             <div className="flex justify-between gap-4">
@@ -262,13 +291,43 @@ export const HikeRegistrationPage = () => {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="mt-6 w-full cursor-pointer rounded-xl bg-sky-300 px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200"
-          >
-            Return to homepage
-          </button>
+          {employeeMode ? (
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <button type="button" onClick={startNewHike} className="mh-btn mh-btn-primary w-full">
+                Register another hike
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/employee/hikes')}
+                className="mh-btn mh-btn-secondary w-full"
+              >
+                View active hikes
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="mh-btn mh-btn-primary mt-6 w-full"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                <path d="M9 21v-7h6v7" />
+              </svg>
+              Return to homepage
+            </button>
+          )}
         </div>
       </div>
     );
@@ -296,22 +355,34 @@ export const HikeRegistrationPage = () => {
                 <path d="m7 13 2 2 3-4" />
               </svg>
             </span>
-            <h1 className="text-3xl font-bold text-white sm:text-4xl">Register a hike</h1>
+            <h1 className="text-3xl font-bold text-white sm:text-4xl">
+              {employeeMode ? 'Register a hiker’s plan' : 'Register a hike'}
+            </h1>
           </div>
         </div>
         <p className="mt-3 text-sm text-slate-300">
-          Tell us about your planned mountain hike before you leave.
+          {employeeMode
+            ? 'Register a hiker’s planned mountain trip on their behalf.'
+            : 'Tell us about your planned mountain hike before you leave.'}
         </p>
       </header>
 
       <form onSubmit={handleSubmit} className="w-full space-y-6">
+        {employeeMode && (
+          <HikerPicker
+            key={hikerPickerKey}
+            onChange={setHiker}
+            allowQuickEntry={false}
+            heading="Who is this hike for?"
+          />
+        )}
         <section className="space-y-5 rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950"
             >
-              1
+              {1 + stepOffset}
             </span>
             <h2 className="text-lg font-semibold text-white">Hike details</h2>
           </div>
@@ -398,7 +469,7 @@ export const HikeRegistrationPage = () => {
               aria-hidden="true"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950"
             >
-              2
+              {2 + stepOffset}
             </span>
             <h2 className="text-lg font-semibold text-white">Party details</h2>
           </div>
@@ -414,7 +485,7 @@ export const HikeRegistrationPage = () => {
                 aria-hidden="true"
                 className="mr-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950"
               >
-                3
+                {3 + stepOffset}
               </span>
               Passages <span className="font-normal text-slate-400">(optional)</span>
             </legend>
@@ -430,18 +501,15 @@ export const HikeRegistrationPage = () => {
                 <button
                   type="button"
                   onClick={() => removePassage(index)}
-                  className="rounded-xl border border-white/10 px-3 text-slate-400 transition-colors hover:border-red-400/40 hover:text-red-300"
+                  className="mh-btn mh-btn-secondary hover:text-red-300! hover:border-red-400/40!"
+                  style={{ width: 40, padding: 0, fontSize: '1.25rem' }}
                   aria-label={`Remove passage ${index + 1}`}
                 >
                   ×
                 </button>
               </div>
             ))}
-            <button
-              type="button"
-              onClick={addPassage}
-              className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-300/20"
-            >
+            <button type="button" onClick={addPassage} className="mh-btn mh-btn-accent">
               + Add passage
             </button>
           </fieldset>
@@ -458,9 +526,31 @@ export const HikeRegistrationPage = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="ml-auto flex w-full items-center justify-center rounded-xl bg-sky-300 sm:w-auto px-5 py-3 font-semibold text-slate-950 transition-colors hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mh-btn mh-btn-success ml-auto w-full sm:w-auto"
         >
-          {isSubmitting ? 'Registering...' : 'Register hike'}
+          {isSubmitting ? (
+            'Registering...'
+          ) : (
+            <>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 10h18" />
+                <path d="m9 16 2 2 4-4" />
+              </svg>
+              {employeeMode ? 'Register hike for hiker' : 'Register hike'}
+            </>
+          )}
         </button>
       </form>
     </div>

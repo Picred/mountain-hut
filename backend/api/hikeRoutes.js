@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import ensureRole from '../middlewares/role-middleware.js';
+import ensureRole, { hasRole } from '../middlewares/role-middleware.js';
 import {
   registerHike,
   listHikeTemplates,
@@ -13,6 +13,8 @@ import {
   updateParty,
   modifyHike,
 } from '../services/hikeService.js';
+import { readHiker } from '../services/hikerService.js';
+import { sendHikeConfirmation } from '../services/hikeConfirmation.js';
 
 const router = Router();
 
@@ -56,11 +58,12 @@ router.get('/returned', ensureRole('employee'), async (req, res) => {
 /**
  * GET /api/hikes/templates
  *
- * Allows a hiker to see the predefined hikes (name, destination, route and passage points),
+ * Allows a hiker or employee to see the predefined hikes
+ * (name, destination, route and passage points),
  * to choose one of them and fill in the form of a new hike.
  * It is declared before GET /:hikeId, which would take "templates" as an id.
  */
-router.get('/templates', ensureRole('hiker'), async (req, res) => {
+router.get('/templates', ensureRole('hiker', 'employee'), async (req, res) => {
   const templates = await listHikeTemplates();
 
   return res.status(200).json(templates);
@@ -69,10 +72,28 @@ router.get('/templates', ensureRole('hiker'), async (req, res) => {
 /**
  * POST /api/hikes
  *
- * Allows an authenticated hiker to register a planned hike.
+ * Allows an authenticated hiker to register their own planned hike,
+ * or an employee to register a planned hike for an existing or new hiker (MH-28).
  */
-router.post('/', ensureRole('hiker'), async (req, res) => {
-  const hike = await registerHike(req.user.user_id, req.body);
+router.post('/', ensureRole('hiker', 'employee'), async (req, res) => {
+  const userId = req.user.user_id;
+
+  let hike;
+
+  if (hasRole(req.user, 'employee')) {
+    const registration = await readHiker(req.body?.hiker, userId, false);
+
+    hike = await registerHike(registration.userId, req.body, registration.byEmployee);
+
+    // Send the confirmation only after the transaction has succeeded.
+    void sendHikeConfirmation(hike);
+
+    if (registration.temporaryPassword) {
+      hike.temporaryPassword = registration.temporaryPassword;
+    }
+  } else {
+    hike = await registerHike(userId, req.body);
+  }
 
   return res.status(201).json(hike);
 });

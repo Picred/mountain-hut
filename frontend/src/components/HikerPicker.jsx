@@ -30,7 +30,11 @@ const labelClass = 'mb-2 block text-sm font-medium text-slate-300';
  *   temporary password, which the hiker must change at the first login.
  * - quick entry (temporary hiker): { name, phone? }
  */
-export const HikerPicker = ({ onChange }) => {
+export const HikerPicker = ({
+  onChange,
+  allowQuickEntry = true,
+  heading = 'Who is the reservation for?',
+}) => {
   const [tab, setTab] = useState('existing');
 
   // Search of a registered hiker.
@@ -126,25 +130,53 @@ export const HikerPicker = ({ onChange }) => {
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-300 font-bold text-slate-950">
           1
         </span>
-        <h2 className="text-lg font-semibold text-white">Who is the reservation for?</h2>
+        <h2 className="text-lg font-semibold text-white">{heading}</h2>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-[#0e1622]/90 p-5 shadow-xl sm:p-6">
         {/* Choice of how the hiker is entered. */}
-        <div role="tablist" className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {TABS.map(({ id, label }) => (
+        <div
+          role="tablist"
+          className={`mb-5 grid grid-cols-1 gap-2 ${allowQuickEntry ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+        >
+          {TABS.filter(({ id }) => allowQuickEntry || id !== 'quick').map(({ id, label }) => (
             <button
               type="button"
               role="tab"
               key={id}
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                tab === id
-                  ? 'border-sky-300 bg-sky-300/10 text-sky-200'
-                  : 'border-white/10 bg-[#090f19] text-slate-300 hover:border-sky-300/40 hover:bg-white/5'
-              }`}
+              className={`mh-btn ${tab === id ? 'mh-btn-primary' : 'mh-btn-secondary'}`}
             >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {id === 'existing' ? (
+                  <>
+                    <circle cx="10" cy="7" r="4" />
+                    <path d="M2 21v-2a7 7 0 0 1 10-6" />
+                    <circle cx="17" cy="17" r="3" />
+                    <path d="m19.5 19.5 2.5 2.5" />
+                  </>
+                ) : id === 'new' ? (
+                  <>
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <path d="M19 8v6M16 11h6" />
+                  </>
+                ) : (
+                  <path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z" />
+                )}
+              </svg>
               {label}
             </button>
           ))}
@@ -205,7 +237,9 @@ export const HikerPicker = ({ onChange }) => {
                 </p>
               ) : results.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-white/15 bg-[#090f19] p-4 text-center text-sm text-slate-400">
-                  No hiker found. Try another search, or use "New hiker" or "Quick entry".
+                  {allowQuickEntry
+                    ? 'No hiker found. Try another search, or use "New hiker" or "Quick entry".'
+                    : 'No hiker found. Try another search, or create a new hiker account.'}
                 </p>
               ) : (
                 <ul className="max-h-64 space-y-2 overflow-y-auto">
@@ -232,7 +266,7 @@ export const HikerPicker = ({ onChange }) => {
           <div className="space-y-4">
             <p className="text-sm text-slate-400">
               A regular hiker profile is created with a temporary password, shown after the
-              reservation. The hiker must change it at the first login.
+              registration. The hiker must change it at the first login.
             </p>
 
             <div>

@@ -144,11 +144,21 @@ export const Navbar = ({
               </button>
             )}
 
-            {user?.role === 'hiker' && !user?.passwordToChange && (
+            {(user?.role === 'hiker' || isEmployee(user)) && !user?.passwordToChange && (
               <button
-                className={navItemClass('/hike-registration')}
-                aria-current={pathname === '/hike-registration' ? 'page' : undefined}
-                onClick={() => navigate('/hike-registration')}
+                type="button"
+                className={navItemClass(
+                  isEmployee(user) ? '/employee/hike-registration' : '/hike-registration',
+                )}
+                aria-current={
+                  pathname ===
+                  (isEmployee(user) ? '/employee/hike-registration' : '/hike-registration')
+                    ? 'page'
+                    : undefined
+                }
+                onClick={() =>
+                  navigate(isEmployee(user) ? '/employee/hike-registration' : '/hike-registration')
+                }
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -165,7 +175,9 @@ export const Navbar = ({
                   <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
                   <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />
                 </svg>
-                <span className="hidden sm:inline">Register a hike</span>
+                <span className="hidden sm:inline">
+                  {isEmployee(user) ? 'New hike' : 'Register a hike'}
+                </span>
                 <span className="sm:hidden">Hike</span>
               </button>
             )}

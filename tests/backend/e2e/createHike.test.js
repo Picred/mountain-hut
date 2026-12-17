@@ -184,13 +184,15 @@ describe('POST /api/hikes', () => {
     expect(countHikes()).toBe(hikesBefore);
   });
 
-  it('enforces authentication (401) and hiker-only role (403) before validation', async () => {
+  it('enforces authentication (401) and requires hiker details for staff (400)', async () => {
     const invalidBody = { ...validPayload(), partySize: -1 };
     expect((await request('POST', '/api/hikes', null, invalidBody)).status).toBe(401);
 
     for (const staffEmail of [CARL, JULIA]) {
       const cookie = await loginAs(staffEmail);
-      expect((await request('POST', '/api/hikes', cookie, invalidBody)).status).toBe(403);
+      const res = await request('POST', '/api/hikes', cookie, validPayload());
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'INVALID_INPUT' });
     }
   });
 
@@ -250,12 +252,14 @@ describe('POST /api/hikes', () => {
 });
 
 describe('GET /api/hikes/templates', () => {
-  it('enforces hiker-only access (401 unauthenticated, 403 staff)', async () => {
+  it('requires authentication (401) and allows hikers and staff to access templates (200)', async () => {
     expect((await request('GET', '/api/hikes/templates', null)).status).toBe(401);
 
-    for (const staffEmail of [CARL, JULIA]) {
-      const cookie = await loginAs(staffEmail);
-      expect((await request('GET', '/api/hikes/templates', cookie)).status).toBe(403);
+    for (const email of [ANNA, CARL, JULIA]) {
+      const cookie = await loginAs(email);
+      const res = await request('GET', '/api/hikes/templates', cookie);
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body)).toBe(true);
     }
   });
 

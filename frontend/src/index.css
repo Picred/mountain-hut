@@ -12,3 +12,108 @@ button:not(:disabled) {
 button:disabled {
   cursor: not-allowed;
 }
+
+/* ========================================
+   Mountain Hut - Buttons
+   ======================================== */
+
+/* Base button style */
+.mh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+/* Compact button */
+.mh-btn-sm {
+  min-height: 34px;
+  padding: 5px 12px;
+}
+
+/* Primary - Light blue */
+.mh-btn-primary {
+  background-color: var(--color-sky-300);
+  color: #0f172a;
+}
+
+.mh-btn-primary:hover:not(:disabled) {
+  background-color: var(--color-sky-400);
+}
+
+/* Success - Green */
+.mh-btn-success {
+  background-color: #34d399;
+  color: #0f172a;
+}
+
+.mh-btn-success:hover:not(:disabled) {
+  background-color: #10b981;
+}
+
+/* Warning - Amber */
+.mh-btn-warning {
+  background-color: var(--color-amber-400);
+  color: #0f172a;
+}
+
+.mh-btn-warning:hover:not(:disabled) {
+  background-color: var(--color-amber-300);
+}
+
+/* Danger - Red */
+.mh-btn-danger {
+  background-color: #ef4444;
+  color: #ffffff;
+}
+
+.mh-btn-danger:hover:not(:disabled) {
+  background-color: #dc2626;
+}
+
+/* Secondary - Dark */
+.mh-btn-secondary {
+  background-color: #1e293b;
+  color: #ffffff;
+  border-color: #475569;
+}
+
+.mh-btn-secondary:hover:not(:disabled) {
+  background-color: #334155;
+  border-color: #64748b;
+}
+
+/* Accent - Dark blue with light blue text */
+.mh-btn-accent {
+  background-color: #18354b;
+  color: #7dd3fc;
+  border-color: #31566c;
+}
+
+.mh-btn-accent:hover:not(:disabled) {
+  background-color: #23465e;
+  border-color: #47758f;
+}
+
+/* Keyboard focus */
+.mh-btn:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+}
+
+/* Disabled state */
+.mh-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

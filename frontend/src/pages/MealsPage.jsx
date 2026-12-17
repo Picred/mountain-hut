@@ -145,8 +145,24 @@ export const MealsPage = () => {
               <Link
                 to="/reservations"
                 state={{ reservation: { date } }}
-                className="mt-6 block w-full rounded-xl bg-sky-300 px-5 py-3 text-center font-semibold text-slate-950 transition-colors hover:bg-sky-200"
+                className="mh-btn mh-btn-primary mt-6 w-full"
               >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 3v7a3 3 0 0 0 6 0V3" />
+                  <path d="M7 3v19" />
+                  <path d="M20 22V3a5 5 0 0 0-5 5v6h5" />
+                </svg>
                 Reserve a table
               </Link>
             )}

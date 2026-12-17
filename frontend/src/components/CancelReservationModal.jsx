@@ -51,10 +51,25 @@ export const CancelReservationModal = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="btn btn-sm btn-ghost text-slate-400 hover:text-white"
+            className="mh-btn mh-btn-secondary shrink-0"
+            style={{ minHeight: 36, width: 36, height: 36, padding: 0 }}
             aria-label="Close modal"
           >
-            ✕
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
           </button>
         </div>
 
@@ -89,21 +104,38 @@ export const CancelReservationModal = ({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="btn btn-sm border-white/15 bg-white/5 text-white hover:bg-white/10"
+              className="mh-btn mh-btn-secondary"
             >
               Keep reservation
             </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="btn btn-sm border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
-            >
-              {isSubmitting ? 'Cancelling...' : 'Confirm cancellation'}
+            <button type="submit" disabled={isSubmitting} className="mh-btn mh-btn-danger">
+              {isSubmitting ? (
+                'Cancelling...'
+              ) : (
+                <>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="m15 9-6 6M9 9l6 6" />
+                  </svg>
+                  Confirm cancellation
+                </>
+              )}
             </button>
           </div>
         </form>
