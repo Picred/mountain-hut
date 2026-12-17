@@ -55,7 +55,7 @@ sections:
   - Total hours estimated: 10h 20m
   - Total hours spent: 9h 20m
   - Nr of automated unit test cases: 273
-  - Coverage (if available): 84.71% Statements, 75.08% Branches, 85.9% Functions, 86.93% Lines
+  - Coverage (if available): 84.57% Statements, 74.95% Branches, 85.79% Functions, 86.87% Lines
 - Integration testing:
   - Total hours estimated: 9h 30m
   - Total hours spent: 9h 25m
@@ -83,7 +83,7 @@ sections:
   - Reserving explicit tasks in story #0 to refactor tests and check the old user stories helped us catch regressions before the demo instead of after it.
 
   Negative:
-  - The refactoring of the test suite lowered the total coverage: only at the end of the sprint we added new tests, which brought it back almost to the previous level (84.71% statements compared to 87.88% in sprint 3).
+  - The refactoring of the test suite lowered the total coverage: only at the end of the sprint we added new tests, which brought it back almost to the previous level (84.57% statements compared to 87.88% in sprint 3).
 
 - Which improvement goals set in the previous retrospective were you able to achieve?
 
